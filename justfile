@@ -112,11 +112,11 @@ check-prior-repo-names:
 
 [doc("Check staged-file syntax through the central implementation.")]
 test-commit:
-    @just -f ~/ai-review-ci/justfiles/bun-python.just -d . test-commit
+    @ai-review-ci local-check --scope staged
 
 [doc("Check changed-file syntax before pushing; CI owns suites, typechecks and builds.")]
 test-push:
-    @just -f ~/ai-review-ci/justfiles/bun-python.just -d . test-push
+    @ai-review-ci local-check --scope push
 
 [doc("Run CI acceptance QC through the central bun-python and Rust implementations, and the desktop workflow through the release app. CI runs it on every pull request and every push to main.")]
 test-ci:
