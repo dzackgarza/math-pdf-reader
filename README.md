@@ -125,8 +125,39 @@ Each browser needs one setup step after running the private extension recipe:
 | `just provision` | build, install and start the app |
 | `just export-index` | write the index export |
 | `just rebuild-cache` | re-download missing PDFs from the export |
-| `just test-push` | push gate: the Python and Bun suites, then provision |
-| `just test-desktop` | the desktop workflow through the release app (CI runs it with test-ci) |
+| `just test-file FILE [TEST_NAME]` | one test file or one literal test name, with a 60-second process limit and complete saved output |
+| `just test-prepare server` | prepare the locked Python environment and incremental Rust server once |
+| `just test-prepare web` | prepare the server and production web bundle for browser scenarios |
+| `just test-prepare desktop` | prepare the Python environment, web bundle and release desktop binary |
+| `just test-desktop TEST_NAME` | one named desktop scenario using prepared release assets in a private network namespace |
+| `just test-commit` / `just test-push` | staged-file / changed-file syntax gates |
+| `just test-ci` | full acceptance: suites, typechecks, web build, Rust checks and desktop scenarios |
+
+### Focused development checks
+
+Choose one affected case, or one genuinely small related file. `TEST_NAME` is the
+complete literal name printed by Bun or the pytest function name; regex unions and
+partial matches are not selectors. The shared `ai-test-focus` runner retains
+the complete log and reports its path. A missing selection or a timeout fails.
+
+```bash
+just test-file tests/interception.test.ts
+just test-prepare server
+just test-file tests/server-status.test.ts 'status reports a ready storage contract for an existing writable root'
+```
+
+Preparation is explicit. Repeat it after changing inputs needed by that scenario;
+unchanged targets are reused. Source and output fingerprints reject missing,
+overwritten or stale server, web and desktop artifacts before a test uses them.
+Documentation, specs and test edits do not invalidate compiled assets. The Bun
+preload only isolates scratch files; it does not install dependencies or compile.
+Browser capture scenarios still build their own port-specific extension fixture.
+
+`test-prepare` and `test-file` use checkout assets and private app instances. They
+do not install, restart or alter the running desktop app. Run `just provision`
+once when delivering a completed change to the installed app's behavior, and
+verify that behavior there. Documentation and test-tooling changes need no app
+provision. CI runs acceptance separately from the edit loop.
 
 `just build` sets `NO_STRIP`: the strip that linuxdeploy bundles cannot read the `.relr.dyn` sections of current distribution libraries, and the AppImage build fails without it (tauri-apps/tauri issue 8929; Tauri's AppImage guide).
 

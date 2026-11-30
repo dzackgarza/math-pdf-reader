@@ -33,6 +33,7 @@ import os
 import signal
 import socket
 import subprocess
+import sys
 import time
 from collections.abc import Callable, Iterator
 from contextlib import ExitStack
@@ -54,6 +55,10 @@ from selenium.webdriver.support.select import Select
 from selenium.webdriver.support.wait import WebDriverWait
 
 REPO = Path(__file__).resolve().parents[1]
+subprocess.run(
+    [sys.executable, str(REPO / "scripts/test-runtime.py"), "check", "desktop"],
+    check=True,
+)
 APP = REPO / "target/release/pdf-bucket-desktop"
 ORIGIN = f"http://127.0.0.1:{json.loads((REPO / 'pdf-bucket.config.json').read_text())['server']['port']}"
 FIXTURES = REPO / "tests/fixtures"

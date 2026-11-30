@@ -3,9 +3,13 @@
 ## Tier 1 (no Zotero writes)
 
 ```bash
-bun test tests/server-send.test.ts
-bun test tests/server-capture.test.ts -t "citation tags"
+just test-prepare server
+just test-file tests/server-send.test.ts 'a send while Zotero is not running says to start Zotero and records no Zotero item'
 ```
+
+For reader citation tags, select the complete case named `a captured PDF is served
+at its PDF URL and read back into a reader page with citation tags` in
+`tests/server-capture.test.ts`. Run one affected case per invocation.
 
 Expected: each send against a closed Zotero port answers `zotero_unavailable` and keeps the
 item unsent; refusals answer without contacting Zotero; reader pages carry `citation_title`,

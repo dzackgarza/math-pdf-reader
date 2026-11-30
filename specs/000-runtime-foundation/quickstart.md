@@ -8,17 +8,26 @@
 
 ## Automated checks
 
-The commands below check, in order: the PDF and reader addresses; 404 for unknown
-keys; the copied original URL; a revisit at the recorded page; the launcher's failed
-rebuild; and the release app through its window, failure cases included.
+Prepare the affected assets explicitly, then select one complete literal case.
+For the PDF and reader addresses and their citation tags:
 
 ```bash
-bun test tests/server-capture.test.ts -t "served at its PDF URL"
-bun test tests/server-capture.test.ts -t "name no stored PDF"
-bun test tests/library-e2e.test.ts -t "reader link button copies the captured PDF URL"
-bun test tests/library-e2e.test.ts -t "reader records the last viewed page"
-bun test tests/launch.test.ts -t "a failed rebuild keeps its output"
-just test-desktop
+just test-prepare server
+just test-file tests/server-capture.test.ts 'a captured PDF is served at its PDF URL and read back into a reader page with citation tags'
+```
+
+For the browser reader's copied URL:
+
+```bash
+just test-prepare web
+just test-file tests/library-e2e.test.ts 'the reader link button copies the captured PDF URL'
+```
+
+For the actual desktop window:
+
+```bash
+just test-prepare desktop
+just test-desktop test_a_captured_reader_address_draws_its_pdf_in_the_window_and_again_after_reload
 ```
 
 Expected: the reader and PDF addresses answer for a stored key and give 404 otherwise.
@@ -26,6 +35,8 @@ A revisit of `/read/<key>` shows the same paper at its recorded page. Copy PDF l
 gives the original URL. The window reaches the origin and renders a captured PDF. It
 shows the failure page when the port is taken or the web bundle is missing. A failed
 rebuild exits 1 and never starts the installed binary.
+CI runs the full runtime acceptance through `just test-ci`; focused commands retain
+their complete logs and do no implicit sync, compilation or installation.
 
 ## Installed checks (port 8770)
 

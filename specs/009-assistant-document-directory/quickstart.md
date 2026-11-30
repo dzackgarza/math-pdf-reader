@@ -3,11 +3,15 @@
 ## Automated focused checks
 
 ```bash
-bun test tests/server-ai.test.ts tests/server-extractions.test.ts tests/server-document-directory.test.ts --timeout 30000
-cargo check --package pdf-bucket
-bun run typecheck
-bun test ./tests/server-ai-live.ts --timeout 240000
+just test-prepare server
+just test-file tests/server-document-directory.test.ts 'capture gives the PDF one document directory'
 ```
+
+Choose the affected case by its complete literal name; each invocation has a
+60-second process budget and retains its complete output. CI owns the complete
+suites, builds and typechecks. At the live assistant acceptance milestone, use
+`just test-assistant-live`; that separate provider-dependent scenario has a
+240-second budget and is not an edit-loop check.
 
 The checks MUST establish:
 
@@ -39,7 +43,8 @@ Run `just provision` and open the reader on port 8770.
 4. Place an unregistered artifact with unique contents in the directory after the
    chat opens. Verify that the same conversation reads it and returns those contents.
 
-For URL import, run `bun test tests/server-import.test.ts -t 'Import URL stores'`.
+For URL import, run
+`just test-file tests/server-import.test.ts "Import URL stores a PDF URL and follows an abstract page's citation_pdf_url"`.
 Compare the embedded source URL and original digest with the publisher fixture and
 open the returned key through its PDF and reader URLs.
 
@@ -47,7 +52,10 @@ In the live test the PDF-only scan has a readable catalog number and an obscured
 signature. Check the answer and the reading limitation. Then check the answer against
 both the Markdown passage and the accession in a separate metadata file.
 
-Run `bun test tests/server-ai.test.ts -t 'failed text hint|damaged original'`.
+For a damaged PDF, run
+`just test-file tests/server-ai.test.ts 'opening a chat distinguishes a missing original from a damaged original'`.
+Select the separate failed-text-hint case by its complete literal name when that
+behavior changes.
 A failed hint still delivers the recorded page to the chat. Missing and damaged
 PDF failures produce distinct session errors.
 

@@ -119,6 +119,42 @@ startup and the window's failure page. `scripts/launch` owns build freshness.
 
 ## Design
 
+### Focused test runtime
+
+The Bun preload owns temporary-directory isolation only. Selected extension and
+contract tests run without Python or Rust setup. `just test-file FILE [TEST_NAME]`
+runs one file or one literal case through the shared focused runner and keeps its
+complete output. `just test-prepare server|web|desktop` prepares the actual assets
+once for the selected boundary. Each target reuses current outputs and checks its
+own source, dependency and output hashes; unrelated documentation and test edits
+do not force a build. Preparation fixes its Cargo target directory to this checkout.
+Tests reject missing, stale or replaced assets with the corresponding preparation
+command. A failed preparation never writes a fresh stamp.
+
+The commit and push hooks check changed-file syntax. CI explicitly prepares the
+runtime and retains typechecking, the prior-name check, Python and Bun suites,
+Rust QC and the release-desktop acceptance. Local desktop cases use a prepared
+release binary in the existing private network namespace; test execution never
+installs or restarts the user's app. Provision only when application inputs changed
+and user-visible delivery needs verification.
+
+Acceptance uses the committed preload regression, one real HTTP case, one real
+browser case and explicit freshness checks after an affected input changes and
+after a documentation edit. The initial checkpoint hook's build cost is measured
+against the changed-file hook after the repair.
+
+Validation of this repair: `b418c07` records the failing real-Bun preload
+regression; the unchanged case passes through `just test-file` in 0.41 s. The
+captured-PDF HTTP case passed in 2.48 s, the browser copy-link case in 7.28 s, and
+the release desktop capture/open/reload case in 5.08 s. A changed Vite input and an
+overwritten server binary both failed the freshness check; a documentation-only
+addition stayed current. Restoring the exact input/output bytes required no build.
+The staged syntax hook took 0.12 s, compared with 20.0 s before the repair; the
+affected test TypeScript project passed in 3.90 s. Complete preparation/freshness
+logs are in `.qc-triage/feedback-*.log`, and focused runner logs and native JUnit
+reports are under `.git/ai-review-ci/test-focus/`. No full suite or installed-app
+provision was part of this tooling-only repair.
+
 ### Startup sequence
 
 1. `scripts/launch` takes `launch.lock`, then compares `scripts/source-fingerprint`

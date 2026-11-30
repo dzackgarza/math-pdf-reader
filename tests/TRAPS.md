@@ -11,8 +11,12 @@ Behaviour of the tools the suites use that makes a test pass or fail for the wro
 
 - **`page.waitForNavigation()` also resolves on `history.replaceState` in the main frame.** The reader page rewrites its address (`#page=N`) on every page change, so the wait can end before the Library link leaves the page, and a following `page.goto` is aborted (`net::ERR_ABORTED`). Wait for an element of the page being navigated to (the library's `nav a`).
 
-- **The suites run whatever `target/debug/pdf-bucket` is.** The server bakes in the checkout it serves from (`PDF_BUCKET_CHECKOUT`, set by `server/build.rs`). Building another checkout of this workspace with `CARGO_TARGET_DIR` pointed at this one leaves a binary that serves the other checkout's `dist/web`, and `cargo build` here keeps it, because the compiled crate counts as fresh.
-  `cargo clean -p pdf-bucket` before building here.
+- **Compiled test assets must match this checkout.** `just test-prepare server`,
+  `web` and `desktop` prepare only their dependencies and record source and output
+  fingerprints. Helpers reject a changed source or overwritten binary and name
+  the preparation command. Preparation fixes `CARGO_TARGET_DIR` to this checkout;
+  do not share that directory with another checkout. Docs, specs and test files
+  are outside the compiled input sets. Never add builds to the test preload.
 
 - **A native open exempts that PDF URL in that tab until the tab closes.** A later capture case that follows the same link in the same tab reaches the browser's viewer, and a wait for the capture page times out.
   Follow a link to another PDF, or use a new tab.

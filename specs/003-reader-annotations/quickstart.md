@@ -2,24 +2,23 @@
 
 ## Focused tests
 
-Build the web bundle first; the Puppeteer tests load the built reader.
+Prepare the web assets once after relevant input changes. Select one affected
+case by its complete literal name; the Puppeteer tests load the current bundle.
 
 ```bash
-bun run build
-bun test tests/library-e2e.test.ts -t "back and forward walk"   # reader URL, exact page, reload
-bun test tests/library-e2e.test.ts -t "outline entry or a search match"
-bun test tests/library-e2e.test.ts -t "Ctrl+F puts the cursor"
-bun test tests/library-e2e.test.ts -t "text note written on a page"
-bun test tests/library-e2e.test.ts -t "right-click on selected text"
-bun test tests/library-e2e.test.ts -t "failed annotation save"
-bun test tests/server-capture.test.ts -t "read back into a reader page"  # citation tags
+just test-prepare web
+just test-file tests/library-e2e.test.ts 'a text note written on a page in the reader is saved into the PDF and is there after a reload'
 ```
 
-The desktop WebKitGTK tests run only as a set, through the release app:
+Desktop WebKitGTK cases also run individually through prepared release assets:
 
 ```bash
-just test-desktop
+just test-prepare desktop
+just test-desktop test_one_press_on_the_highlight_tool_takes_the_highlighter_and_opens_nothing
 ```
+
+CI runs complete acceptance through `just test-ci`. Neither focused invocation
+builds or provisions the app.
 
 ## Check in the provisioned app
 

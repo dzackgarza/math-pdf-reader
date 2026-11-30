@@ -98,14 +98,28 @@ What `scripts/provision.sh` must keep:
 
 Every start of the app goes through `scripts/launch`, which provisions first when the build input's hash differs from the stamp of the last provision, so an old build cannot open. `just provision` is still how a change reaches the running app without a restart by the user.
 
-Run `just provision` at these points (a push does not provision: the pre-push hook only checks syntax, and CI runs the QC gates):
-
-- after a significant change to the server, the library UI, the reader, the store or a plugin;
-- when a milestone or a child plan is complete;
-- when all work of a session is done, before the completion report.
+Run `just provision` once when delivering a completed change to the installed
+server, library, reader, store or plugin behavior. Intermediate edits and test
+checkpoints use prepared checkout assets. Documentation, specs, tests and test
+tooling alone do not require a provision. A push does not provision: the pre-push
+hook checks syntax, and CI runs the acceptance gates.
 
 A completion report that claims user-visible behaviour is true only for the provisioned app.
 Verify that behaviour against the running app on port 8770, not only against the checkout's tests.
+
+## Focused test feedback
+
+Use `just test-file FILE [TEST_NAME]` for one affected case or one genuinely small
+related file. Names are complete literal names, not regexes. The process budget is
+60 seconds and the shared runner saves complete output; a missing match fails.
+Run `just test-prepare server`, `web` or `desktop` explicitly once after changing
+the scenario's required build inputs. It reuses unchanged assets and tests reject
+stale inputs or outputs. No test preload installs or builds. Pure extension
+predicates need neither Python packages nor Cargo.
+
+Checkpoint hooks check syntax. Required typechecks, builds, complete suites and
+desktop acceptance stay in `just test-ci`; select relevant real application cases
+for milestone proof. Tests and preparation never replace the installed app.
 
 ## Where the plan is
 

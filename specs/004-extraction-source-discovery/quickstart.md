@@ -9,7 +9,8 @@
 ## Validate source-aware extraction
 
 ```bash
-bun test tests/server-extractions.test.ts
+just test-prepare server
+just test-file tests/server-extractions.test.ts 'a plugin restricted to arXiv is rejected before its command runs for another source'
 ```
 
 Expected outcomes: arXiv LaTeX is offered only for eligible arXiv items; non-arXiv items
@@ -19,8 +20,7 @@ authoritative extraction.
 ## Validate discovery and promotion
 
 ```bash
-bun test tests/server-sources.test.ts
-cargo test -p pdf-bucket arxiv::tests
+just test-file tests/server-sources.test.ts 'confident arXiv replacement keeps one filed paper and is idempotent'
 ```
 
 The integration scenario must capture a non-arXiv fixture, discover candidates, choose one,
@@ -33,12 +33,14 @@ and reading state remain intact.
 Run the same scenario with the deterministic local Atom/PDF fixture boundary; no live
 network or production-host bypass is permitted in the test.
 
-## Full validation
+## CI acceptance
 
 ```bash
-just test-commit
 just test-ci
 ```
+
+The commit and push hooks check syntax. They do not run this acceptance command;
+the edit loop selects one affected case with the shared 60-second process budget.
 
 Do not run manual provisioning for this feature. User-visible runtime verification uses the
 normal launcher after implementation.

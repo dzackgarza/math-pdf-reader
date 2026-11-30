@@ -5,10 +5,24 @@ import type { z } from "zod";
 import { type AppConfig, CONFIG_PATH, REPO_ROOT } from "../src/contract/config";
 
 export const SERVER_BINARY = join(REPO_ROOT, "target/debug/pdf-bucket");
-export const EXTRACTIONS_MANIFEST = join(
-  REPO_ROOT,
-  "plugins/manifests/extractions.json",
-);
+export const EXTRACTIONS_MANIFEST = join(REPO_ROOT, "plugins/manifests/extractions.json");
+
+const verifiedRuntime = new Set<string>();
+
+export function requireTestRuntime(target: "python" | "server" | "web"): void {
+  if (verifiedRuntime.has(target)) return;
+  const check = Bun.spawnSync(
+    ["python3", join(REPO_ROOT, "scripts/test-runtime.py"), "check", target],
+    {
+      cwd: REPO_ROOT,
+      env: process.env,
+      stdout: "inherit",
+      stderr: "pipe",
+    },
+  );
+  if (check.exitCode !== 0) throw new Error(check.stderr.toString());
+  verifiedRuntime.add(target);
+}
 
 export type BucketOptions = {
   root: string;
@@ -34,30 +48,24 @@ function configPath(config: AppConfig | undefined): string {
   if (config === undefined) {
     return CONFIG_PATH;
   }
-  const path = join(
-    mkdtempSync(join(tmpdir(), "pdf-bucket-config-")),
-    "pdf-bucket.config.json",
-  );
+  const path = join(mkdtempSync(join(tmpdir(), "pdf-bucket-config-")), "pdf-bucket.config.json");
   writeFileSync(path, JSON.stringify(config));
   return path;
 }
 
 export async function serveBucket(options: BucketOptions): Promise<Bucket> {
+  requireTestRuntime("server");
   const indexExport =
-    options.indexExport ??
-    join(mkdtempSync(join(tmpdir(), "pdf-bucket-export-")), "index.json");
+    options.indexExport ?? join(mkdtempSync(join(tmpdir(), "pdf-bucket-export-")), "index.json");
   const configFile = configPath(options.config);
-  const extensions =
-    options.extensions ?? mkdtempSync(join(tmpdir(), "pdf-bucket-extensions-"));
-  const appBuild =
-    options.appBuild ?? mkdtempSync(join(tmpdir(), "pdf-bucket-app-build-"));
+  const extensions = options.extensions ?? mkdtempSync(join(tmpdir(), "pdf-bucket-extensions-"));
+  const appBuild = options.appBuild ?? mkdtempSync(join(tmpdir(), "pdf-bucket-app-build-"));
   const temporaryPaths = [
     ...(options.config === undefined ? [] : [dirname(configFile)]),
     ...(options.extensions === undefined ? [extensions] : []),
     ...(options.appBuild === undefined ? [appBuild] : []),
   ];
-  if (options.indexExport === undefined)
-    temporaryPaths.push(dirname(indexExport));
+  if (options.indexExport === undefined) temporaryPaths.push(dirname(indexExport));
   const command = [
     SERVER_BINARY,
     "serve",
@@ -86,9 +94,7 @@ export async function serveBucket(options: BucketOptions): Promise<Bucket> {
   while (!printed.includes("\n")) {
     const { value, done } = await reader.read();
     if (done) {
-      throw new Error(
-        `pdf-bucket serve exited before printing its origin: ${command.join(" ")}`,
-      );
+      throw new Error(`pdf-bucket serve exited before printing its origin: ${command.join(" ")}`);
     }
     printed += new TextDecoder().decode(value);
   }
@@ -141,10 +147,7 @@ export async function subscribeEvents(app: Bucket) {
           const fields = new Map(
             block.split("\n").map((line) => {
               const colon = line.indexOf(":");
-              return [
-                line.slice(0, colon),
-                line.slice(colon + 1).trimStart(),
-              ] as const;
+              return [line.slice(0, colon), line.slice(colon + 1).trimStart()] as const;
             }),
           );
           const event = fields.get("event");

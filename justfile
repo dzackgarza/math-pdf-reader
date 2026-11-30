@@ -10,6 +10,33 @@ ai_review_ci_default_branch := "main"
 default:
     @just --list
 
+[doc("Run one test file or one literal test name, with complete logs and a 60-second process budget. Prepare compiled runtime inputs separately.")]
+test-file file test_name="":
+    #!/usr/bin/env bash
+    set -euo pipefail
+    file=$(realpath --relative-to . -- {{quote(file)}})
+    name={{quote(test_name)}}
+    runner=bun
+    if [[ "$file" == *.py ]]; then
+        python3 scripts/test-runtime.py check python
+        runner=pytest
+    fi
+    args=(--runner "$runner" --file "$file")
+    if [[ -n "$name" ]]; then args+=(--case "$name"); fi
+    command=(ai-test-focus "${args[@]}")
+    if [[ "$file" == tests/desktop_workflow.py ]]; then
+        exec unshare -rn sh -c 'ip link set lo up && exec dbus-run-session -- "$@"' sh "${command[@]}"
+    fi
+    exec "${command[@]}"
+
+[doc("Prepare Python, server, web or desktop test assets once; reuse outputs until their own inputs change. Never installs or restarts the user's app.")]
+test-prepare target="server":
+    #!/usr/bin/env bash
+    set -euo pipefail
+    target={{quote(target)}}
+    if [[ "$target" == web ]]; then python3 scripts/test-runtime.py prepare server; fi
+    python3 scripts/test-runtime.py prepare "$target"
+
 [doc("Build the web bundle and desktop binary into dist/ and target/. The private `_provision-extensions` recipe builds the browser extensions.")]
 build:
     @bun run build
@@ -59,9 +86,9 @@ firefox-policy:
     jq -n --argjson have "$have" --argjson ours "$(scripts/firefox-policy.sh)" '$have * $ours' \
         | sudo tee "$file" > /dev/null
 
-[doc("Drive both built capture extensions (chromium and firefox on PATH) against the fixture site; screenshots land in $TMPDIR/pdf-bucket-capture-e2e.")]
-test-capture:
-    @bun test tests/capture-e2e.test.ts
+[doc("Drive one named capture scenario against the fixture site; prepare the server once with test-prepare.")]
+test-capture test_name:
+    @just test-file tests/capture-e2e.test.ts {{quote(test_name)}}
 
 [doc("Run the mutating Zotero integration suite against the real local Zotero write API.")]
 test-zotero-live:
@@ -69,38 +96,37 @@ test-zotero-live:
 
 [doc("Verify the configured assistant can inspect a PDF and read newly added Markdown with its shell, in a private app and assistant server; the configured provider must be reachable.")]
 test-assistant-live:
-    @bun test ./tests/server-ai-live.ts --timeout 660000
+    @ai-test-focus --runner bun --file tests/server-ai-live.ts --timeout 240
 
 [doc("Open the desktop app from source (`tauri dev`); it serves the configured bucket itself.")]
 run: build-web
     @cd desktop && bunx @tauri-apps/cli dev
 
-[doc("Build the release app and drive one reading session through its window (tests/desktop_workflow.py): WebKitWebDriver on a headless Weston, in a private network namespace and D-Bus session, so the app takes its fixed port and single-instance name beside the provisioned one.")]
-test-desktop: build-web
-    @cd desktop && bunx @tauri-apps/cli build --no-bundle
-    @uv sync --locked --quiet
-    @unshare -rn sh -c 'ip link set lo up && exec dbus-run-session -- uv run pytest tests/desktop_workflow.py'
+[doc("Drive one named desktop scenario through prepared release assets in a private network namespace. Run test-prepare desktop after relevant source changes.")]
+test-desktop test_name:
+    @just test-file tests/desktop_workflow.py {{quote(test_name)}}
 
 [doc("Fail when code under src, server, desktop, plugins or scripts names a prior repo (mathread, zotero-gui, zotero-library, zotero-library-tools).")]
 check-prior-repo-names:
     @! grep -rnIE 'mathread|zotero-gui|zotero_gui|zotero-library|zotero_library' src server desktop plugins scripts --exclude-dir=node_modules --exclude-dir=target --exclude-dir=.venv || { echo 'code names a prior repo; AGENTS.md Reuse policy allows those names only in commit messages' >&2; exit 1; }
 
-[doc("Run commit-tier Python and Bun QC through the central implementation.")]
+[doc("Check staged-file syntax through the central implementation.")]
 test-commit:
-    @bun run typecheck
-    @just check-prior-repo-names
-    @bun run build
     @just -f ~/ai-review-ci/justfiles/bun-python.just -d . test-commit
 
-[doc("Run the full Python and Bun test suites before pushing.")]
+[doc("Check changed-file syntax before pushing; CI owns suites, typechecks and builds.")]
 test-push:
     @just -f ~/ai-review-ci/justfiles/bun-python.just -d . test-push
 
 [doc("Run CI acceptance QC through the central bun-python and Rust implementations, and the desktop workflow through the release app. CI runs it on every pull request and every push to main.")]
 test-ci:
+    @just test-prepare web
+    @bun run typecheck
+    @just check-prior-repo-names
     @just -f ~/ai-review-ci/justfiles/bun-python.just -d . test-ci
     @just desktop-rust-checks
-    @just test-desktop
+    @just test-prepare desktop
+    @unshare -rn sh -c 'ip link set lo up && exec dbus-run-session -- .venv/bin/python -m pytest tests/desktop_workflow.py'
 
 [doc("rustfmt check, clippy with warnings denied, and cargo test on the server and desktop crates, from the central Rust implementation.")]
 desktop-rust-checks:

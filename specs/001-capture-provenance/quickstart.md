@@ -4,17 +4,21 @@
 
 - Bun dependencies installed.
 - Rust toolchain available.
-- The local Math PDF Reader server and desktop launcher configured.
-- Chrome and Firefox capture builds available for browser fixture tests.
+- Chromium and Firefox available when selecting a browser capture case; those
+  scenarios build their own extension for the fixture server's port.
 
 ## Focused automated checks
 
 ```bash
-bun test tests/capture-e2e.test.ts tests/server-sources.test.ts tests/extension-manifest.test.ts
-bun run typecheck
-cargo test --workspace
-python -m pytest tests/test_titles.py
+just test-file tests/interception.test.ts
+just test-prepare server
+just test-file tests/server-capture.test.ts 'a captured PDF is served at its PDF URL and read back into a reader page with citation tags'
 ```
+
+Choose one affected case per invocation with `just test-file FILE TEST_NAME`, or
+one small file such as interception. `TEST_NAME` is a complete literal name.
+Browser capture names include their browser suite. CI owns full suites and
+typechecks; do not replay them at every edit.
 
 Expected result: eligible Chrome and Firefox fixtures capture through equivalent
 contracts; ineligible requests remain native; failures expose native-open actions;

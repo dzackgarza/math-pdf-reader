@@ -3,16 +3,18 @@
 ## Run the focused API tests
 
 ```bash
-bun test tests/library-api.test.ts -t "filing survives|collection's description|smart collection's rules|deleting a collection repairs"
+just test-prepare server
+just test-file tests/library-api.test.ts 'filing survives a server restart, and deleting the filing leaves every item intact'
 ```
 
 ## Run the focused UI tests
 
-`tests/library-e2e.test.ts` shares one bucket across its tests, in file order. A filtered run
-must include the tests that create the state a later test reads:
+`tests/library-e2e.test.ts` captures its fixture PDFs once and gives each case a
+fresh copy, bucket and browser context. Select one complete literal case:
 
 ```bash
-bun test tests/library-e2e.test.ts -t "row context menu adds a tag|reader records the last viewed page|rows chosen with their checkboxes|collection cards show counts|smart collection built from rules|each quick filter narrows"
+just test-prepare web
+just test-file tests/library-e2e.test.ts 'the row context menu adds a tag and files into a new collection'
 ```
 
 ## Check the installed app
@@ -30,8 +32,8 @@ bun test tests/library-e2e.test.ts -t "row context menu adds a tag|reader record
 serves the built web bundle over a temporary bucket of fixture PDFs, and Puppeteer drives it
 in Chromium. Screenshots of each state go to `$TMPDIR/pdf-bucket-library-e2e`.
 
-- **Bundle.** The setup runs `just build-web`, as `just provision` does. `bun test` sets
-  `NODE_ENV=test`, so Vite bundles React's development build.
+- **Bundle.** `just test-prepare web` builds the production bundle explicitly.
+  The test verifies its input and output fingerprints and never rebuilds it.
 - **Fixtures.** The fixtures come in through the real capture endpoint. A local publisher
   serves each fixture path; a test can change what a path serves. The reading copy is the
   ten-page notes with a comment after their end: the pages are the same, but the bytes
@@ -39,12 +41,9 @@ in Chromium. Screenshots of each state go to `$TMPDIR/pdf-bucket-library-e2e`.
   open its outline (`/PageMode /UseOutlines`).
 - **Zotero.** The bucket gets a Zotero URL on a port where nothing listens, so a send fails
   and writes nothing. The send tests use the loopback Zotero stub instead.
-- **A test past its time limit.** Bun stops the test and kills the processes that the file
-  started ([zombie process killer](https://bun.com/docs/test/writing-tests#zombie-process-killer)).
-  The bucket's server stops at once, and the browser stops later. Each test starts by
-  asking the bucket for an answer; when none comes, the test starts a new bucket over the
-  same store and a new browser. The cleanup after all tests also runs when a test or the
-  setup fails, and closing the browser removes its profile.
+- **A test past its time limit.** The focused runner fails and terminates its owned
+  process group, preserving the full log. Each case normally closes its browser
+  context and stops its private bucket in cleanup.
 - **Text waits.** `shows` reads the element's own text. `::-p-text` also matches a value
   typed into a field, so it would pass before the server has the change. For the same
   reason, the Verify test finds a mirror by its link in the sources list, not by its text.
@@ -58,6 +57,6 @@ in Chromium. Screenshots of each state go to `$TMPDIR/pdf-bucket-library-e2e`.
   asked for has answered.
 - **Rebuild.** The index export is written after each change. The test waits until the
   export holds the item before it deletes that item's PDF.
-- **Grid view.** The grid layout stays for the next visit; the list comes back only when
-  the user chooses it.
+- **Grid view.** A case verifies persistence through its own revisits; another
+  case starts with a fresh browser context.
 - **Description.** An empty description clears the collection's description.
