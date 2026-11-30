@@ -155,6 +155,26 @@ logs are in `.qc-triage/feedback-*.log`, and focused runner logs and native JUni
 reports are under `.git/ai-review-ci/test-focus/`. No full suite or installed-app
 provision was part of this tooling-only repair.
 
+The embedded-input follow-up starts from clean `2e75671`. Red checkpoint
+`a89f302` exercises the real prepared-runtime CLI: changing only the embedded
+configuration incorrectly left both server and desktop receipts current. The
+same small regression file now rejects that change and accepts the exact restored
+bytes. It also rejects a changed desktop build `PATH`, which `build.rs` embeds for
+tool resolution and already declares through `cargo:rerun-if-env-changed=PATH`.
+The existing target descriptor owns both input declarations; no second receipt
+system is introduced. Generated contract inputs, reader templates, desktop
+JavaScript, cursor images, frontend and icons were already covered by the existing
+source trees. Python and web targets retain their existing receipt identities.
+
+`just test-file tests/runtime_freshness.py` failed both cases in 1.47 s before the
+fix (`run-d1gprh3h`) and passed unchanged in 3.17 s after it (`run-hcuc0lm7`), with
+native JUnit and complete output under `.git/ai-review-ci/test-focus/`. Explicit
+server preparation took 6.81 s and release desktop preparation 231.23 s;
+`.qc-triage/feedback-embedded-prepare-{server,desktop}.log` retains their full
+output. Python and web were reused. CI runs each receipt case immediately after
+its corresponding preparation. The prior application scenarios remain valid;
+this change alters test freshness checks and does not provision the installed app.
+
 ### Startup sequence
 
 1. `scripts/launch` takes `launch.lock`, then compares `scripts/source-fingerprint`

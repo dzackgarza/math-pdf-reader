@@ -149,6 +149,9 @@ just test-file tests/server-status.test.ts 'status reports a ready storage contr
 Preparation is explicit. Repeat it after changing inputs needed by that scenario;
 unchanged targets are reused. Source and output fingerprints reject missing,
 overwritten or stale server, web and desktop artifacts before a test uses them.
+Rust inputs include the embedded `pdf-bucket.config.json`; the desktop also tracks
+the build `PATH` that it compiles for tool resolution. Restoring exact input bytes
+and the prepared environment permits reuse without rebuilding.
 Documentation, specs and test edits do not invalidate compiled assets. The Bun
 preload only isolates scratch files; it does not install dependencies or compile.
 Browser capture scenarios still build their own port-specific extension fixture.

@@ -3,7 +3,7 @@ import fcntl
 import hashlib
 import os
 import subprocess
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 
@@ -18,12 +18,14 @@ class Target:
     command: tuple[str, ...]
     directory: str = "."
     dependencies: tuple[str, ...] = ()
+    environment: tuple[str, ...] = field(default=(), repr=False)
 
 
 RUST_SOURCES = (
     "server",
     "src/contract",
     "scripts/contract-schema.ts",
+    "pdf-bucket.config.json",
     "Cargo.toml",
     "Cargo.lock",
     "package.json",
@@ -69,6 +71,7 @@ TARGETS = {
         ("bunx", "@tauri-apps/cli", "build", "--no-bundle"),
         directory="desktop",
         dependencies=("python", "web"),
+        environment=("PATH",),
     ),
 }
 
@@ -106,7 +109,10 @@ def sources(target: Target) -> str:
         .split("\0")
     )
     paths = [ROOT / name for name in listed if name and not name.endswith(".md")]
-    return hashlib.sha256((digest(paths) + repr(target)).encode()).hexdigest()
+    inputs = digest(paths) + repr(target)
+    for name in target.environment:
+        inputs += repr((name, os.environ[name]))
+    return hashlib.sha256(inputs.encode()).hexdigest()
 
 
 def snapshot(target: Target) -> str | None:

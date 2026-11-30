@@ -121,11 +121,13 @@ test-push:
 [doc("Run CI acceptance QC through the central bun-python and Rust implementations, and the desktop workflow through the release app. CI runs it on every pull request and every push to main.")]
 test-ci:
     @just test-prepare web
+    @just test-file tests/runtime_freshness.py 'test_embedded_configuration_invalidates_prepared_runtime[server]'
     @bun run typecheck
     @just check-prior-repo-names
     @just -f ~/ai-review-ci/justfiles/bun-python.just -d . test-ci
     @just desktop-rust-checks
     @just test-prepare desktop
+    @just test-file tests/runtime_freshness.py 'test_embedded_configuration_invalidates_prepared_runtime[desktop]'
     @unshare -rn sh -c 'ip link set lo up && exec dbus-run-session -- .venv/bin/python -m pytest tests/desktop_workflow.py'
 
 [doc("rustfmt check, clippy with warnings denied, and cargo test on the server and desktop crates, from the central Rust implementation.")]
