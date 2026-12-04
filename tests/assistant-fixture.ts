@@ -48,7 +48,7 @@ export function fakeAssistant() {
     entries,
     locations,
     moves,
-    port: server.port,
+    port: Number(server.url.port),
     stop: () => server.stop(true),
   };
 }
