@@ -494,6 +494,7 @@ test("publication failure preserves the complete extraction after restart", asyn
   try {
     expect(readFileSync(markdown, "utf8")).toBe(previous);
     expect(readFileSync(join(document, "lattices.extraction", "source.pdf"))).toEqual(readFileSync(join(document, "lattices.pdf")));
+    expect(readdirSync(root).filter((name) => name.startsWith(".extracting-"))).toEqual([]);
   } finally {
     await restarted.stop();
   }
