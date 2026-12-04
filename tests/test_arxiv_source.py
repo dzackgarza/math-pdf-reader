@@ -136,6 +136,23 @@ def test_a_paper_without_usable_latex_source_fails_loudly_and_writes_nothing(
     assert list(output.iterdir()) == []
 
 
+def test_download_preserves_authored_latex_without_conversion(arxiv: tuple[str, dict[str, bytes]], tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    origin, packages = arxiv
+    archive = tar_of({"main.tex": MAIN, "intro.tex": INTRO, "results.tex": RESULTS})
+    packages["2301.01234v2"] = archive
+    pdf = stored(tmp_path, "https://arxiv.org/pdf/2301.01234v2")
+    output = tmp_path / "out"
+    monkeypatch.setenv("PATH", str(tmp_path))
+
+    done = extract(pdf, output, origin)
+
+    assert done.returncode == 0, done.stderr
+    assert (output / "artifacts/source.eprint").read_bytes() == archive
+    assert (output / "artifacts/source/main.tex").read_bytes() == MAIN.encode()
+    assert (output / "artifacts/source/intro.tex").read_bytes() == INTRO.encode()
+    assert not (output / "extraction.md").exists()
+
+
 def test_missing_nested_section_rejects_partial_paper(arxiv: tuple[str, dict[str, bytes]], tmp_path: Path) -> None:
     origin, packages = arxiv
     packages["2301.01234v2"] = tar_of({"main.tex": MAIN, "intro.tex": INTRO, "results.tex": RESULTS + r"\input{missing-proof}"})

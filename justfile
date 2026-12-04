@@ -149,6 +149,7 @@ test-ci:
     @just -f ~/ai-review-ci/justfiles/bun-python.just -d . test-ci
     @just desktop-rust-checks
     @just test-file tests/connector_workflow.py test_connector_saves_bucket_title_and_pdf
+    @just test-file tests/connector_workflow.py test_inspector_sends_pdf_to_selected_zotero_collection
     @just test-assistant-live
     @just test-prepare desktop
     @just test-file tests/runtime_freshness.py 'test_embedded_configuration_invalidates_prepared_runtime[desktop]'
@@ -176,6 +177,9 @@ ci-setup:
     mkdir -p "$RUNNER_TEMP/reader-zotero"
     tar -xf "$RUNNER_TEMP/zotero.tar.xz" --strip-components=1 -C "$RUNNER_TEMP/reader-zotero"
     echo "$RUNNER_TEMP/reader-zotero" >> "$GITHUB_PATH"
+    curl -fsSL https://github.com/dzackgarza/zotero-local-write-api/releases/download/v3.11.2/local-write-api-3.11.2.xpi -o "$RUNNER_TEMP/local-write-api-3.11.2.xpi"
+    echo "27fe68fcc1d888c2dd6e95a0779a4652618d3e1038d0c41245f9a67aa7190e4a  $RUNNER_TEMP/local-write-api-3.11.2.xpi" | sha256sum -c -
+    echo "ZOTERO_WRITE_API_XPI=$RUNNER_TEMP/local-write-api-3.11.2.xpi" >> "$GITHUB_ENV"
     sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
     direnv allow .
     echo "DBUS_SESSION_BUS_ADDRESS=$(dbus-daemon --session --fork --print-address)" >> "$GITHUB_ENV"
