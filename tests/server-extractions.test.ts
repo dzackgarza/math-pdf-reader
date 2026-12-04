@@ -22,7 +22,7 @@ import {
   ExtractionOutcomeSchema,
   ExtractionPluginsResponseSchema,
 } from "../src/contract/extraction";
-import { ApiErrorSchema, LibraryPayloadSchema } from "../src/contract/library";
+import { ApiErrorSchema, ArxivSearchResponseSchema, LibraryPayloadSchema } from "../src/contract/library";
 import { closedPortUrl, EXTRACTIONS_MANIFEST, serveBucket } from "./bucket";
 import { SCRATCH_DATA_HOME } from "./preload";
 
@@ -30,12 +30,77 @@ const config = loadAppConfig(CONFIG_PATH);
 const fixture = join(import.meta.dir, "fixtures/ten-page-notes.pdf");
 const extractor = join(import.meta.dir, "fixtures/plugins/extractor.sh");
 
+test("capture and promotion publish the current paper's extraction automatically", async () => {
+  const root = mkdtempSync(join(tmpdir(), "pdf-enrichment-"));
+  const archive = gzipSync(Buffer.from("\\documentclass{article}\\begin{document}Versioned source.\\end{document}"));
+  const publisher = Bun.serve({
+    hostname: "127.0.0.1",
+    port: 0,
+    fetch(request) {
+      const path = new URL(request.url).pathname;
+      if (path === "/api/query") {
+        return new Response('<feed xmlns="http://www.w3.org/2005/Atom"><entry><id>https://arxiv.org/abs/2301.01235v1</id><title>Promotion Notes</title><author><name>An Author</name></author></entry></feed>');
+      }
+      if (path === "/pdf/2301.01235v1") return new Response(Bun.file(join(import.meta.dir, "fixtures/problem-set.pdf")));
+      if (["/e-print/2301.01234v1", "/e-print/2301.01235v1"].includes(path)) return new Response(new Uint8Array(archive));
+      return new Response("missing", { status: 404 });
+    },
+  });
+  const origin = publisher.url.origin;
+  const manifest = join(mkdtempSync(join(tmpdir(), "automatic-providers-")), "extractions.json");
+  const pdf = { kind: "pdf", id: "pdf", label: "PDF" };
+  writeFileSync(manifest, JSON.stringify({ plugins: [
+    { id: "source", name: "arXiv source", source_kind: "arxiv_latex", authoritative: true, command: ["pdfbucket-arxiv-source", "$pdf", "$output", origin], accepted_inputs: [{ ...pdf, limits: [{ kind: "source", value: "arxiv" }] }] },
+    { id: "structure", name: "Structured document", source_kind: "document_structure", authoritative: true, command: ["sh", extractor, "markdown", "$pdf", "$output"], accepted_inputs: [{ ...pdf, limits: [] }] },
+  ] }));
+  const app = await serveBucket({ root, zoteroUrl: closedPortUrl(), extractionsManifest: manifest, config: {
+    ...config, plugins: { ...config.plugins, send_extraction_chain: ["source", "structure"] },
+    arxiv: { api_url: origin + "/api/query", abs_url: origin + "/abs/", pdf_url: origin + "/pdf/", e_print_url: origin + "/e-print/", request_interval_seconds: 0 },
+  } });
+  try {
+    for (const [key, file, url] of [
+      ["source", fixture, "https://arxiv.org/pdf/2301.01234v1"],
+      ["ordinary", join(import.meta.dir, "fixtures/lecture-notes.pdf"), origin + "/notes.pdf"],
+    ]) {
+      const form = new FormData();
+      form.set("pdf", new File([readFileSync(file)], key + ".pdf", { type: "application/pdf" }));
+      form.set("title_hint", "Promotion Notes");
+      form.set("pdf_url", url);
+      expect((await app.request("/capture-bytes", { method: "POST", body: form })).status).toBe(200);
+    }
+    const waitForFile = async (path: string) => {
+      const deadline = Date.now() + 8000;
+      while (!existsSync(path) && Date.now() < deadline) await Bun.sleep(50);
+      expect(existsSync(path), path).toBe(true);
+    };
+    const checkSource = async (key: string) => {
+      const dir = join(root, key, key + ".extraction");
+      await waitForFile(join(dir, "source.eprint"));
+      expect(readFileSync(join(dir, "source.eprint"))).toEqual(archive);
+      expect(readFileSync(join(dir, "source.tex"), "utf8")).toContain("Versioned source.");
+      expect(readFileSync(join(root, key, key + ".md"), "utf8")).toContain("Versioned source.");
+    };
+    await checkSource("source");
+    const markdown = join(root, "ordinary", "ordinary.md");
+    await waitForFile(markdown);
+    expect(readFileSync(markdown, "utf8")).toContain("Extracted by the markdown mode");
+    const search = await app.request("/api/items/ordinary/arxiv", { method: "POST" });
+    const { matches } = ArxivSearchResponseSchema.parse(await search.json());
+    const promoted = await app.request("/api/items/ordinary/arxiv/promote", {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(matches[0]),
+    });
+    expect(promoted.status, await promoted.clone().text()).toBe(200);
+    await checkSource("ordinary");
+  } finally {
+    await app.stop();
+    publisher.stop(true);
+  }
+}, 40_000);
+
 function sha256(bytes: Uint8Array): string {
   return createHash("sha256").update(bytes).digest("hex");
 }
 
-// A bucket holding the 10-page fixture under key `lattices`, served over a manifest whose
-// plugins are the fixture extractor in the given modes.
 async function bucketWithExtractors(
   plugins: { mode: string; maxPages: number; source?: "arxiv" }[],
   appConfig: AppConfig = config,
@@ -240,9 +305,7 @@ test("a plugin past its time limit is killed with its children and answers 504 t
     plugin_id: "hang",
     seconds: 1,
   });
-  // The answer comes at the limit, not when the plugin's 3 s sleep would have ended.
   expect(answeredAfter).toBeLessThan(3000);
-  // Past the end of that sleep: a surviving plugin would have written beside the PDF by now.
   await Bun.sleep(3500 - answeredAfter);
   expect(readdirSync(root)).toEqual(["lattices"]);
 }, 15_000);
@@ -266,7 +329,6 @@ test("unknown items and unknown plugins are not found", async () => {
   );
 
   expect([missingItem.status, missingPlugin.status]).toEqual([404, 404]);
-  // The library API's error shape, which the inspector reports.
   const kinds = await Promise.all(
     [missingItem, missingPlugin].map(
       async (response) =>
@@ -276,9 +338,6 @@ test("unknown items and unknown plugins are not found", async () => {
   expect(kinds).toEqual(["unknown_item", "unknown_plugin"]);
 });
 
-// The one desktop trash entry (freedesktop.org trash specification) named NAME that came from
-// below the store ROOT. Publication swaps the new part into place, so the old part reaches the
-// trash from the publication's hidden staging directory under its own file name.
 function trashed(root: string, name: string): string {
   const trash = join(SCRATCH_DATA_HOME, "Trash");
   const matches = readdirSync(join(trash, "info")).filter((info) => {
@@ -362,8 +421,6 @@ test("the previous extraction stays readable during publication and after interr
     const deadline = performance.now() + 15000;
     while (!existsSync(`${gate}.ready`) && performance.now() < deadline) await Bun.sleep(20);
     expect(existsSync(`${gate}.ready`)).toBe(true);
-    // Paused between the two swaps: the artifact directory has changed in one step, the
-    // Markdown that marks completion still holds the previous complete result.
     expect(existsSync(markdown)).toBe(true);
     expect(readFileSync(markdown, "utf8")).toBe(original);
     expect(readdirSync(join(document, "lattices.extraction"))).toEqual(["metadata.json"]);
