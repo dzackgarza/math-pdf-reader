@@ -61,6 +61,8 @@ def extract(pdf: Path, output: Path, arxiv_base: str) -> None:
         response = httpx.get(f"{arxiv_base}/e-print/{identifier}", follow_redirects=True, timeout=REQUEST_TIMEOUT_SECONDS)
         if response.status_code == 404:
             raise ArxivSourceUnavailable("arXiv has no source archive for this paper")
+        if response.status_code == 403 and f"Source Not Public for {identifier}" in response.text and f"source for {identifier} is not publicly available" in response.text:
+            raise ArxivSourceUnavailable(f"arXiv source for {identifier} is not publicly available")
         response.raise_for_status()
         with TemporaryDirectory(dir=output) as scratch:
             artifacts = Path(scratch) / "artifacts"
