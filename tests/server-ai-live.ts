@@ -208,6 +208,7 @@ test("the assistant inspects the original PDF with the shell and discovers a new
     expect(pageReport.status).toBe(200);
     const context = await (await app.request("/api/ai/view/long-notes")).text();
     expect(context).toContain("page 2");
+    expect(context).toContain("PDF text search hint only");
     expect(context).toContain("lattice Z2");
     const accession = randomUUID();
     writeFileSync(

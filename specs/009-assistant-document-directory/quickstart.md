@@ -9,9 +9,8 @@ just test-file tests/server-document-directory.test.ts 'capture gives the PDF on
 
 Choose the affected case by its complete literal name; each invocation has a
 60-second process budget and retains its complete output. CI owns the complete
-suites, builds and typechecks. At the live assistant acceptance milestone, use
-`just test-assistant-live`; that separate provider-dependent scenario has a
-240-second budget and is not an edit-loop check.
+suites, builds and typechecks. CI invokes `just test-assistant-live` with a
+240-second process budget for the provider-dependent scenario.
 
 The checks MUST establish:
 
@@ -30,11 +29,9 @@ The checks MUST establish:
 `tests/server-ai.test.ts` checks the session directory, failed text hint,
 page report, and artifact discovery. `tests/server-ai-live.ts` checks that an
 assistant reads the PDF with its shell and finds a new artifact in the same chat.
-For enriched Markdown, open the paper, ask for a passage that requires searching
-the Markdown, and compare the answer with the shell read from its directory.
-For a garbled formula, display its page, check the reported page and snippet
-label, then compare the answer with the PDF or structured extraction. These
-answer checks still need automated assertions.
+The live case checks the page number and search-hint label, then compares the
+shell output and answer with a passage published by the extraction endpoint.
+The passage contains the lattice notation and a unique verification value.
 
 For URL import, run
 `just test-file tests/server-import.test.ts "Import URL stores a PDF URL and follows an abstract page's citation_pdf_url"`.
