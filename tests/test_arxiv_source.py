@@ -26,6 +26,7 @@ MAIN = r"""\documentclass{article}
 """
 INTRO = "\\section{Intro}\nA lattice is a free $\\Z$-module. % private remark\n"
 RESULTS = "\\section{Results}\nThe rank is $n$ \\cite{conway}.\n"
+ArxivReply = bytes | tuple[int, bytes]
 
 
 def tar_of(files: dict[str, str]) -> bytes:
@@ -39,16 +40,17 @@ def tar_of(files: dict[str, str]) -> bytes:
     return buffer.getvalue()
 
 
-def arxiv_serving(packages: dict[str, bytes]) -> Iterator[str]:
+def arxiv_serving(packages: dict[str, ArxivReply]) -> Iterator[str]:
     """A stand-in for arxiv.org's /e-print/<id>: the package bytes by id, 404 otherwise."""
 
     class Handler(BaseHTTPRequestHandler):
         def do_GET(self) -> None:
             package = packages.get(self.path.removeprefix("/e-print/"))
-            self.send_response(404 if package is None else 200)
-            self.send_header("Content-Length", str(len(package or b"")))
+            status, body = package if isinstance(package, tuple) else (404 if package is None else 200, package or b"")
+            self.send_response(status)
+            self.send_header("Content-Length", str(len(body)))
             self.end_headers()
-            self.wfile.write(package or b"")
+            self.wfile.write(body)
 
         def log_message(self, fmt: str, *args: str | int) -> None:
             return
@@ -60,8 +62,8 @@ def arxiv_serving(packages: dict[str, bytes]) -> Iterator[str]:
 
 
 @pytest.fixture
-def arxiv() -> Iterator[tuple[str, dict[str, bytes]]]:
-    packages: dict[str, bytes] = {}
+def arxiv() -> Iterator[tuple[str, dict[str, ArxivReply]]]:
+    packages: dict[str, ArxivReply] = {}
     yield from ((origin, packages) for origin in arxiv_serving(packages))
 
 
@@ -80,7 +82,7 @@ def extract(pdf: Path, output: Path, origin: str) -> subprocess.CompletedProcess
     return subprocess.run([PLUGIN, pdf, output, origin], capture_output=True, text=True, check=False)
 
 
-def test_a_single_gzipped_tex_file_is_a_paper(arxiv: tuple[str, dict[str, bytes]], tmp_path: Path) -> None:
+def test_a_single_gzipped_tex_file_is_a_paper(arxiv: tuple[str, dict[str, ArxivReply]], tmp_path: Path) -> None:
     origin, packages = arxiv
     packages["math/0002066v1"] = gzip.compress(b"\\documentclass{article}\\begin{document}Hello $x$.\\end{document}")
     output = tmp_path / "out"
@@ -89,6 +91,29 @@ def test_a_single_gzipped_tex_file_is_a_paper(arxiv: tuple[str, dict[str, bytes]
 
     assert done.returncode == 0, done.stderr
     assert "Hello $x$." in (output / "artifacts/source/main.tex").read_text()
+
+
+def test_source_not_public_is_absent_but_other_http_403_is_a_download_error(
+    arxiv: tuple[str, dict[str, ArxivReply]], tmp_path: Path
+) -> None:
+    origin, packages = arxiv
+    packages["math/0007048v1"] = (
+        403,
+        b"<html><title>Not public math/0007048v1</title><h1>Source Not Public for math/0007048v1</h1>"
+        b"<p>Sorry, the source for math/0007048v1 is not publicly available. This was the author's choice.</p></html>",
+    )
+    packages["math/0007049v1"] = (403, b"rate limit exceeded")
+    for identifier, expected_code, expected_message in [
+        ("math/0007048v1", 2, "not publicly available"),
+        ("math/0007049v1", 1, "403"),
+    ]:
+        directory = tmp_path / identifier.replace("/", "-")
+        directory.mkdir()
+        output = directory / "out"
+        done = extract(stored(directory, f"https://arxiv.org/pdf/{identifier}"), output, origin)
+        assert done.returncode == expected_code, done.stderr
+        assert expected_message in done.stderr
+        assert list(output.iterdir()) == []
 
 
 @pytest.mark.parametrize(
@@ -102,7 +127,7 @@ def test_a_single_gzipped_tex_file_is_a_paper(arxiv: tuple[str, dict[str, bytes]
     ],
 )
 def test_a_paper_without_usable_latex_source_fails_loudly_and_writes_nothing(
-    arxiv: tuple[str, dict[str, bytes]], tmp_path: Path, pdf_url: str, package: bytes, message: str
+    arxiv: tuple[str, dict[str, ArxivReply]], tmp_path: Path, pdf_url: str, package: bytes, message: str
 ) -> None:
     origin, packages = arxiv
     packages[pdf_url.removeprefix("https://arxiv.org/pdf/")] = package
@@ -115,7 +140,7 @@ def test_a_paper_without_usable_latex_source_fails_loudly_and_writes_nothing(
     assert list(output.iterdir()) == []
 
 
-def test_download_preserves_authored_latex_without_conversion(arxiv: tuple[str, dict[str, bytes]], tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_download_preserves_authored_latex_without_conversion(arxiv: tuple[str, dict[str, ArxivReply]], tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     origin, packages = arxiv
     archive = tar_of({"main.tex": MAIN, "intro.tex": INTRO, "results.tex": RESULTS})
     packages["2301.01234v2"] = archive
@@ -132,7 +157,7 @@ def test_download_preserves_authored_latex_without_conversion(arxiv: tuple[str, 
     assert not (output / "extraction.md").exists()
 
 
-def test_download_preserves_unresolved_input(arxiv: tuple[str, dict[str, bytes]], tmp_path: Path) -> None:
+def test_download_preserves_unresolved_input(arxiv: tuple[str, dict[str, ArxivReply]], tmp_path: Path) -> None:
     origin, packages = arxiv
     packages["2301.01234v2"] = tar_of({"main.tex": MAIN, "intro.tex": INTRO, "results.tex": RESULTS + r"\input{missing-proof}"})
     output = tmp_path / "out"
@@ -143,7 +168,7 @@ def test_download_preserves_unresolved_input(arxiv: tuple[str, dict[str, bytes]]
     assert (output / "artifacts/source/results.tex").read_text() == RESULTS + r"\input{missing-proof}"
 
 
-def test_a_source_in_an_eight_bit_encoding_is_read_in_that_encoding(arxiv: tuple[str, dict[str, bytes]], tmp_path: Path) -> None:
+def test_a_source_in_an_eight_bit_encoding_is_read_in_that_encoding(arxiv: tuple[str, dict[str, ArxivReply]], tmp_path: Path) -> None:
     origin, packages = arxiv
     source = b"\\documentclass{article}\\begin{document}Pages 1\x962 of a Windows-1252 paper.\\end{document}"
     packages["2301.00003"] = gzip.compress(source)
@@ -155,7 +180,7 @@ def test_a_source_in_an_eight_bit_encoding_is_read_in_that_encoding(arxiv: tuple
     assert (output / "artifacts/source/main.tex").read_bytes() == source
 
 
-def test_an_input_of_a_file_the_package_does_not_ship_is_left_to_tex(arxiv: tuple[str, dict[str, bytes]], tmp_path: Path) -> None:
+def test_an_input_of_a_file_the_package_does_not_ship_is_left_to_tex(arxiv: tuple[str, dict[str, ArxivReply]], tmp_path: Path) -> None:
     origin, packages = arxiv
     source = "\\documentclass{article}\n\\input{xy}\n\\xyoption{all}\n\\begin{document}\n\\input{intro}\nA diagram follows.\n\\end{document}\n"
     packages["2301.00004"] = tar_of({"main.tex": source, "intro.tex": INTRO})
