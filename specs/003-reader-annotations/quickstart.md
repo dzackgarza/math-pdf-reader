@@ -36,7 +36,6 @@ and keyboard focus in
 `test_keys_reach_the_reader_opened_from_the_library_before_any_click_in_it`.
 CI runs these cases through `just test-ci`.
 
-Highlight persistence and deletion still need an automated CI case. Until
-then, select text, right-click and highlight it. Write a note with the text
-tool. Close and reopen the PDF and check both. Edit the note, delete the
-highlight, reopen and check that the edit and deletion remain.
+The right-click case reopens the PDF and reads the saved highlight. It deletes
+the highlight through the annotation plugin and reopens the PDF again to check
+that the deletion persisted.

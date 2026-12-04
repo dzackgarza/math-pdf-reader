@@ -2355,7 +2355,7 @@ test("a right-click on selected text keeps the selection, and the highlight in i
   );
   await page.click(inViewer("problems", '[data-epdf-i="add-highlight"] button'));
   expect((await saved).status()).toBe(200);
-  const highlights = await page.evaluate(
+  const highlights = () => page.evaluate(
     async (css, highlight) => {
       const viewer = document.querySelector<EmbedPdfContainer>(css);
       const annotations = (await viewer?.registry)
@@ -2371,7 +2371,24 @@ test("a right-click on selected text keeps the selection, and the highlight in i
     viewerOf("problems"),
     PdfAnnotationSubtype.HIGHLIGHT,
   );
-  expect(highlights).toBe(1);
+  expect(await highlights()).toBe(1);
+  await leaveReader("problems");
+  await page.goto(`${bucket.origin}/read/problems`);
+  await readerLoaded("problems");
+  expect(await highlights()).toBe(1);
+  await page.evaluate(async (css, subtype) => {
+    const viewer = document.querySelector<EmbedPdfContainer>(css);
+    const annotations = (await viewer?.registry)?.getPlugin<AnnotationPlugin>("annotation")?.provides();
+    if (!annotations) throw new Error("Reader has no annotation plugin");
+    const highlight = (await annotations.getPageAnnotations({ pageIndex: 0 }).toPromise())
+      .find((entry) => entry.type === subtype);
+    if (!highlight) throw new Error("Saved highlight missing");
+    annotations.deleteAnnotation(0, highlight.id);
+  }, viewerOf("problems"), PdfAnnotationSubtype.HIGHLIGHT);
+  await leaveReader("problems");
+  await page.goto(`${bucket.origin}/read/problems`);
+  await readerLoaded("problems");
+  expect(await highlights()).toBe(0);
 });
 
 test("a note saved after a metadata write to the open PDF keeps that metadata, and the next save is taken too", async () => {
