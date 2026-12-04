@@ -4,8 +4,7 @@
 
 `POST /api/items/{key}/arxiv`
 
-Returns every candidate that the arXiv API returns for the paper's title terms, up to
-five, ranked by score, each with its reasons. No score hides a candidate; the user chooses.
+Return every valid candidate in the arXiv response for the paper's title terms. Rank candidates by score and include the reasons for each score.
 
 Errors use the repository error contract (`{ error: { kind, message } }`, `ApiError` in
 `src/contract/library.ts`):
@@ -85,3 +84,5 @@ endpoints that serve an arXiv-shaped fixture. Production requests still require 
 The extraction manifest and server expose arXiv LaTeX only when the selected item has
 eligible arXiv source provenance or a persisted promotion lineage. Non-arXiv items
 expose only configured OCR/document-structure providers.
+
+A successful capture or replacement starts enrichment before returning. Clients can read the paper while extraction runs. The library item exposes the completed extraction or the reason enrichment failed.

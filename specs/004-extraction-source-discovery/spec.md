@@ -112,6 +112,8 @@ action. Inspect each paper directory when enrichment ends.
 - **FR-004**: The application MUST search for likely arXiv matches using available
   paper metadata.
 - **FR-005**: Discovery MUST return ranked candidates and confidence information.
+  Search by title terms. Compare titles and abstracts by the Dice coefficient of their word sets. For titles, omit stop words and TeX commands and take the higher agreement with or without subtitles. Compare authors by the same coefficient, counting each matching name once and allowing initials, reordered names and folded accents.
+  Score title and author agreement at 70% and 30%. When both abstracts are available, use 65% title, 25% authors and 10% abstract. Missing authors contribute zero in that calculation. Use title agreement alone when the capture has neither authors nor an abstract. Preserve feed order for equal scores and retain each returned version.
 - **FR-006**: Discovery MUST rank every candidate found from the available metadata
   (title, authors, abstract) and MUST NOT hide a candidate for a low score. Promotion
   MUST replace the PDF only with the candidate the user chooses, and only when
@@ -164,6 +166,7 @@ action. Inspect each paper directory when enrichment ends.
   a user action: the arXiv-source extraction when the PDF URL names an arXiv version
   with usable source (FR-008), and otherwise a configured true OCR or
   document-structure provider (FR-009). A failed enrichment follows FR-003.
+  Try eligible providers in configured order until one produces a complete extraction. If none qualifies or all fail, show the reason in the item's extraction panel.
 
 ## Open Questions
 
@@ -185,7 +188,7 @@ action. Inspect each paper directory when enrichment ends.
   an automated test.
 - **SC-003**: 0% of failed extraction jobs create authoritative results.
 - **SC-004**: In the fixture-based UI test, extraction readiness or failure is visible
-  within 10 seconds of the request completing.
+  within 10 seconds of the extraction job completing.
 - **SC-005**: 100% of provider acceptance tests reject generic PDF text dumps as the
   authoritative or structured extraction.
 - **SC-006**: 100% of arXiv-alternative tests offer explicit replacement of the candidate the user chooses.

@@ -19,6 +19,8 @@ authoritative extraction.
 
 ## Validate discovery and promotion
 
+Run the capture and promotion case in `tests/server-extractions.test.ts` with the local publisher and fixture manifest. Capture an arXiv PDF and an ordinary PDF. Check their paper directories for source and OCR output respectively. Promote the ordinary PDF and check that its directory contains the replacement version’s source. Each check waits for automatic publication without sending an extraction request.
+
 ```bash
 just test-file tests/server-sources.test.ts 'confident arXiv replacement keeps one filed paper and is idempotent'
 ```

@@ -14,6 +14,8 @@ lineage, and recovery/extraction operate on the arXiv source. Filing and reading
 state stay attached to the key. Promotion commits the replacement atomically.
 The UI shows progress and the result of that action.
 
+After capture or replacement commits the PDF, start extraction on that revision in the background. For an arXiv PDF, try the source plugin for its version first. If usable source is unavailable, run eligible configured OCR or document-structure commands in order until one succeeds. Reuse the extraction runner and its provenance check at publication. Report exhausted providers on the item.
+
 ## Technical Context
 
 **Language/Version**: Rust 2021 server, TypeScript 5.x web client, Python 3.14 extraction plugins

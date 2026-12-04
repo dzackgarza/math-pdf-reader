@@ -14,6 +14,8 @@ Represents one requested provider execution.
 
 Failed jobs never create an authoritative extraction.
 
+Automatic jobs belong to the current PDF revision. Capture and replacement supply the item key and provenance. The item exposes a failed job with its provider error even when the paper has no extraction files.
+
 ## Structured Extraction
 
 Represents source-backed output stored beside a PDF.
