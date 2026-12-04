@@ -2381,7 +2381,7 @@ test("discovery with the production configuration keeps its arXiv API requests 3
 
 test("discovery lists every ranked arXiv candidate, and the user can promote a low-scoring one", async () => {
   served.set("/notes/arbiter.pdf", lectureNotes);
-  served.set("/pdf/2611.70001v2", problemSet);
+  served.set("/pdf/2611.70006v1", problemSet);
   const config = loadAppConfig(CONFIG_PATH);
   const localArxiv = {
     ...config,
@@ -2433,12 +2433,12 @@ test("discovery lists every ranked arXiv candidate, and the user can promote a l
     const promoted = await request(
       "POST",
       "/api/items/arbiter/arxiv/promote",
-      search.matches[0],
+      search.matches[5],
     );
     expect(promoted.status, await promoted.clone().text()).toBe(200);
     const result = ArxivPromotionResponseSchema.parse(await promoted.json());
     expect((await item(result.key)).provenance.pdf_url).toBe(
-      "https://arxiv.org/pdf/2611.70001v2",
+      "https://arxiv.org/pdf/2611.70006v1",
     );
   } finally {
     searchedEntries = undefined;

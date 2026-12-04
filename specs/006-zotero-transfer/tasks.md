@@ -300,4 +300,4 @@ last.
   `tests/library-e2e.test.ts`.
   Evidence: red in a50d682 (the wait at the palette retry timed out); the send e2e test
   passes; `send-earlier-send-named.png` shows the message.
-- [ ] T035 [US2] Preserve the local paper and standalone attachment key if collection lookup fails after attachment. Retry the collection read without sending another attachment, then apply Keep offline. Exercise the failed and recovered sends through the HTTP API per FR-006 and SC-003.
+- [X] T035 [US2] Preserve the local paper and standalone attachment key if collection lookup fails after attachment. Retry the collection read without sending another attachment, then apply Keep offline. Exercise the failed and recovered sends through the HTTP API per FR-006 and SC-003.
