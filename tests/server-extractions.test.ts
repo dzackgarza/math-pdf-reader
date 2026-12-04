@@ -3,6 +3,7 @@ import { fakeAssistant } from "./assistant-fixture";
 import { createHash } from "node:crypto";
 import {
   chmodSync,
+  copyFileSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -31,6 +32,45 @@ import { SCRATCH_DATA_HOME } from "./preload";
 const config = loadAppConfig(CONFIG_PATH);
 const fixture = join(import.meta.dir, "fixtures/ten-page-notes.pdf");
 const extractor = join(import.meta.dir, "fixtures/plugins/extractor.sh");
+
+test("startup enriches an existing PDF with no extraction", async () => {
+  const firstRoot = mkdtempSync(join(tmpdir(), "pdf-before-enrichment-"));
+  const root = mkdtempSync(join(tmpdir(), "pdf-after-enrichment-"));
+  const emptyManifest = join(mkdtempSync(join(tmpdir(), "pdf-empty-manifest-")), "extractions.json");
+  writeFileSync(emptyManifest, JSON.stringify({ plugins: [] }));
+  const first = await serveBucket({ root: firstRoot, zoteroUrl: closedPortUrl(), extractionsManifest: emptyManifest });
+  try {
+    const form = new FormData();
+    form.set("pdf", new File([readFileSync(fixture)], "existing.pdf", { type: "application/pdf" }));
+    form.set("pdf_url", "https://example.org/existing.pdf");
+    form.set("title_hint", "Existing PDF");
+    const response = await first.request("/capture-bytes", { method: "POST", body: form });
+    expect(response.status).toBe(200);
+    const { key } = CaptureResponseSchema.parse(await response.json());
+    mkdirSync(join(root, key));
+    copyFileSync(join(firstRoot, key, `${key}.pdf`), join(root, key, `${key}.pdf`));
+  } finally {
+    await first.stop();
+  }
+  const manifest = join(mkdtempSync(join(tmpdir(), "pdf-reconcile-manifest-")), "extractions.json");
+  writeFileSync(manifest, JSON.stringify({ plugins: [{
+    id: "ocr", name: "OCR", source_kind: "document_structure", authoritative: true,
+    command: ["sh", extractor, "markdown", "$pdf", "$output"],
+    accepted_inputs: [{ kind: "pdf", id: "pdf", label: "PDF", limits: [] }],
+  }] }));
+  const app = await serveBucket({
+    root, zoteroUrl: closedPortUrl(), extractionsManifest: manifest,
+    config: { ...config, plugins: { ...config.plugins, send_extraction_chain: ["ocr"] } },
+  });
+  try {
+    const markdown = join(root, "existing", "existing.md");
+    const deadline = Date.now() + 8000;
+    while (!existsSync(markdown) && Date.now() < deadline) await Bun.sleep(50);
+    expect(readFileSync(markdown, "utf8")).toContain("Extracted by the markdown mode");
+  } finally {
+    await app.stop();
+  }
+}, 30_000);
 
 test("capture and promotion publish the current paper's extraction automatically", async () => {
   const root = mkdtempSync(join(tmpdir(), "pdf-enrichment-"));
