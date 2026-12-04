@@ -92,8 +92,7 @@ extraction.
   authoritative extraction exists.
 - **FR-012**: The assistant's read permissions MUST include the stored raw PDF.
 - **FR-013**: The session instructions MUST tell the assistant to read the most
-  faithful source in the paper directory, in this order: the Markdown reading copy
-  made from authored arXiv LaTeX, with the LaTeX itself for notation and detail;
+  faithful source in the paper directory, in this order: the authored arXiv LaTeX files;
   structured Markdown from an OCR or document-structure provider; the pages of the
   PDF, when no complete extraction exists.
 - **FR-014**: Text-layer output from `pdftotext`, PyMuPDF or equivalent PDF text
@@ -108,10 +107,7 @@ extraction.
 - **Page Context**: Exact displayed page and optional bounded search hint.
 - **Authoritative Extraction**: A complete extraction that its provider contract marks
   authoritative. It is the assistant's reading source when it exists; the original PDF
-  stays beside it as the check. For arXiv source, the authored LaTeX is the
-  authoritative text and the Markdown made from it is the reading copy: the assistant
-  reads the Markdown first and settles notation and detail from the LaTeX. For an OCR
-  or document-structure extraction, the Markdown is both.
+  stays beside it as the check. The assistant reads authored LaTeX directly for arXiv source and reads the provider’s Markdown for OCR.
 
 ## Success Criteria *(mandatory)*
 ### Measurable Outcomes

@@ -19,8 +19,8 @@ and was not run for this assessment. The tier-1 tests cited were run one at a ti
 2026-11-25 and passed.
 
 SC-004 is a usability study for the stable installed workflow. Its procedure is
-in `quickstart.md`. Implementation acceptance uses the transfer and recovery
-cases below.
+in [spec.md](spec.md#timed-user-trials-for-sc-004). Implementation acceptance
+uses the transfer and recovery cases below.
 
 ## Phase 1: Foundational (shared by all stories)
 

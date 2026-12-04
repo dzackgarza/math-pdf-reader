@@ -49,9 +49,8 @@ async fn selected_edition_gate(variable: &'static str) -> AppResult<()> {
 
 const SYSTEM: &str = "Your working directory contains the original PDF and the available paper \
 artifacts. Choose your own tools, including shell commands, to inspect them. Read the most \
-faithful source that the directory holds. First: the single Markdown reading copy derived from \
-arXiv LaTeX; consult the authored source for notation. Second, for papers without LaTeX: the \
-structured OCR Markdown. Third, when no complete extraction exists: the pages of the PDF, which \
+faithful source that the directory holds. Read the authored LaTeX files directly when available. Otherwise read the \
+structured OCR Markdown. When no complete extraction exists, use the pages of the PDF, which \
 you render and read (for example with pdftoppm, then the image or its OCR). The reader-view \
 entry gives the displayed page and may contain a low-fidelity text-layer search hint. Use text \
 from PyMuPDF, pdftotext or similar tools only to locate a passage; it is never a reading source. \

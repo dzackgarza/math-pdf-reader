@@ -32,28 +32,23 @@ Expected: each paper becomes its own Zotero item with one "Full Text PDF". Send 
 makes a standalone attachment with no parent. Send to Zotero and Extract stops at the first
 plugin that succeeds and attaches `<ZoteroKey>_extracted.md`.
 
-## Timed user trials for SC-004
-
-Use the installed app and a test Zotero library with a destination collection selected.
-For each trial, present the library view with an unsent paper and ask the participant
-to send that paper to Zotero. Start timing when the participant receives the request.
-Stop when the app confirms the send. Verify the paper and PDF reached the selected
-collection. Record the elapsed time and outcome for every trial, including failed
-and abandoned sends. Use a fresh unsent paper each time.
-
-Report the number of correct sends completed in under 30 seconds divided by the
-number of trials started. SC-004 requires at least 90%. With ten trials, at least
-nine must qualify.
-
 ## CI acceptance
 
 `tests/server-send.test.ts` checks that capture, reading, annotation, extraction
 and filing make no Zotero write. Its selected-collection send case checks the PDF
-attachment and collection. `tests/library-e2e.test.ts` checks the inspector
-send and the unavailable-Zotero alert. The real Zotero suite
+attachment and collection against the loopback write API. In
+`tests/library-e2e.test.ts`, `each send control sends its way and names where the paper went in Zotero: the details menu, the details pane's button, the row and tab context menus and the palette`
+selects a collection in the loopback API, presses the inspector's **Send to Zotero**
+button, checks the destination and one PDF child, and checks that the local row
+disappears. The file also checks the unavailable-Zotero alert. The real Zotero suite
 (`just test-zotero-live`) removes its test items.
 
 `tests/connector_workflow.py::test_connector_saves_bucket_title_and_pdf`
 opens the reader in Chromium with the unmodified Zotero Connector and saves
 to a disposable Zotero library. It reads the saved title through Zotero's
 local API and compares the stored attachment bytes with the bucket PDF.
+`tests/connector_workflow.py::test_inspector_sends_pdf_to_selected_zotero_collection`
+creates and selects a collection through the real local write API in a disposable
+Zotero profile, presses **Send to Zotero** in the inspector, and checks that the
+item is in that collection with one PDF and is gone from the bucket. `just test-ci`
+runs both isolated cases.

@@ -20,12 +20,12 @@
 
 ## Complete Extraction
 
-- Markdown: `<root>/<key>/<key>.md`; existence marks completion.
+- OCR providers publish Markdown at `<root>/<key>/<key>.md`.
 - Artifacts: `<root>/<key>/<key>.extraction/`.
 - Metadata remains in the artifact directory as `metadata.json`.
-- LaTeX source remains authoritative for arXiv extraction; the single derived Markdown file is the reading copy for that source.
+- The arXiv provider preserves the downloaded archive as `source.eprint` in the artifact directory. The assistant reads the unpacked TeX files in `source/`.
 - Validation occurs in hidden root staging. The artifact directory swaps in first and
-  Markdown last. Each swap is atomic, so a reader never finds a missing part; the
+  Markdown last when present. Each swap is atomic, so a reader never finds a missing part; the
   displaced previous outputs then move to trash.
 
 ## Arbitrary Paper Artifact

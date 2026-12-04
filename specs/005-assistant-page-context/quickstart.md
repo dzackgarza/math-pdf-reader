@@ -12,4 +12,5 @@ CI runs the server cases and `just test-assistant-live` through `just test-ci`.
 3. `tests/server-ai.test.ts` checks page reports when a text hint fails in
    `a failed text hint (a page with a multiplication sign, printed by an ASCII-only subprocess) preserves the page report and permits opening the chat`.
    The live case checks the page number, the search-hint label and the flattened
-   notation `Z2`. It checks the answer for the `Z^2` notation from the extraction.
+   notation `Z2`. It checks that the answer uses the `Z^2` notation from the
+   published extraction.

@@ -27,8 +27,8 @@ The checks MUST establish:
 ## CI acceptance
 
 `tests/server-ai.test.ts` checks the session directory, failed text hint,
-page report, and artifact discovery. `tests/server-ai-live.ts` checks that an
-assistant reads the PDF with its shell and finds a new artifact in the same chat.
+page report, and artifact discovery. `tests/server-ai-live.ts` checks a
+completed shell read of the original PDF and discovery of a new artifact in the same chat.
 The live case checks the page number and search-hint label, then compares the
 shell output and answer with a passage published by the extraction endpoint.
 The passage contains the lattice notation and a unique verification value.
@@ -54,28 +54,13 @@ PDF failures produce distinct session errors.
 `tests/server-ai.test.ts` checks that an arXiv replacement routes page reports
 to the current edition's chat and leaves the previous chat unchanged.
 `tests/server-sources.test.ts` checks failed downloads, successful replacement and
-repeat selection of the same version. An automated live case still needs to
-compare a replacement-specific answer with the replacement PDF and check an
-answer based on newly published extraction in the existing chat.
-
-Until that case exists, use disposable captures with distinguishable passages
-and a known arXiv match:
-
-1. For a failed download, set a disposable paper's metadata to the withdrawn
-   paper “Erdős Distance Problem in $\mathbb{R}^d$” by Esen Aksoy Yazici.
-   Open its chat, record the session ID and ask about a passage. Select
-   arXiv 2002.01248v3. Check that replacement reports
-   `422 no_pdf_at_url` with HTTP 404 for its PDF URL. Reopen the chat and
-   verify the earlier exchange. Navigate to another page and check that the
-   same session receives it.
-2. For a successful replacement, open a separate captured paper's chat.
-   Replace its PDF, navigate before opening a new chat and check that the
-   captured session receives no page update. Reopen the assistant at the same
-   library address, verify a new session ID, ask about a passage unique to
-   the arXiv edition and compare the answer with that PDF. Navigate again
-   and inspect both sessions' reader-view entries.
-3. Repeat selection of the same arXiv version. Check that the session ID and
-   earlier arXiv answer remain.
-4. With the chat open, run extraction. Ask for a passage unique to its
-   published file without giving the path. Check the answer, file read and
-   session ID.
+repeat selection of the same version. `tests/server-ai-live.ts` checks that a
+failed replacement keeps the original chat session URL. A successful replacement
+gives the current PDF a new session URL; the assistant reads that PDF and answers
+with its new catalog number. Repeating the replacement keeps the new session URL.
+The failed response has `no_pdf_at_url` and reports the publisher's HTTP 404.
+After that failure, the original chat retains its earlier extraction answer.
+After repeat selection, the new chat retains its earlier replacement answer.
+Earlier in the same live case, extraction publishes Markdown after the chat opens.
+The assistant reads it with its shell and answers with its lattice notation,
+unique verification value and an accession from a separate metadata file.
