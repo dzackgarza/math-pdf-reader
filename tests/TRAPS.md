@@ -49,7 +49,7 @@ Behaviour of the tools the suites use that makes a test pass or fail for the wro
 - **Bun's `Bun.spawn` and `Bun.spawnSync` do not see a change to `process.env` unless `env: process.env` is passed.** A child started without it gets the environment the test process started with, so the run's `TMPDIR` does not reach it and its files land outside the scratch folder.
   Pass `env` to every spawn in the preload; `tests/test-scratch.test.ts` fails when a file escapes.
 
-- **Every test file makes its folders with `mkdtempSync(join(tmpdir(), ...))` and removes none of them.** The preload sets `TMPDIR` to one folder per test process (`pdf-bucket-test-run-<pid>-*`), removes it after the last test file, and at start removes the folders of runs whose process is gone.
+- **Every test file makes its folders with `mkdtempSync(join(tmpdir(), ...))` and removes none of them.** The preload sets `TMPDIR` to one folder per test process (`pdf-bucket-test-run-<pid>-*`) and removes that folder after the last test file. A test process does not delete other runs' folders from the shared temporary directory.
   Screenshots meant for review go under `SCREENSHOT_ROOT` from the preload, the system temporary folder, so they stay after the run.
 
 # Traps in the capture suite
