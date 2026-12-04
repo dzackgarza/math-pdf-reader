@@ -113,6 +113,7 @@ test("the assistant inspects the original PDF with the shell and discovers a new
     config,
     env: { XDG_DATA_HOME: join(process.env.HOME!, ".local", "share") },
   });
+  let diagnosticTimer: ReturnType<typeof setTimeout> | undefined;
   try {
     const catalogNumber = String(randomInt(100000, 1000000));
     const fixtures = join(import.meta.dir, "fixtures");
@@ -188,15 +189,36 @@ test("the assistant inspects the original PDF with the shell and discovers a new
       );
     }
 
+    let stage = "original prompt";
+    let currentChat = sessionID;
+    diagnosticTimer = setTimeout(async () => {
+      try {
+        const response = await assistantRequest(
+          `/api/session/${currentChat}/message?type=assistant&order=desc&limit=50`,
+          { signal: AbortSignal.timeout(5_000) },
+        );
+        const messages = MessagesSchema.parse(await response.json());
+        const trace = messages.data.flatMap((message) => message.content).map((part) => ({
+          type: part.type,
+          name: part.name,
+          status: part.state?.status,
+          hasPublishedPassage: part.state?.content?.some((block) => block.text?.includes(passage)),
+        }));
+        console.error(`assistant-live stalled at ${stage}: ${JSON.stringify(trace)}`);
+      } catch (error) {
+        console.error(`assistant-live stalled at ${stage}: ${String(error)}`);
+      }
+    }, 200_000);
+
     const pdf = join(root, "long-notes", "long-notes.pdf");
     const expectedHash = createHash("sha256")
       .update(readFileSync(pdf))
       .digest("hex");
     const pdfAnswer = await ask(
       [
-        "Inspect the original PDF using your shell. Report its SHA-256.",
-        "Read the scanned cover using pdftoppm -f 1 -l 1 -scale-to 1800 -png long-notes.pdf | tesseract stdin stdout.",
-        "Report the printed catalog number and a line labeled Signer with the name you can read.",
+        "Use the shell tool to inspect the original PDF and report its SHA-256.",
+        "Run pdftoppm -f 1 -l 1 -scale-to 1800 -png long-notes.pdf | tesseract stdin stdout with your shell to read the scanned cover.",
+        "Use the OCR output to report the printed catalog number and a line labeled Signer with the name you can read.",
         "Use only the scanned cover for this question. If it labels the signature as redacted, enter UNREADABLE and explain the limitation.",
       ].join(" "),
     );
@@ -218,6 +240,7 @@ test("the assistant inspects the original PDF with the shell and discovers a new
     expect(coverAnswer).toMatch(
       /redact|obscur|black(?:ed| box| bar| rectangle)/i,
     );
+    stage = "extraction setup";
 
     const displayed = LibraryPayloadSchema.parse(
       await (await app.request("/api/library")).json(),
@@ -279,6 +302,7 @@ test("the assistant inspects the original PDF with the shell and discovers a new
       sourceKind: "document_structure",
       authoritative: true,
     });
+    stage = "extraction prompt";
     const discoveryParts = await ask(
       "Find the new Markdown in this paper directory. Use the reader's current page to locate the passage. Use the shell tool to run cat on the Markdown file you find. Return the lattice notation exactly as written in that file and its source verification value. Also report the accession identifier from the separate catalog metadata.",
     );
@@ -310,6 +334,7 @@ test("the assistant inspects the original PDF with the shell and discovers a new
         hasPublishedPassage: part.state?.content?.some((block) => block.text?.includes(passage)),
       }))),
     ).toBeGreaterThan(0);
+    stage = "arXiv search";
     await recordMetadata(root, "long-notes", "resolver", { title: "Lecture Notes", authors: ["An Author"], year: 2024 });
     const search = await app.request("/api/items/long-notes/arxiv", { method: "POST" });
     const [candidate] = ArxivSearchResponseSchema.parse(await search.json()).matches;
@@ -323,6 +348,7 @@ test("the assistant inspects the original PDF with the shell and discovers a new
       });
       return AiSessionSchema.parse(await response.json()).sessionUrl;
     };
+    stage = "missing-PDF promotion";
     const failedPromotion = await promote();
     expect(failedPromotion.status).toBe(422);
     const failure = ApiErrorSchema.parse(await failedPromotion.json()).error;
@@ -340,16 +366,22 @@ test("the assistant inspects the original PDF with the shell and discovers a new
     const edition = Bun.spawnSync([join(import.meta.dir, "../.venv/bin/python"), join(fixtures, "assistant-scan.py"), join(fixtures, "long-notes.pdf"), editionNumber]);
     expect(edition.exitCode).toBe(0);
     replacement = new Uint8Array(edition.stdout);
+    stage = "replacement promotion";
     expect((await promote()).status).toBe(200);
+    stage = "replacement session";
     const newUrl = await chatUrl();
     expect(newUrl).not.toBe(addresses.sessionUrl);
     const newId = newUrl.split("/session/").at(-1)!;
+    currentChat = newId;
+    stage = "replacement prompt";
     const answer = await ask("Inspect the scanned cover of the current PDF using pdftoppm and tesseract. What catalog number is printed there?", newId);
     expect(answer.filter((part) => part.type === "text").map((part) => part.text).join(" ")).toContain(editionNumber);
+    stage = "repeat promotion";
     expect((await promote()).status).toBe(200);
     expect(await chatUrl()).toBe(newUrl);
     expect(await latestAnswer(newId)).toContain(editionNumber);
   } finally {
+    if (diagnosticTimer !== undefined) clearTimeout(diagnosticTimer);
     publisher.stop(true);
     try {
       await app.stop();
