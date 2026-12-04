@@ -371,11 +371,39 @@ async fn extract_with(state: &Shared, key: &str, plugin_id: &str) -> AppResult<E
 
 pub async fn extract_by_chain(state: &Shared, key: &str) -> AppResult<Vec<ExtractionOutcome>> {
     let mut outcomes = Vec::new();
-    for plugin_id in &state.config.app.plugins.send_extraction_chain {
+    let manifest = manifest(state).await?;
+    let source = manifest
+        .plugins
+        .iter()
+        .filter(|plugin| matches!(plugin.source_kind, ExtractionSourceKind::ArxivLatex))
+        .map(|plugin| plugin.id.as_str());
+    let configured = state
+        .config
+        .app
+        .plugins
+        .send_extraction_chain
+        .iter()
+        .map(|id| id.as_str())
+        .filter(|id| {
+            !manifest.plugins.iter().any(|plugin| {
+                plugin.id.as_str() == *id
+                    && matches!(plugin.source_kind, ExtractionSourceKind::ArxivLatex)
+            })
+        });
+    for plugin_id in source.chain(configured) {
         let outcome = extract_with(state, key, plugin_id).await?;
-        let extracted = matches!(outcome, ExtractionOutcome::Succeeded { .. });
+        let extracted = matches!(&outcome, ExtractionOutcome::Succeeded { .. });
+        let source_error = manifest.plugins.iter().any(|plugin| {
+            plugin.id.as_str() == plugin_id
+                && matches!(plugin.source_kind, ExtractionSourceKind::ArxivLatex)
+        }) && !matches!(
+            &outcome,
+            ExtractionOutcome::Succeeded { .. }
+                | ExtractionOutcome::Rejected { .. }
+                | ExtractionOutcome::Failed { exit_code: 2, .. }
+        );
         outcomes.push(outcome);
-        if extracted {
+        if extracted || source_error {
             break;
         }
     }
@@ -423,7 +451,10 @@ async fn enrich(state: &Shared, item: &crate::contract::StoredItem) -> AppResult
         if !violations(plugin, &indexed).is_empty() {
             continue;
         }
-        let reason = match run(state, plugin, &indexed).await {
+        let outcome = run(state, plugin, &indexed).await;
+        let source_error = matches!(plugin.source_kind, ExtractionSourceKind::ArxivLatex)
+            && !matches!(&outcome, Ok(ExtractionOutcome::Failed { exit_code: 2, .. }));
+        let reason = match outcome {
             Ok(ExtractionOutcome::Succeeded { .. }) => return Ok(()),
             Ok(ExtractionOutcome::Failed {
                 exit_code, stderr, ..
@@ -435,6 +466,9 @@ async fn enrich(state: &Shared, item: &crate::contract::StoredItem) -> AppResult
             Err(error) => error.to_string(),
         };
         failures.push(format!("{}: {reason}", plugin.name.as_str()));
+        if source_error {
+            break;
+        }
     }
     Err(AppError::internal(if failures.is_empty() {
         "No configured extraction provider accepts this paper.".to_string()

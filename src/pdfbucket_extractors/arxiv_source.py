@@ -5,6 +5,7 @@ from __future__ import annotations
 import gzip
 import io
 import re
+import sys
 import tarfile
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -25,6 +26,10 @@ class ArxivSourceError(Exception):
     pass
 
 
+class ArxivSourceUnavailable(ArxivSourceError):
+    pass
+
+
 def arxiv_id(pdf_url: str) -> str:
     url = urlsplit(pdf_url)
     host = url.hostname or ""
@@ -37,26 +42,35 @@ def arxiv_id(pdf_url: str) -> str:
 def unpack(package: bytes, into: Path) -> None:
     """Write the source package's files under INTO: a tar archive, or one gzipped TeX file."""
     if package.startswith(b"%PDF-"):
-        raise ArxivSourceError("arXiv has only a PDF for this paper, no LaTeX source")
+        raise ArxivSourceUnavailable("arXiv has only a PDF for this paper, no LaTeX source")
     try:
         with tarfile.open(fileobj=io.BytesIO(package), mode="r:*") as archive:
             archive.extractall(into, filter="data")
     except tarfile.ReadError:
-        (into / "main.tex").write_bytes(gzip.decompress(package))
+        tex = gzip.decompress(package)
+        if tex.startswith(b"%PDF-"):
+            raise ArxivSourceUnavailable("arXiv has only a PDF for this paper, no LaTeX source")
+        (into / "main.tex").write_bytes(tex)
 
 
 @app.default
 def extract(pdf: Path, output: Path, arxiv_base: str) -> None:
     """Fetch the arXiv source of PDF and keep its archive and original files."""
     identifier = arxiv_id(read_record(pdf).provenance.pdf_url)
-    response = httpx.get(f"{arxiv_base}/e-print/{identifier}", follow_redirects=True, timeout=REQUEST_TIMEOUT_SECONDS)
-    response.raise_for_status()
-    with TemporaryDirectory(dir=output) as scratch:
-        artifacts = Path(scratch) / "artifacts"
-        source = artifacts / "source"
-        source.mkdir(parents=True)
-        unpack(response.content, source)
-        if not any(path.is_file() and path.suffix.lower() in {".tex", ".ltx"} for path in source.rglob("*")):
-            raise ArxivSourceError("the source package contains no TeX files")
-        (artifacts / "source.eprint").write_bytes(response.content)
-        artifacts.rename(output / "artifacts")
+    try:
+        response = httpx.get(f"{arxiv_base}/e-print/{identifier}", follow_redirects=True, timeout=REQUEST_TIMEOUT_SECONDS)
+        if response.status_code == 404:
+            raise ArxivSourceUnavailable("arXiv has no source archive for this paper")
+        response.raise_for_status()
+        with TemporaryDirectory(dir=output) as scratch:
+            artifacts = Path(scratch) / "artifacts"
+            source = artifacts / "source"
+            source.mkdir(parents=True)
+            unpack(response.content, source)
+            if not any(path.is_file() and path.suffix.lower() in {".tex", ".ltx"} for path in source.rglob("*")):
+                raise ArxivSourceUnavailable("the source package contains no TeX files")
+            (artifacts / "source.eprint").write_bytes(response.content)
+            artifacts.rename(output / "artifacts")
+    except ArxivSourceUnavailable as error:
+        print(error, file=sys.stderr)
+        raise SystemExit(2) from error
