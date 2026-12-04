@@ -20,6 +20,7 @@ import time
 import zipfile
 from hashlib import sha256
 from pathlib import Path
+from urllib.parse import unquote, urljoin, urlsplit
 from urllib.request import urlopen
 
 from cyclopts import App
@@ -35,15 +36,20 @@ def zotero_json(path: str) -> list[dict[str, dict[str, str]]]:
         return json.loads(response.read())
 
 
-def newest_top_item() -> dict[str, str]:
-    return zotero_json("/top?limit=1&sort=dateAdded&direction=desc&format=json")[0]["data"]
+def top_items() -> list[dict[str, str]]:
+    return [item["data"] for item in zotero_json("/top?limit=100&sort=dateAdded&direction=desc&format=json")]
 
 
 @app.default
 def save(reader_url: str, screenshot: Path, chromium: Path = Path("/usr/bin/chromium")) -> None:
-    before = newest_top_item()["key"]
+    before = {item["key"] for item in top_items()}
+    key = unquote(urlsplit(reader_url).path.removeprefix("/read/"))
+    with urlopen(urljoin(reader_url, "/api/library")) as response:
+        paper = next(item for item in json.load(response)["items"] if item["id"] == key)
+    pdf_url = urljoin(reader_url, f"/pdf/{urlsplit(reader_url).path.removeprefix('/read/')}.pdf")
+    with urlopen(pdf_url) as response:
+        expected_digest = sha256(response.read()).hexdigest()
 
-    # Playwright exits first, so Chromium has closed its profile before the directory goes.
     with tempfile.TemporaryDirectory(prefix="connector-save-") as scratch, sync_playwright() as playwright:
         work = Path(scratch)
         connector = work / "connector"
@@ -72,17 +78,24 @@ def save(reader_url: str, screenshot: Path, chromium: Path = Path("/usr/bin/chro
             reader_url,
         )
         deadline = time.monotonic() + 60
-        while newest_top_item()["key"] == before:
-            assert time.monotonic() < deadline, "no new Zotero item appeared"
+        while True:
+            saved = [item for item in top_items() if item["key"] not in before and item["title"] == paper["title"]]
+            if saved:
+                break
+            assert time.monotonic() < deadline, f"No new Zotero item with title {paper['title']!r}"
             time.sleep(1)
-        time.sleep(3)
+        item, = saved
+        while True:
+            children = zotero_json(f"/{item['key']}/children?format=json")
+            attachments = [child["data"] for child in children if child["data"].get("contentType") == "application/pdf"]
+            files = [file for a in attachments for file in (Path.home() / "Zotero/storage" / a["key"]).glob("*.pdf")]
+            if files and sha256(files[0].read_bytes()).hexdigest() == expected_digest:
+                break
+            assert time.monotonic() < deadline, f"Zotero item {item['key']} has no attachment matching {pdf_url}"
+            time.sleep(1)
         page.screenshot(path=screenshot)
         context.close()
 
-    item = newest_top_item()
-    children = zotero_json(f"/{item['key']}/children?format=json")
-    attachments = [child["data"] for child in children if child["data"].get("contentType") == "application/pdf"]
-    files = [next((Path.home() / "Zotero/storage" / a["key"]).glob("*.pdf")) for a in attachments]
     print(
         json.dumps(
             {
