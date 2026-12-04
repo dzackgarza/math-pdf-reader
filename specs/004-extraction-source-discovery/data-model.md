@@ -14,7 +14,7 @@ Represents one requested provider execution.
 
 Failed jobs never create an authoritative extraction.
 
-Automatic jobs belong to the current PDF revision. Capture and replacement supply the item key and provenance. The item exposes a failed job with its provider error even when the paper has no extraction files.
+Automatic jobs belong to the current PDF revision. Capture, replacement and opening an existing library all supply the item key and provenance. A recorded provider error stays visible until a successful extraction. Opening the library again preserves the error and any earlier output.
 
 ## Structured Extraction
 

@@ -236,4 +236,4 @@ and repository QC.
 - [X] T077 [US4] Start enrichment from capture and from a successful promotion in the server so that T076 passes, with a failed enrichment visible on the item, per FR-020 and FR-003.
 - [X] T080 [US2] Exercise discovery with more than five valid feed entries and return every match, per FR-006.
 - [X] T079 [US3] Preserve unresolved references as written and keep the previous source when a subsequent request returns only a PDF.
-- [ ] T081 [US4] Open a library containing previously stored PDFs. Verify that missing and unlabelled extractions use the capture provider order, completed extractions survive, and failed attempts remain visible and retryable. Exercise this through the checkout server with a temporary library.
+- [X] T081 [US4] Open a library containing previously stored PDFs. Verify that missing and unlabelled extractions use the capture provider order, completed extractions survive, and failed attempts remain visible and retryable. Exercise this through the checkout server with a temporary library.
