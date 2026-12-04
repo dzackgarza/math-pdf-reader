@@ -461,6 +461,7 @@ test("a standalone PDF in Zotero owes nothing more, and every send of it is refu
 
 async function stubbedBucket(
   chain: Record<string, string> = { markdown: "markdown" },
+  arxivPlugin?: string,
 ): Promise<{ bucket: Bucket; zotero: ZoteroStub }> {
   const zotero = zoteroStub();
   const root = mkdtempSync(join(tmpdir(), "pdf-bucket-send-"));
@@ -474,7 +475,7 @@ async function stubbedBucket(
       plugins: Object.entries(chain).map(([id, mode]) => ({
         id,
         name: `Fixture extractor (${mode})`,
-        source_kind: "document_structure",
+        source_kind: id === arxivPlugin ? "arxiv_latex" : "document_structure",
         authoritative: true,
         command: ["sh", extractor, mode, "$pdf", "$output"],
         accepted_inputs: [
@@ -838,6 +839,16 @@ test("Send to Zotero and Extract attaches the downloaded arXiv source archive", 
   expect(sent.extractions).toEqual([]);
   const attached = zotero.requests.filter((request) => request.path === "/attach" && request.body?.file_name === "source.eprint");
   expect(attached.map((request) => request.body?.file_bytes_base64)).toEqual([Buffer.from(archive).toString("base64")]);
+}, 30_000);
+
+test("Send to Zotero and Extract reports source service failure before trying OCR", async () => {
+  const { bucket, zotero } = await stubbedBucket({ ocr: "markdown", source: "fail" }, "source");
+  await capture(bucket, "lattices");
+  const response = await bucket.request("/api/items/lattices/zotero/extracted", { method: "POST" });
+  expect(response.status).toBe(200);
+  const sent = SendAndExtractResponseSchema.parse(await response.json());
+  expect(sent.extractions.map((outcome) => [outcome.plugin_id, outcome.status])).toEqual([["source", "failed"]]);
+  expect(zotero.children(sent.send.itemKey).map((child) => child.data.contentType)).toEqual(["application/pdf"]);
 }, 30_000);
 
 test("a send of a source Zotero cannot identify gives Zotero's reason and records no Zotero item", async () => {
