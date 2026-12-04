@@ -189,6 +189,30 @@ test("the shipped extraction plugins are listed with their accepted inputs", asy
   ]);
 });
 
+test("a failed capture extraction leaves its provider error on the readable paper", async () => {
+  const { app } = await bucketWithExtractors([{ mode: "fail", maxPages: 20 }], {
+    ...config,
+    plugins: { ...config.plugins, send_extraction_chain: ["fail"] },
+  });
+  try {
+    const item = async () => {
+      const library = LibraryPayloadSchema.parse(await (await app.request("/api/library")).json());
+      return library.items.find((paper) => paper.id === "lattices");
+    };
+    let paper = await item();
+    const deadline = Date.now() + 8000;
+    while (!paper?.enrichmentFailure && Date.now() < deadline) {
+      await Bun.sleep(50);
+      paper = await item();
+    }
+    expect(paper?.enrichmentFailure).toContain("provider quota exhausted");
+    expect(paper?.extraction.status).toBe("none");
+    expect((await app.request("/read/lattices")).status).toBe(200);
+  } finally {
+    await app.stop();
+  }
+});
+
 test("a successful run answers with the placed artifacts and their hashes", async () => {
   const { root, app } = await bucketWithExtractors([
     { mode: "record", maxPages: 20 },
