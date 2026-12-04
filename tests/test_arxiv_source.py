@@ -136,6 +136,18 @@ def test_a_paper_without_usable_latex_source_fails_loudly_and_writes_nothing(
     assert list(output.iterdir()) == []
 
 
+def test_missing_nested_section_rejects_partial_paper(arxiv: tuple[str, dict[str, bytes]], tmp_path: Path) -> None:
+    origin, packages = arxiv
+    packages["2301.01234v2"] = tar_of({"main.tex": MAIN, "intro.tex": INTRO, "results.tex": RESULTS + r"\input{missing-proof}"})
+    output = tmp_path / "out"
+
+    done = extract(stored(tmp_path, "https://arxiv.org/pdf/2301.01234v2"), output, origin)
+
+    assert done.returncode != 0
+    assert "missing-proof" in done.stderr
+    assert list(output.iterdir()) == []
+
+
 def test_a_source_in_an_eight_bit_encoding_is_read_in_that_encoding(arxiv: tuple[str, dict[str, bytes]], tmp_path: Path) -> None:
     origin, packages = arxiv
     source = b"\\documentclass{article}\\begin{document}Pages 1\x962 of a Windows-1252 paper.\\end{document}"
