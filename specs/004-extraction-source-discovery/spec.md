@@ -74,7 +74,7 @@ action. Inspect each paper directory when enrichment ends.
 **Acceptance Scenarios**:
 1. **Given** a capture whose PDF URL names an arXiv version with usable source,
    **When** the capture completes, **Then** the app starts the arXiv-source extraction
-   itself and the paper directory receives the LaTeX source and its Markdown reading copy.
+   itself and the paper directory receives the downloaded archive and its authored files.
 2. **Given** a capture with no usable arXiv source, **When** the capture completes,
    **Then** the app starts a configured true OCR or document-structure provider itself
    and the paper directory receives its Markdown.

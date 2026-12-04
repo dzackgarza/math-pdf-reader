@@ -24,7 +24,7 @@ Represents source-backed output stored beside a PDF.
 |---|---|
 | provider | Declared external command |
 | status | Visible success/failure state |
-| markdown | Single readable Markdown document derived from the main LaTeX file and its includes |
+| markdown | Produced by OCR and document-structure providers |
 | source artifact | Required for arXiv LaTeX extraction |
 | authoritative | Explicit state of the extraction record |
 | files | Provider artifacts, never an unlabelled PDF text dump |
@@ -84,6 +84,6 @@ paper and its extraction usable and reports an explicit failed promotion.
 | source kind | `arxiv_latex`, `ocr` for optical character recognition, or `document_structure` |
 | authoritative | True only for a complete accepted source-backed artifact |
 | source artifact | Required for `arxiv_latex`; the downloaded source archive |
-| markdown | Single Markdown reading copy; authored LaTeX remains authoritative |
+| authored files | Original TeX project, with paths and byte contents preserved |
 
 Failed or partial provider output is quarantined or removed before the job is marked failed.

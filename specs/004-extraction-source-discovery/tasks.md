@@ -140,7 +140,7 @@ required by FR-008 through FR-010.
 - [X] T044 Add a server extraction integration test that runs the arXiv provider against a deterministic source fixture and verifies the authoritative LaTeX artifact per FR-008 (missing)
 - [X] T045 Add a server extraction fixture test for a true OCR or document-structure provider on a non-arXiv item per FR-009 (missing)
 - [X] T046 Add server integration coverage proving malformed or missing arXiv source leaves no authoritative or PDF-text substitute result per FR-010 and T031 (partial)
-- [X] T047 Preserve the original downloaded arXiv e-print archive as the authoritative source artifact while retaining derived Markdown as the reading copy per the plan Archive Contract (partial)
+- [X] T047 Preserve the downloaded e-print archive and its authored project files per FR-008.
 - [X] T048 Verify same-key arXiv replacement through the normal launcher per T040 and the constitution Development Workflow (missing)
   - Covered by T062.
 - [X] T049 Add the deterministic 20-paper discovery corpus and assert at least 95% known-match ranking per SC-002 and T041 (missing)
@@ -215,7 +215,7 @@ and repository QC.
 - [X] T062 Start the app through `scripts/launch`, verify on port 8770 that arXiv search shows ranked candidates with their scores, explicit promotion replaces the PDF under its existing key, filing and reading state remain, and arXiv source extraction produces its authoritative artifact per T040, T048, T057, and the constitution Development Workflow (missing)
   - On port 8770, replacement of a disposable linked pair using the real arXiv PDF 1706.03762v7 retained its key, tag and reading position. A repeat returned the same item. The installed extractor produced Markdown and the source archive. Fresh discovery from the installed app returned HTTP 429 from arXiv. The fixture-backed browser test covers discovery through replacement. On 2026-11-26 the installed app's Find on arXiv for 0503247v1 (Foundations of Topological Stacks I) listed arXiv:math/0503247v1 with "Behrang Noohi · 2005 · 100%"; its only request was the search POST.
 - [X] T063 Notify the index exporter when an extraction is placed, so the export carries the extraction's `sourceKind` and `authoritative` instead of a stale record, proven by a test that fails before the fix and passes after per FR-008, FR-011, and the plan Archive Contract (missing; found by T062) See Authoritative Extraction in `data-model.md` for both fields.
-- [X] T064 Neutralize the `\input`/`\include` targets an arXiv source package does not ship before `latexpand` flattens it, so a paper whose source pulls in a system package (for example `\input{xy}` for xypic) converts instead of failing per the plan Archive Contract conversion-failure path (partial; found by T062)
+- [X] T064 Preserve TeX input commands and file paths exactly as supplied.
 
 ## Phase 10: Convergence
 
@@ -236,4 +236,4 @@ and repository QC.
 - [X] T076 [US4] Add a capture test in `tests/server-extractions.test.ts` that captures an arXiv fixture paper and a non-arXiv fixture paper, promotes a fixture arXiv match, takes no further action, and finds the complete extraction of each in its paper directory; run it to observe the failure, per FR-020 and SC-007.
 - [X] T077 [US4] Start enrichment from capture and from a successful promotion in the server so that T076 passes, with a failed enrichment visible on the item, per FR-020 and FR-003.
 - [X] T080 [US2] Exercise discovery with more than five valid feed entries and return every match, per FR-006.
-- [X] T079 [US3] Reject an arXiv archive with a missing paper section, including a nested input. Preserve the previous complete extraction. Keep installed macro packages eligible. Exercise the provider and server publication path per FR-003 and FR-008.
+- [X] T079 [US3] Preserve unresolved references as written and keep the previous source when a subsequent request returns only a PDF.
