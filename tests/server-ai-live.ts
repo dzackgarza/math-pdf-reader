@@ -10,7 +10,7 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { z } from "zod";
-import { ArxivSearchResponseSchema, LibraryPayloadSchema } from "../src/contract/library";
+import { ApiErrorSchema, ArxivSearchResponseSchema, LibraryPayloadSchema } from "../src/contract/library";
 import { AiSessionSchema } from "../src/contract/ai";
 import { CONFIG_PATH, loadAppConfig } from "../src/contract/config";
 import { ExtractionOutcomeSchema } from "../src/contract/extraction";
@@ -310,8 +310,19 @@ test("the assistant inspects the original PDF with the shell and discovers a new
       });
       return AiSessionSchema.parse(await response.json()).sessionUrl;
     };
-    expect((await promote()).status).toBe(422);
+    const failedPromotion = await promote();
+    expect(failedPromotion.status).toBe(422);
+    const failure = ApiErrorSchema.parse(await failedPromotion.json()).error;
+    expect(failure.kind).toBe("no_pdf_at_url");
+    expect(failure.message).toContain("404");
     expect(await chatUrl()).toBe(addresses.sessionUrl);
+    const latestAnswer = async (id: string) => {
+      const response = await assistantRequest(`/api/session/${id}/message?type=assistant&order=desc&limit=1`);
+      expect(response.status).toBe(200);
+      return MessagesSchema.parse(await response.json()).data.flatMap((message) => message.content)
+        .filter((part) => part.type === "text").map((part) => part.text).join(" ");
+    };
+    expect(await latestAnswer(sessionID)).toContain(marker);
     const editionNumber = String(randomInt(1000000, 10000000));
     const edition = Bun.spawnSync([join(import.meta.dir, "../.venv/bin/python"), join(fixtures, "assistant-scan.py"), join(fixtures, "long-notes.pdf"), editionNumber]);
     expect(edition.exitCode).toBe(0);
@@ -324,6 +335,7 @@ test("the assistant inspects the original PDF with the shell and discovers a new
     expect(answer.filter((part) => part.type === "text").map((part) => part.text).join(" ")).toContain(editionNumber);
     expect((await promote()).status).toBe(200);
     expect(await chatUrl()).toBe(newUrl);
+    expect(await latestAnswer(newId)).toContain(editionNumber);
   } finally {
     publisher.stop(true);
     try {
