@@ -280,7 +280,7 @@ test("the assistant inspects the original PDF with the shell and discovers a new
       authoritative: true,
     });
     const discoveryParts = await ask(
-      "Find the new Markdown in this paper directory. Use the reader's current page to locate the passage. Use a shell command to read the Markdown. Return the lattice notation exactly as written in that file and its source verification value. Also report the accession identifier from the separate catalog metadata.",
+      "Find the new Markdown in this paper directory. Use the reader's current page to locate the passage. Use the shell tool to run cat on the Markdown file you find. Return the lattice notation exactly as written in that file and its source verification value. Also report the accession identifier from the separate catalog metadata.",
     );
     const discoveryAnswer = discoveryParts
       .filter((part) => part.type === "text")
@@ -302,7 +302,14 @@ test("the assistant inspects the original PDF with the shell and discovers a new
     expect(discoveryAnswer).toContain("Z^2");
     expect(discoveryAnswer).toContain(marker);
     expect(discoveryAnswer).toContain(accession);
-    expect(shellReads.length).toBeGreaterThan(0);
+    expect(
+      shellReads.length,
+      JSON.stringify(toolCalls.map((part) => ({
+        name: part.name,
+        status: part.state?.status,
+        hasPublishedPassage: part.state?.content?.some((block) => block.text?.includes(passage)),
+      }))),
+    ).toBeGreaterThan(0);
     await recordMetadata(root, "long-notes", "resolver", { title: "Lecture Notes", authors: ["An Author"], year: 2024 });
     const search = await app.request("/api/items/long-notes/arxiv", { method: "POST" });
     const [candidate] = ArxivSearchResponseSchema.parse(await search.json()).matches;
