@@ -27,7 +27,7 @@ then send it explicitly and inspect the citation record.
 5. **Given** a paper without an extraction, **When** the user chooses Send to Zotero
    and Extract, **Then** the app sends the PDF before running the configured plugin
    chain. When a plugin succeeds, the same Zotero citation contains both the PDF
-   and the Markdown that plugin produced.
+   and the source archive or Markdown that plugin produced.
 
 ### User Story 2 - Handle transfer failure (Priority: P1)
 
@@ -71,7 +71,7 @@ own connector action.
 - **FR-002**: Capture, extraction, reading, and library operations MUST NOT write to
   the citation store implicitly.
 - **FR-003**: Send to Zotero MUST transfer the citation and PDF. Send to Zotero
-  and Extract MUST also attach existing extraction Markdown or, if absent, run
+  and Extract MUST also attach the existing arXiv source archive or provider Markdown, or, if no extraction exists, run
   the configured plugin chain after the send and attach its first successful result.
 - **FR-004**: The send action MUST support Send PDF Only without requiring an
   extraction.
@@ -92,7 +92,7 @@ own connector action.
   implicit citation-store writes.
 - **SC-002**: For every successful Send to Zotero, the destination citation has the
   paper's PDF. For every successful extraction in Send to Zotero and Extract, that
-  citation also has the corresponding Markdown attachment.
+  citation also has the corresponding source archive or Markdown attachment.
 - **SC-003**: 100% of failed transfer tests preserve the local paper and show the
   failure.
 - **SC-004**: Users complete an explicit send in under 30 seconds in 90% of tests.

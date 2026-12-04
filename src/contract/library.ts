@@ -230,7 +230,7 @@ export const ExtractionSchema = z.discriminatedUnion("status", [
   "An arXiv extraction holds the downloaded archive and authored files. OCR and document-structure extractions supply Markdown. An unlabelled Markdown extraction lacks valid source metadata.",
 );
 
-export const SEND_STEPS = ["fields", "pdf", "markdown", "notes"] as const;
+export const SEND_STEPS = ["fields", "pdf", "markdown", "source", "notes"] as const;
 
 export const SendStepSchema = z.discriminatedUnion("step", [
   z.strictObject({ step: z.literal("fields") }),
@@ -239,13 +239,14 @@ export const SendStepSchema = z.discriminatedUnion("step", [
     step: z.literal("markdown"),
     attachmentKey: NonEmptySchema,
   }),
+  z.strictObject({ step: z.literal("source"), attachmentKey: NonEmptySchema }),
   z.strictObject({
     step: z.literal("note"),
     noteId: NonEmptySchema,
     noteKey: NonEmptySchema,
   }),
 ]).describe(
-  "A step of a send once the Zotero item exists: set its URL and access date (`fields`), attach the bucket's PDF (`pdf`), attach the extraction Markdown when the item has one (`markdown`), and add each of the item's notes as a Zotero child note (`note`). The `notes` step is owed while any note has no `note` step.",
+  "A step of a send once the Zotero item exists: set its URL and access date (`fields`), attach the bucket's PDF (`pdf`), attach the downloaded arXiv archive (`source`) or extracted Markdown (`markdown`), and add each of the item's notes as a Zotero child note (`note`). The `notes` step is owed while any note has no `note` step.",
 );
 
 export const SendMethodSchema = z.enum([
@@ -302,7 +303,7 @@ export const SendAndExtractResponseSchema = z.strictObject({
   send: SendResponseSchema,
   extractions: z.array(ExtractionOutcomeSchema),
 }).describe(
-  "The answer to Send to Zotero and Extract: the send, made before any extraction, and each plugin of the configured chain tried after it, in order, up to the first that extracted the PDF, whose Markdown the send's `performed` then lists. An item with Markdown already tries no plugin, and its send attaches that Markdown. The item leaves the bucket once the chain has ended, as a send's does, unless `send.kept`.",
+  "The answer to Send to Zotero and Extract: the send, made before any extraction, and each plugin of the configured chain tried after it, in order, up to the first that extracted the PDF, whose attachment the send's `performed` then lists. An item with a complete extraction already tries no plugin and sends that extraction. The item leaves the bucket once the chain has ended, as a send's does, unless `send.kept`.",
 );
 
 export const TITLE_SOURCES = [

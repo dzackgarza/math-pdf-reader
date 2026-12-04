@@ -587,13 +587,14 @@ function sentTo(target: SendTarget, what: string): string {
 function reportChain(context: ActionContext, answer: SendAndExtractResponse): void {
   const { extractions } = answer;
   const sent = sentTo(answer.send.target, "Sent to Zotero");
+  const artifact = answer.send.performed.includes("source") ? "arXiv source archive" : "Markdown";
   if (extractions.length === 0) {
-    context.notify(`${sent} with the Markdown the item already had`);
+    context.notify(`${sent} with the ${artifact} the item already had`);
     return;
   }
   const lines = extractions.map(outcomeLine).join("\n");
   if (extractions.some((outcome) => outcome.status === "succeeded")) {
-    context.notify(`${sent} with its Markdown\n${lines}`);
+    context.notify(`${sent} with its ${artifact}\n${lines}`);
     return;
   }
   context.report(`${sent}, but no plugin extracted the PDF\n${lines}`);

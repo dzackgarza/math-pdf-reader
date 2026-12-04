@@ -5,10 +5,10 @@ use axum::{Json, Router};
 
 use crate::app::origin;
 use crate::contract::{
-    ApiErrorErrorKind, Extraction, ExtractionOutcome, ImportMethod, ItemNote, LibraryPayload,
-    Organization, Provenance, SendAndExtractResponse, SendMethod, SendResponse,
-    SendResponsePerformedItem, SendStep, SendTarget, Timestamp, ZoteroRecord, ZoteroStatus,
-    ZoteroStatusSentPendingItem,
+    ApiErrorErrorKind, Extraction, ExtractionExtractedSourceKind, ExtractionOutcome, ImportMethod,
+    ItemNote, LibraryPayload, Organization, Provenance, SendAndExtractResponse, SendMethod,
+    SendResponse, SendResponsePerformedItem, SendStep, SendTarget, Timestamp, ZoteroRecord,
+    ZoteroStatus, ZoteroStatusSentPendingItem,
 };
 use crate::error::{AppError, AppResult};
 use crate::extractions::extract_by_chain;
@@ -24,6 +24,7 @@ enum Step<'a> {
     Fields,
     Pdf,
     Markdown,
+    Source,
     Note(&'a ItemNote),
 }
 
@@ -32,6 +33,7 @@ enum Kind {
     Fields,
     Pdf,
     Markdown,
+    Source,
     Notes,
 }
 
@@ -41,6 +43,7 @@ impl Step<'_> {
             Step::Fields => Kind::Fields,
             Step::Pdf => Kind::Pdf,
             Step::Markdown => Kind::Markdown,
+            Step::Source => Kind::Source,
             Step::Note(_) => Kind::Notes,
         }
     }
@@ -49,7 +52,8 @@ impl Step<'_> {
         match (self, done) {
             (Step::Fields, SendStep::Fields)
             | (Step::Pdf, SendStep::Pdf { .. })
-            | (Step::Markdown, SendStep::Markdown { .. }) => true,
+            | (Step::Markdown, SendStep::Markdown { .. })
+            | (Step::Source, SendStep::Source { .. }) => true,
             (Step::Note(note), SendStep::Note { note_id, .. }) => note.id == *note_id,
             _ => false,
         }
@@ -65,12 +69,16 @@ fn steps_owed<'a>(
         return vec![Step::Pdf];
     }
     let mut steps = vec![Step::Fields, Step::Pdf];
-    if let Extraction::Extracted {
-        markdown: Some(_), ..
-    }
-    | Extraction::Unlabelled { .. } = extraction
-    {
-        steps.push(Step::Markdown);
+    match extraction {
+        Extraction::Extracted {
+            source_kind: ExtractionExtractedSourceKind::ArxivLatex,
+            ..
+        } => steps.push(Step::Source),
+        Extraction::Extracted {
+            markdown: Some(_), ..
+        }
+        | Extraction::Unlabelled { .. } => steps.push(Step::Markdown),
+        _ => {}
     }
     steps.extend(notes.iter().map(Step::Note));
     steps
@@ -111,6 +119,7 @@ pub fn zotero_status(
                     Kind::Fields => ZoteroStatusSentPendingItem::Fields,
                     Kind::Pdf => ZoteroStatusSentPendingItem::Pdf,
                     Kind::Markdown => ZoteroStatusSentPendingItem::Markdown,
+                    Kind::Source => ZoteroStatusSentPendingItem::Source,
                     Kind::Notes => ZoteroStatusSentPendingItem::Notes,
                 })
                 .collect(),
@@ -213,16 +222,31 @@ async fn perform(
         Step::Pdf => SendStep::Pdf {
             attachment_key: attached(one_pdf(state, item_key, indexed).await?),
         },
-        Step::Markdown => {
-            let name = format!("{item_key}_extracted.md");
+        Step::Markdown | Step::Source => {
             let parsed = layout::Key::parse(key).expect("an indexed key is a key");
-            let bytes = tokio::fs::read(layout::markdown_path(&state.config.root, &parsed)).await?;
-            let attachment = state
-                .zotero
-                .attach_bytes(item_key, &name, &name, &bytes)
-                .await?;
-            SendStep::Markdown {
-                attachment_key: attached(attachment),
+            let source = matches!(step, Step::Source);
+            let (name, path) = if source {
+                (
+                    "source.eprint".to_owned(),
+                    layout::extraction_dir(&state.config.root, &parsed).join("source.eprint"),
+                )
+            } else {
+                (
+                    format!("{item_key}_extracted.md"),
+                    layout::markdown_path(&state.config.root, &parsed),
+                )
+            };
+            let bytes = tokio::fs::read(path).await?;
+            let attachment_key = attached(
+                state
+                    .zotero
+                    .attach_bytes(item_key, &name, &name, &bytes)
+                    .await?,
+            );
+            if source {
+                SendStep::Source { attachment_key }
+            } else {
+                SendStep::Markdown { attachment_key }
             }
         }
         Step::Note(note) => {
@@ -304,6 +328,7 @@ fn performed_steps(kinds: &[Kind]) -> Vec<SendResponsePerformedItem> {
             Kind::Fields => SendResponsePerformedItem::Fields,
             Kind::Pdf => SendResponsePerformedItem::Pdf,
             Kind::Markdown => SendResponsePerformedItem::Markdown,
+            Kind::Source => SendResponsePerformedItem::Source,
             Kind::Notes => SendResponsePerformedItem::Notes,
         })
         .collect()
@@ -420,7 +445,20 @@ async fn send_pdf_only_item(state: Shared, key: String) -> AppResult<SendRespons
         count => held.push(format!("{count} notes")),
     }
     if let Extraction::Extracted { .. } | Extraction::Unlabelled { .. } = indexed.extraction {
-        held.push("an extraction's Markdown".to_string());
+        held.push(
+            if matches!(
+                indexed.extraction,
+                Extraction::Extracted {
+                    source_kind: ExtractionExtractedSourceKind::ArxivLatex,
+                    ..
+                }
+            ) {
+                "an arXiv source archive"
+            } else {
+                "an extraction's Markdown"
+            }
+            .to_string(),
+        );
     }
     if !held.is_empty() {
         return Err(AppError::api(

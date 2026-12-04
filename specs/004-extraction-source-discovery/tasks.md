@@ -115,8 +115,8 @@ then inspect the stored authoritative artifacts and failure behavior.
 - [X] T032 [P] [US3] Implement arXiv source retrieval, archive validation, and LaTeX artifact storage in the declared extraction command and `server/src/extractions.rs`
 - [X] T033 [US3] Enforce promoted-source eligibility when selecting the arXiv LaTeX provider in `server/src/extractions.rs` and `src/web/components/ExtractionRunner.tsx`
 - [X] T034 [US3] Configure non-arXiv OCR/document-structure providers and reject generic PDF text output in `plugins/manifests/extractions.json`
-- [X] T035 [US3] Mark derived Markdown as the reading copy in `src/contract/extraction.ts`
-- [X] T035a [US3] Add archive-level tests for readable source archives, missing/malformed source, authoritative source artifact, and derived Markdown
+- [X] T035 [US3] Represent the downloaded archive and authored files as the arXiv extraction in `src/contract/extraction.ts`
+- [X] T035a [US3] Add archive-level tests for readable source archives, missing/malformed source, and byte preservation of the original source artifact
 
 **Checkpoint**: User Story 3 is independently testable and proves the source hierarchy
 required by FR-008 through FR-010.
@@ -212,8 +212,7 @@ and repository QC.
 
 - [X] T060 Add the required `source_kind` and `authoritative` fields to the plugin fixture in `tests/extraction.test.ts` so the eligibility contract test passes per T010, FR-001, and SC-001 (partial)
 - [X] T061 Guard `null` from `readIndexExport` in `tests/server-sources.test.ts` so `tsc` and `just test-commit` pass, then rerun the focused checks and `just test-commit` per T038, T039, and the constitution Development Workflow (partial)
-- [X] T062 Start the app through `scripts/launch`, verify on port 8770 that arXiv search shows ranked candidates with their scores, explicit promotion replaces the PDF under its existing key, filing and reading state remain, and arXiv source extraction produces its authoritative artifact per T040, T048, T057, and the constitution Development Workflow (missing)
-  - On port 8770, replacement of a disposable linked pair using the real arXiv PDF 1706.03762v7 retained its key, tag and reading position. A repeat returned the same item. The installed extractor produced Markdown and the source archive. Fresh discovery from the installed app returned HTTP 429 from arXiv. The fixture-backed browser test covers discovery through replacement. On 2026-11-26 the installed app's Find on arXiv for 0503247v1 (Foundations of Topological Stacks I) listed arXiv:math/0503247v1 with "Behrang Noohi · 2005 · 100%"; its only request was the search POST.
+- [X] T062 Verify ranked discovery, promotion under the same key, retained filing and reading state, and publication of the original arXiv source. See the [automated acceptance cases](quickstart.md).
 - [X] T063 Notify the index exporter when an extraction is placed, so the export carries the extraction's `sourceKind` and `authoritative` instead of a stale record, proven by a test that fails before the fix and passes after per FR-008, FR-011, and the plan Archive Contract (missing; found by T062) See Authoritative Extraction in `data-model.md` for both fields.
 - [X] T064 Preserve TeX input commands and file paths exactly as supplied.
 

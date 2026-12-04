@@ -14,7 +14,7 @@ for a page on another site with `403 cross_origin_request`.
 | Error | When | Zotero contacted |
 | --- | --- | --- |
 | `409 already_sent` | A record exists with no step owed. For `/extracted`, the record is a standalone attachment. For `/pdf-only`, any record exists. | No |
-| `409 pdf_only_refused` | `/pdf-only` on an item with notes or Markdown | No |
+| `409 pdf_only_refused` | `/pdf-only` on an item with notes or an extraction | No |
 | `503 zotero_unavailable` | The health check (`GET /version`) fails: not running, no addon, or the addon lacks `import_store_attachments` | Health check only |
 | `502 zotero_failed` | Zotero refused or did not answer a write or read after the health check, or answered JSON that does not match the documentation | Yes |
 | `404` | No stored item has the key | No |
@@ -59,10 +59,9 @@ send".
   completed send takes the item out of the bucket.
 - The three ways: Send to Zotero (to the Zotero item that the write API finds for the PDF
   URL), Send to Zotero and Extract (the same, then the configured chain of extraction
-  plugins, whose Markdown it attaches), and Send PDF Only (the PDF alone, as a standalone
+  plugins, whose first successful extraction it attaches), and Send PDF Only (the PDF alone, as a standalone
   attachment, for a PDF whose URL names no paper).
-- After Send to Zotero and Extract, the message names the target and which plugin's
-  Markdown went to Zotero. When no plugin extracted the PDF, the message is an alert, and the
+- After Send to Zotero and Extract, the message names the target and which extraction went to Zotero. When no plugin extracted the PDF, the message is an alert, and the
   PDF is in Zotero all the same.
 
 ## Proof notes for `tests/server-send.test.ts`
