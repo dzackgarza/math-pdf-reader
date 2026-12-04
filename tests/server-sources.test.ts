@@ -2406,11 +2406,11 @@ test("discovery lists every ranked arXiv candidate, and the user can promote a l
       title: "Lattices in Hyperbolic Space",
       authors: ["An Author"],
     },
-    {
-      id: "http://arxiv.org/abs/2611.70002v1",
+    ...[2, 3, 4, 5, 6].map((suffix) => ({
+      id: `http://arxiv.org/abs/2611.7000${suffix}v1`,
       title: "Reflective lattices in hyperbolic space and their roots",
       authors: ["Other Person"],
-    },
+    })),
   ];
   try {
     const search = ArxivSearchResponseSchema.parse(
@@ -2419,6 +2419,10 @@ test("discovery lists every ranked arXiv candidate, and the user can promote a l
     expect(search.matches.map((match) => match.id)).toEqual([
       "2611.70001",
       "2611.70002",
+      "2611.70003",
+      "2611.70004",
+      "2611.70005",
+      "2611.70006",
     ]);
     expect(search.matches[0].score).toBeGreaterThan(search.matches[1].score);
     expect(search.matches[0].score).toBeLessThan(0.8);

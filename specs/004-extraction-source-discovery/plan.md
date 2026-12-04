@@ -34,7 +34,7 @@ and filing/organization documents
 **Performance Goals**: Discovery and promotion must provide visible progress/failure;
 provider execution remains bounded by configured download/plugin timeouts; the fixture
 corpus must prove at least 95% known-match ranking and the UI must expose extraction
-readiness/failure within 10 seconds after request completion
+readiness/failure within 10 seconds after extraction job completion
 
 **Constraints**: Keep captured provenance as historical lineage. Ordinary
 hash-safe recovery rejects changed bytes. The app uses no provider SDKs or
