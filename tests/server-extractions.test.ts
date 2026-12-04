@@ -760,6 +760,13 @@ test("the server stores the arXiv provider's source archive as authoritative", a
       source_kind: "arxiv_latex",
       authoritative: true,
     });
+    published = gzipSync(Buffer.from(
+      "\\documentclass{article}\n\\begin{document}\nIncomplete revision.\n\\input{missing-proof}\n\\end{document}",
+    ));
+    const incomplete = await app.request("/api/items/source/extractions/arxiv-source", { method: "POST" });
+    expect(incomplete.status).toBe(502);
+    expect(await incomplete.text()).toContain("missing-proof");
+    expect(readFileSync(join(root, "source", "source.md"), "utf8")).toContain("Source fixture.");
     expect(
       readFileSync(join(root, "source", "source.extraction/source.eprint")),
     ).toEqual(source);

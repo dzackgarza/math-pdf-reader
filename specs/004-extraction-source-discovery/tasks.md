@@ -236,4 +236,4 @@ and repository QC.
 - [X] T076 [US4] Add a capture test in `tests/server-extractions.test.ts` that captures an arXiv fixture paper and a non-arXiv fixture paper, promotes a fixture arXiv match, takes no further action, and finds the complete extraction of each in its paper directory; run it to observe the failure, per FR-020 and SC-007.
 - [X] T077 [US4] Start enrichment from capture and from a successful promotion in the server so that T076 passes, with a failed enrichment visible on the item, per FR-020 and FR-003.
 - [X] T080 [US2] Exercise discovery with more than five valid feed entries and return every match, per FR-006.
-- [ ] T079 [US3] Reject an arXiv archive with a missing paper section, including a nested input. Preserve the previous complete extraction. Keep installed macro packages eligible. Exercise the provider and server publication path per FR-003 and FR-008.
+- [X] T079 [US3] Reject an arXiv archive with a missing paper section, including a nested input. Preserve the previous complete extraction. Keep installed macro packages eligible. Exercise the provider and server publication path per FR-003 and FR-008.
