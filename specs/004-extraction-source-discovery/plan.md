@@ -14,7 +14,7 @@ lineage, and recovery/extraction operate on the arXiv source. Filing and reading
 state stay attached to the key. Promotion commits the replacement atomically.
 The UI shows progress and the result of that action.
 
-After capture or replacement commits the PDF, start extraction on that revision in the background. For an arXiv PDF, run the source plugin for its version first. Exit code 2 confirms that arXiv has no TeX source, so the server then runs eligible configured OCR or document-structure commands in order until one succeeds. Other source failures stop enrichment and remain visible on the item. Non-arXiv PDFs use the configured OCR commands. Reuse the extraction runner and its provenance check at publication.
+After capture or replacement commits the PDF, start extraction on that revision in the background. Apply the same provider selection when opening an existing library with missing or unlabelled extractions. Preserve completed work across restarts. For an arXiv PDF, run the source plugin for its version first. Exit code 2 confirms that arXiv has no TeX source, so the server then runs eligible configured OCR or document-structure commands in order until one succeeds. Other source failures stop enrichment and remain visible on the item. Non-arXiv PDFs use the configured OCR commands. Reuse the extraction runner and its provenance check at publication.
 
 ## Technical Context
 

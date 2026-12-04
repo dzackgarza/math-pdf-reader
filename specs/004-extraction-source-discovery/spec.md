@@ -167,6 +167,7 @@ action. Inspect each paper directory when enrichment ends.
   empty). The refusal MUST tell the user to set the title first.
 - **FR-019**: The inspector MUST show the promoted paper's arXiv URL and the
   superseded capture URL from its historical lineage on the current item.
+- **FR-021**: On opening an existing library, the app MUST run the same source-first enrichment for stored PDFs that lack a complete labelled extraction. It MUST preserve completed extractions and keep the existing PDF and any previous output if a provider fails. The item MUST show a failed attempt and allow the user to retry it.
 - **FR-020**: For every captured paper, and for the replacement PDF after every
   successful promotion (FR-013), the application MUST start enrichment without
   a user action. For an arXiv URL, it MUST run source extraction before OCR.
