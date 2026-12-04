@@ -1,4 +1,5 @@
 use std::path::Path;
+use std::os::unix::fs::PermissionsExt;
 use std::process::Stdio;
 use std::time::Duration;
 
@@ -331,7 +332,7 @@ async fn run(
         .to_string(),
     )?;
     let outcome = staged_result(&output, &key, plugin)?;
-    state
+    let published = state
         .store
         .place_extraction(
             &key,
@@ -339,7 +340,10 @@ async fn run(
             output.join(EXTRACTION_MARKDOWN),
             Some(artifacts),
         )
-        .await?;
+        .await;
+    std::fs::set_permissions(&output, std::fs::Permissions::from_mode(0o700))?;
+    staging.close()?;
+    published?;
     state.stored();
     Ok(outcome)
 }
