@@ -13,7 +13,7 @@ import { dirname, join } from "node:path";
 import { AiSessionRequestSchema } from "../src/contract/ai";
 import { ProvenanceSchema } from "../src/contract/capture";
 import { CONFIG_PATH, loadAppConfig } from "../src/contract/config";
-import { ExtractionOutcomeSchema } from "../src/contract/extraction";
+import { ExtractionManifestSchema, ExtractionOutcomeSchema } from "../src/contract/extraction";
 import {
   ApiErrorSchema,
   ArxivPromotionResponseSchema,
@@ -55,7 +55,9 @@ async function storedBucket(
   config = loadAppConfig(CONFIG_PATH),
 ) {
   config.ai.binary = binary;
-  if (aiPort !== undefined) config.ai.port = aiPort;
+  if (aiPort !== undefined) {
+    config.ai.port = aiPort;
+  }
   const app = await serveBucket({
     root,
     zoteroUrl: closedPortUrl(),
@@ -216,7 +218,9 @@ const editionOf = async (app: Awaited<ReturnType<typeof storedBucket>>) => {
   const response = await app.request("/pdf/long-notes.pdf");
   expect(response.status).toBe(200);
   const header = response.headers.get("X-Pdf-Edition");
-  if (header === null) throw new Error("the PDF response has no edition");
+  if (header === null) {
+    throw new Error("the PDF response has no edition");
+  }
   return ProvenanceSchema.parse(
     JSON.parse(Buffer.from(header, "base64url").toString("utf8")),
   );
@@ -548,11 +552,21 @@ test("arXiv replacement routes each reader page to the current edition's chat", 
     e_print_url: at("/e-print/"),
     request_interval_seconds: 0,
   };
+  const manifest = ExtractionManifestSchema.parse(JSON.parse(readFileSync(EXTRACTIONS_MANIFEST, "utf8")));
+  const arxivSource = manifest.plugins.find((plugin) => plugin.id === "arxiv-source");
+  if (arxivSource === undefined) {
+    throw new Error("the arXiv source plugin is missing");
+  }
+  const manifestPath = join(root, "extractions.json");
+  writeFileSync(manifestPath, JSON.stringify({
+    plugins: [{ ...arxivSource, command: [...arxivSource.command.slice(0, -1), publisher.url.origin] }],
+  }));
+  config.plugins.send_extraction_chain = ["arxiv-source"];
   const app = await storedBucket(
     "true",
     root,
     assistant.port,
-    EXTRACTIONS_MANIFEST,
+    manifestPath,
     undefined,
     config,
   );
@@ -580,8 +594,9 @@ test("arXiv replacement routes each reader page to the current edition's chat", 
       ).json(),
     );
     const candidate = search.matches[0];
-    if (candidate === undefined)
+    if (candidate === undefined) {
       throw new Error("the arXiv edition was not discovered");
+    }
 
     const first = await open();
     expect(first.status).toBe(200);
@@ -769,8 +784,9 @@ test.each([
         ).json(),
       );
       const candidate = search.matches[0];
-      if (candidate === undefined)
+      if (candidate === undefined) {
         throw new Error("the arXiv edition was not discovered");
+      }
       const first = await open();
       expect(first.status).toBe(200);
       const firstUrl = ((await first.json()) as { sessionUrl: string })
@@ -783,8 +799,9 @@ test.each([
       const pending = action === "session" ? open() : readPage(app, 2);
       const deadline = Date.now() + 20_000;
       while (!existsSync(`${gate}.ready`)) {
-        if (Date.now() > deadline)
+        if (Date.now() > deadline) {
           throw new Error("the edition request did not reach its gate");
+        }
         await Bun.sleep(10);
       }
       const replaced = await (other ?? app).request(
