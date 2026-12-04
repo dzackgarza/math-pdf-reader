@@ -2,14 +2,16 @@
 
 ## Storage boundary
 
-**Decision**: Use `<root>/<key>/<key>.pdf`, `<root>/<key>/<key>.md` and
-`<root>/<key>/<key>.extraction/`. Unknown paper artifacts live at any path inside
-the same document directory.
+**Decision**: Use `<root>/<key>/<key>.pdf` and
+`<root>/<key>/<key>.extraction/`. An OCR or document-structure extraction also
+publishes `<root>/<key>/<key>.md`; an arXiv extraction keeps its source archive
+and authored files in the artifact directory. Unknown paper artifacts live at
+any path inside the same document directory.
 
 **Rationale**: The directory supplies the single assistant context while existing
 key-based names and public artifact records remain intact. Same-filesystem renames
-preserve bytes and provenance. Keeping the completion marker name preserves the
-existing extraction contract.
+preserve bytes and provenance. The published source archive or provider Markdown
+marks a complete extraction.
 
 **Alternatives considered**: `paper.pdf` and `extraction.md` would rename every file
 without improving discovery. A nested `extraction/` name without the key would also

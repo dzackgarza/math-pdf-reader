@@ -1,8 +1,8 @@
-<!-- Sync Impact Report: 6.0.0 to 7.0.0. Development Workflow redefines completion:
-every check is automated, and no check is a manual step. The agent runs one focused
-test; the commit hook, the push hook and CI run the other checks, and CI owns
-acceptance of user-visible behavior. Rationale: a manual check of the installed app
-has no owner among the automated layers, so it was done by hand or not at all. -->
+<!-- Sync Impact Report: 7.0.0 to 8.0.0. Modified principles II (Paper sources and
+extraction) and IV (Source fidelity and failures). Available arXiv TeX is preserved
+and read directly; OCR or document-structure conversion applies to non-arXiv papers
+and confirmed source absence. Source failures remain visible. No sections were added
+or removed. Assistant source documents were aligned; no follow-up TODOs. -->
 # Math PDF Reader Constitution
 
 ## Core Principles
@@ -20,11 +20,13 @@ When the user explicitly promotes a confident arXiv match, the arXiv PDF MUST re
 the captured paper under the same key. The old PDF and its extraction leave the active
 store after success. Preserve the captured provenance as historical lineage in the
 replacement PDF. A failed promotion MUST leave the captured paper intact. Recover a
-promoted paper from its arXiv source first. For arXiv enrichment, preserve the
-authored LaTeX and convert its main document and included files into one readable
-Markdown file. The assistant can read the Markdown and consult the LaTeX for details.
-When usable arXiv source is unavailable, enrich the PDF with structured Markdown from
-an eligible OCR or document-structure provider such as MinerU Flash or Mistral OCR.
+promoted paper from its arXiv source first. For arXiv enrichment, download the
+versioned source archive and preserve its files, paths and bytes. The authored
+LaTeX is the authoritative extraction, and the assistant reads those files directly.
+For a non-arXiv paper or an arXiv version whose source is confirmed absent, enrich
+the PDF with structured Markdown from an eligible OCR or document-structure
+provider such as MinerU Flash or Mistral OCR. A source service refusal or malformed
+archive MUST remain a visible failure and MUST NOT start OCR.
 The app MUST start this enrichment without a user action for every captured paper
 and after every successful promotion, so that the paper directory holds the most faithful source that exists for the paper.
 
@@ -43,8 +45,7 @@ locates the corresponding passage and checks it against a paper artifact itself.
 The assistant reads the most faithful source that the paper directory holds. The
 session instructions MUST state this order:
 
-1. the Markdown reading copy made from authored arXiv LaTeX, with the LaTeX itself
-   for notation and detail;
+1. the authored arXiv LaTeX files, when available;
 2. structured Markdown from an OCR or document-structure provider;
 3. the pages of the PDF, when no complete extraction exists.
 
@@ -53,7 +54,7 @@ layout and reading order. It is never a reading source, including for a paper th
 has no extraction. Its sole use for assistant context is the page-correlation hint:
 it helps the assistant find the passage of the displayed page in the reading source.
 Answers and quotations MUST be grounded in the most faithful source that holds the
-passage. The PDF remains the check when a conversion has lost information. A
+passage. The PDF remains the check when OCR or document conversion loses information. A
 missing extraction MUST leave the PDF and session available. If the assistant cannot
 read the available sources, it MUST report that limitation. Failed extractions MUST
 report the failure and preserve the last complete result.
@@ -94,4 +95,4 @@ added or materially expanded guidance, and PATCH for non-semantic clarification.
 Reviews and implementation plans MUST check compliance with these principles;
 unresolved violations block completion rather than becoming future work.
 
-**Version**: 7.0.0 | **Ratified**: 2026-11-22 (original adoption date unavailable; first verified repository baseline) | **Last Amended**: 2026-12-04
+**Version**: 8.0.0 | **Ratified**: 2026-11-22 (original adoption date unavailable; first verified repository baseline) | **Last Amended**: 2026-12-04

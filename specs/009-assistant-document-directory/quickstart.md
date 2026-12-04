@@ -14,8 +14,9 @@ suites, builds and typechecks. CI invokes `just test-assistant-live` with a
 
 The checks MUST establish:
 
-- Capture writes `<root>/<key>/<key>.pdf` and successful extraction writes its Markdown
-  and artifacts into the same directory.
+- Capture writes `<root>/<key>/<key>.pdf`. An arXiv extraction places the source
+  archive and authored files in that paper directory; an OCR or document-structure
+  extraction places its Markdown there.
 - A flat store migrates with identical PDF bytes and embedded provenance. Partial
   migration resumes; destination collision fails loudly.
 - Indexing, annotation saves, export, rebuild and deletion continue through the new

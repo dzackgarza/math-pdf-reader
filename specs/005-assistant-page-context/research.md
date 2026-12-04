@@ -1,7 +1,8 @@
 # Assistant paper sources
 
-The stored PDF retains the page layout and mathematical notation. LaTeX-derived or
-OCR Markdown gives the assistant a searchable reading copy. Text-layer extraction
+The stored PDF retains the page layout and mathematical notation. The assistant
+reads authored arXiv LaTeX directly when available and reads provider Markdown
+when OCR or document-structure extraction is used. Text-layer extraction
 can scramble columns, lose symbols or omit equations. A short page snippet can help
 find a passage, but the assistant must read the passage in the artifact.
 
