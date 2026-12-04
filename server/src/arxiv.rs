@@ -1,4 +1,3 @@
-//! Search arXiv for a stored item's structured metadata and promote a selected version.
 use axum::body::Bytes;
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
@@ -18,10 +17,7 @@ use crate::imports::find_arxiv_pdf_at;
 use crate::state::Shared;
 use crate::store::{stage_file, ResolvedMetadata, StageFailure, Upload};
 
-/// The arXiv API terms of use (https://info.arxiv.org/help/api/tou.html) ask for no more than
-/// one request every three seconds.
 const MIN_PRODUCTION_INTERVAL_SECONDS: i64 = 3;
-/// Link and page labels that a capture records as a title when the page names no paper.
 const PAGE_LABELS: [&str; 9] = [
     "view pdf",
     "pdf",
@@ -33,7 +29,6 @@ const PAGE_LABELS: [&str; 9] = [
     "none",
     "null",
 ];
-const MAX_RESULTS: usize = 5;
 
 fn validate_arxiv_config(config: &crate::contract::AppConfig) -> AppResult<()> {
     for (value, path) in [
@@ -157,17 +152,12 @@ fn similarity(left: &str, right: &str) -> f64 {
     2.0 * shared / (left.len() as f64 + right.len() as f64)
 }
 
-/// Lucene's English stop words (`EnglishAnalyzer.ENGLISH_STOP_WORDS_SET`). A search engine
-/// that drops them at indexing matches no `ti:` clause made of one.
 const STOP_WORDS: [&str; 33] = [
     "a", "an", "and", "are", "as", "at", "be", "but", "by", "for", "if", "in", "into", "is", "it",
     "no", "not", "of", "on", "or", "such", "that", "the", "their", "then", "there", "these",
     "they", "this", "to", "was", "will", "with",
 ];
 
-/// The words of a title without TeX control sequences, lower-cased, without stop words, so
-/// that `$F$-Signature` and "F-signature" give the same terms. A control sequence is a
-/// backslash and its letters, or a backslash and one other character (The TeXbook, chapter 7).
 fn title_terms(title: &str) -> BTreeSet<String> {
     let mut kept = String::new();
     let mut characters = title.chars().peekable();
@@ -195,8 +185,6 @@ fn title_terms(title: &str) -> BTreeSet<String> {
         .collect()
 }
 
-/// The title before a subtitle: the text before ": ", ". ", " -- " or an em dash, or before a
-/// closing parenthetical.
 fn main_title(title: &str) -> &str {
     let title = title.trim();
     let mut end = [": ", ". ", " -- ", " \u{2014} ", "\u{2014}"]
@@ -220,8 +208,6 @@ fn term_similarity(left: &BTreeSet<String>, right: &BTreeSet<String>) -> f64 {
     2.0 * shared / (left.len() as f64 + right.len() as f64)
 }
 
-/// The Dice similarity of two titles' terms, whole or before their subtitles, whichever is
-/// higher, so a capture that dropped or changed a subtitle still matches.
 fn title_similarity(left: &str, right: &str) -> f64 {
     let whole = term_similarity(&title_terms(left), &title_terms(right));
     let main = term_similarity(
@@ -231,9 +217,6 @@ fn title_similarity(left: &str, right: &str) -> f64 {
     whole.max(main)
 }
 
-/// The Dice similarity of two author lists, where two names agree when one can be the other
-/// abbreviated, reordered as "Surname, Given", or with diacritics folded
-/// (`human_name::Name::consistent_with`). Each author of RIGHT matches at most once.
 fn author_similarity(left: &[String], right: &[String]) -> f64 {
     if left.is_empty() || right.is_empty() {
         return 0.0;
@@ -362,8 +345,6 @@ fn candidate(
     })
 }
 
-/// Whether TITLE names no paper: a page label, the text "None", empty, or the PDF's file name
-/// (its key, its stored name, or the last segment of its PDF URL, with or without `.pdf`).
 fn placeholder(item: &crate::contract::StoredItem) -> bool {
     if item.title.source == TitleSource::Filename {
         return true;
@@ -387,8 +368,6 @@ fn placeholder(item: &crate::contract::StoredItem) -> bool {
     names.contains(&title)
 }
 
-/// When the last arXiv API request ended. Holding the lock through a request keeps the
-/// requests of this process one at a time and the configured interval apart.
 static LAST_API_REQUEST: tokio::sync::Mutex<Option<tokio::time::Instant>> =
     tokio::sync::Mutex::const_new(None);
 
@@ -400,8 +379,6 @@ fn arxiv_unavailable(message: String) -> AppError {
     )
 }
 
-/// When the refusal says to retry: `Retry-After` as delay seconds or an HTTP date (RFC 9110
-/// section 10.2.3).
 fn retry_after(response: &reqwest::Response) -> Option<String> {
     let value = response
         .headers()
@@ -482,8 +459,6 @@ async fn search_candidates(state: &Shared, key: &str) -> AppResult<ArxivSearchRe
             ),
         ));
     }
-    // Every term of the title before its subtitle, so that a capture whose title differs from
-    // arXiv's in TeX, punctuation or subtitle still finds the paper; candidates rank locally.
     let terms = title_terms(main_title(&item.title.text));
     if terms.is_empty() {
         return Err(AppError::invalid(format!(
@@ -539,7 +514,6 @@ async fn search_candidates(state: &Shared, key: &str) -> AppResult<ArxivSearchRe
         candidate.pdf_url = format!("https://arxiv.org/pdf/{versioned_id}");
     }
     matches.sort_by(|left, right| right.score.total_cmp(&left.score));
-    matches.truncate(MAX_RESULTS);
     Ok(ArxivSearchResponse { matches })
 }
 
