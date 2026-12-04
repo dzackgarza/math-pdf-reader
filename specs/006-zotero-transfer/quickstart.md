@@ -53,7 +53,7 @@ attachment and collection. `tests/library-e2e.test.ts` checks the inspector
 send and the unavailable-Zotero alert. The real Zotero suite
 (`just test-zotero-live`) removes its test items.
 
-`scripts/connector_save.py` exercises the unmodified browser Zotero Connector
-and prints the saved item and PDF attachment. Its title and PDF assertions
-still need a CI case. Until then, open `/read/<key>` in a browser with the
-Zotero Connector and save. Confirm the item takes the page's title and PDF.
+`tests/connector_workflow.py::test_connector_saves_bucket_title_and_pdf`
+opens the reader in Chromium with the unmodified Zotero Connector and saves
+to a disposable Zotero library. It reads the saved title through Zotero's
+local API and compares the stored attachment bytes with the bucket PDF.

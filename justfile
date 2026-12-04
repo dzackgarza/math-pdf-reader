@@ -25,6 +25,9 @@ test-file file test_name="":
     args=(--runner "$runner" --file "$file")
     if [[ -n "$name" ]]; then args+=(--case "$name"); fi
     command=(ai-test-focus "${args[@]}")
+    if [[ "$file" == tests/connector_workflow.py ]]; then
+        exec unshare -rn sh -c 'ip link set lo up && exec xvfb-run -a dbus-run-session -- "$@"' sh "${command[@]}"
+    fi
     if [[ "$file" == tests/desktop_workflow.py ]]; then
         exec unshare -rn sh -c 'ip link set lo up && exec dbus-run-session -- "$@"' sh "${command[@]}"
     fi
@@ -145,6 +148,7 @@ test-ci:
     @just check-prior-repo-names
     @just -f ~/ai-review-ci/justfiles/bun-python.just -d . test-ci
     @just desktop-rust-checks
+    @just test-file tests/connector_workflow.py test_connector_saves_bucket_title_and_pdf
     @just test-assistant-live
     @just test-prepare desktop
     @just test-file tests/runtime_freshness.py 'test_embedded_configuration_invalidates_prepared_runtime[desktop]'
@@ -167,6 +171,10 @@ ci-setup:
     mkdir -p "$RUNNER_TEMP/reader-assistant"
     tar -xzf "$RUNNER_TEMP/opencode.tar.gz" -C "$RUNNER_TEMP/reader-assistant"
     echo "$RUNNER_TEMP/reader-assistant" >> "$GITHUB_PATH"
+    curl -fsSL https://download.zotero.org/client/release/10.0.8/Zotero-10.0.8_linux-x86_64.tar.xz -o "$RUNNER_TEMP/zotero.tar.xz"
+    mkdir -p "$RUNNER_TEMP/reader-zotero"
+    tar -xf "$RUNNER_TEMP/zotero.tar.xz" --strip-components=1 -C "$RUNNER_TEMP/reader-zotero"
+    echo "$RUNNER_TEMP/reader-zotero" >> "$GITHUB_PATH"
     sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
     direnv allow .
     echo "DBUS_SESSION_BUS_ADDRESS=$(dbus-daemon --session --fork --print-address)" >> "$GITHUB_ENV"

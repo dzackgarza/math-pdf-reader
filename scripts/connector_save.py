@@ -41,7 +41,7 @@ def top_items() -> list[dict[str, str]]:
 
 
 @app.default
-def save(reader_url: str, screenshot: Path, chromium: Path = Path("/usr/bin/chromium")) -> None:
+def save(reader_url: str, screenshot: Path, chromium: Path = Path("/usr/bin/chromium"), storage: Path = Path.home() / "Zotero/storage") -> None:
     before = {item["key"] for item in top_items()}
     key = unquote(urlsplit(reader_url).path.removeprefix("/read/"))
     with urlopen(urljoin(reader_url, "/api/library")) as response:
@@ -88,7 +88,7 @@ def save(reader_url: str, screenshot: Path, chromium: Path = Path("/usr/bin/chro
         while True:
             children = zotero_json(f"/{item['key']}/children?format=json")
             attachments = [child["data"] for child in children if child["data"].get("contentType") == "application/pdf"]
-            files = [file for a in attachments for file in (Path.home() / "Zotero/storage" / a["key"]).glob("*.pdf")]
+            files = [file for a in attachments for file in (storage / a["key"]).glob("*.pdf")]
             if files and sha256(files[0].read_bytes()).hexdigest() == expected_digest:
                 break
             assert time.monotonic() < deadline, f"Zotero item {item['key']} has no attachment matching {pdf_url}"
