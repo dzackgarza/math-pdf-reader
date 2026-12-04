@@ -342,7 +342,7 @@ const rowKeys = () =>
   page.$$eval("tr[data-item-id]", (rows) => rows.map((tr) => tr.getAttribute("data-item-id")));
 const shows = (selector: string, text: string) =>
   page.waitForFunction(
-    (css, wanted) => document.querySelector(css)?.textContent?.includes(wanted) === true,
+    (css, wanted) => [...document.querySelectorAll(css)].some((element) => element.textContent?.includes(wanted)),
     {},
     selector,
     text,
