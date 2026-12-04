@@ -655,6 +655,26 @@ async function sendPdfOnly(bucket: Bucket, key: string): Promise<Response> {
   return bucket.request(`/api/items/${key}/zotero/pdf-only`, { method: "POST" });
 }
 
+test("Send PDF Only retains the paper until the target collection can be named", async () => {
+  const { bucket, zotero } = await stubbedBucket({ quota: "fail" });
+  zotero.selection = { kind: "collection", key: "LATT2345", name: "Lattices" };
+  await capture(bucket, "lattices");
+  zotero.refuse = ({ path }) =>
+    path.includes("/collections/LATT2345") ? new Response("Unavailable", { status: 503 }) : null;
+  expect(await errorKind(await sendPdfOnly(bucket, "lattices"))).toBe("zotero_failed");
+  expect(zotero.standalone).toHaveLength(1);
+  expect(await item(bucket, "lattices")).toBeDefined();
+  zotero.refuse = null;
+  const response = await sendPdfOnly(bucket, "lattices");
+  expect(response.status).toBe(200);
+  expect(SendResponseSchema.parse(await response.json())).toMatchObject({
+    itemKey: zotero.standalone[0]?.key,
+    target: { kind: "collection", collectionKey: "LATT2345", collectionName: "Lattices" },
+    kept: false,
+  });
+  expect(zotero.standalone).toHaveLength(1);
+});
+
 test("Send PDF Only names the collection selected in Zotero that holds the standalone PDF", async () => {
   const { bucket, zotero } = await stubbedBucket();
   zotero.selection = { kind: "collection", key: "LATT2345", name: "Lattices" };
