@@ -48,6 +48,8 @@ the edit loop selects one affected case with the shared 60-second process budget
 The capture and promotion case in `tests/server-extractions.test.ts` checks
 automatic extraction in the paper directory without a user extraction request.
 
-The discovery fixture corpus contains at least 20 known matches. The test asserts that at
-least 19 rank in the accepted candidate set and records the elapsed time from extraction
-completion to visible readiness/failure, which must be no more than 10 seconds.
+`tests/server-sources.test.ts` checks that at least 95% of the 20 or more known
+papers rank first in the discovery fixture corpus. In
+`tests/server-extractions.test.ts`, `a failed capture extraction leaves its provider error on the readable paper`
+checks that an extraction failure appears on the item while its reader and
+assistant remain available.

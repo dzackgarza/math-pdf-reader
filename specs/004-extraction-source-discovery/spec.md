@@ -75,7 +75,7 @@ action. Inspect each paper directory when enrichment ends.
 1. **Given** a capture whose PDF URL names an arXiv version with usable source,
    **When** the capture completes, **Then** the app starts the arXiv-source extraction
    itself and the paper directory receives the downloaded archive and its authored files.
-2. **Given** a capture with no usable arXiv source, **When** the capture completes,
+2. **Given** a non-arXiv capture or an arXiv version with confirmed source absence, **When** the capture completes,
    **Then** the app starts a configured true OCR or document-structure provider itself
    and the paper directory receives its Markdown.
 3. **Given** a successful promotion, **When** the arXiv PDF becomes the current
@@ -83,6 +83,9 @@ action. Inspect each paper directory when enrichment ends.
 4. **Given** enrichment at capture fails, **When** it ends, **Then** the failure is
    visible on the item, and the captured PDF, its reader and its assistant session
    remain available.
+5. **Given** an arXiv source service refusal or a malformed source archive,
+   **When** enrichment ends, **Then** the failure is visible on the item and OCR
+   does not start.
 
 ### Edge Cases
 - A non-arXiv URL may have an arXiv version, but that is discovered provenance.
