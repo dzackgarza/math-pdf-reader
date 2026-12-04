@@ -1,11 +1,8 @@
-<!-- Sync Impact Report: 5.0.0 to 6.0.0. Principle II adds enrichment of every
-captured or promoted paper without a user action. Principle IV redefines grounding:
-it adds the order in which the assistant reads the sources, grounds answers in the
-most faithful source in place of "the PDF or a paper artifact", and excludes
-text-layer output as a reading source.
-Rationale: the assistant reads the most faithful source that exists for a paper, and
-text-layer output only locates the displayed page in that source. Feature 004 owns
-enrichment at capture and promotion; Features 005 and 009 own the reading order. -->
+<!-- Sync Impact Report: 6.0.0 to 7.0.0. Development Workflow redefines completion:
+every check is automated, and no check is a manual step. The agent runs one focused
+test; the commit hook, the push hook and CI run the other checks, and CI owns
+acceptance of user-visible behavior. Rationale: a manual check of the installed app
+has no owner among the automated layers, so it was done by hand or not at all. -->
 # Math PDF Reader Constitution
 
 ## Core Principles
@@ -82,8 +79,10 @@ through a stable local HTTP URL while the app runs.
 Changes MUST preserve the constitution's source-of-truth and fail-loud rules. New
 behavior requires a failing focused test before implementation, followed by the
 smallest implementation that makes it pass and the applicable repository QC gates.
-User-visible changes are not complete until the normal launcher has installed the
-new app build and runtime behavior has been verified.
+Every check is automated; no check is a manual step. The agent runs one focused
+test in the edit loop. The commit hook, the push hook and CI run every other check,
+and CI owns acceptance of user-visible behavior. The normal launcher installs a new
+build at the next start of the app.
 
 ## Governance
 
@@ -95,4 +94,4 @@ added or materially expanded guidance, and PATCH for non-semantic clarification.
 Reviews and implementation plans MUST check compliance with these principles;
 unresolved violations block completion rather than becoming future work.
 
-**Version**: 6.0.0 | **Ratified**: 2026-11-22 (original adoption date unavailable; first verified repository baseline) | **Last Amended**: 2026-12-04
+**Version**: 7.0.0 | **Ratified**: 2026-11-22 (original adoption date unavailable; first verified repository baseline) | **Last Amended**: 2026-12-04
