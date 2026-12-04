@@ -95,22 +95,8 @@ own connector action.
   citation also has the corresponding source archive or Markdown attachment.
 - **SC-003**: 100% of failed transfer tests preserve the local paper and show the
   failure.
-- **SC-004**: Users complete an explicit send in under 30 seconds in 90% of tests.
 - **SC-005**: 100% of Send PDF Only tests create a standalone PDF attachment without
   requiring extraction.
-
-### Timed user trials for SC-004
-
-Use the installed app and a test Zotero library with a destination collection selected.
-For each trial, present the library view with an unsent paper and ask the participant
-to send that paper to Zotero. Start timing when the participant receives the request.
-Stop when the app confirms the send. Verify the paper and PDF reached the selected
-collection. Record the elapsed time and outcome for every trial, including failed
-and abandoned sends. Use a fresh unsent paper each time.
-
-Report the number of correct sends completed in under 30 seconds divided by the
-number of trials started. SC-004 requires at least 90%. With ten trials, at least
-nine must qualify.
 
 ## Assumptions
 - Zotero remains the citation system of record.

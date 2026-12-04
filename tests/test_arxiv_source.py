@@ -1,5 +1,6 @@
 import gzip
 import io
+import shutil
 import subprocess
 import sys
 import tarfile
@@ -146,6 +147,10 @@ def test_download_preserves_authored_latex_without_conversion(arxiv: tuple[str, 
     packages["2301.01234v2"] = archive
     pdf = stored(tmp_path, "https://arxiv.org/pdf/2301.01234v2")
     output = tmp_path / "out"
+    for utility in ("realpath", "dirname"):
+        executable = shutil.which(utility)
+        assert executable is not None
+        (tmp_path / utility).symlink_to(executable)
     monkeypatch.setenv("PATH", str(tmp_path))
 
     done = extract(pdf, output, origin)

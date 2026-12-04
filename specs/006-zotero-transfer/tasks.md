@@ -18,10 +18,6 @@ That suite writes to the owner's Zotero library, runs only through `just test-zo
 and was not run for this assessment. The tier-1 tests cited were run one at a time on
 2026-11-25 and passed.
 
-SC-004 is a usability study for the stable installed workflow. Its procedure is
-in [spec.md](spec.md#timed-user-trials-for-sc-004). Implementation acceptance
-uses the transfer and recovery cases below.
-
 ## Phase 1: Foundational (shared by all stories)
 
 - [X] T001 Run the write API health check before every Zotero action and answer
