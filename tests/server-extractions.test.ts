@@ -98,6 +98,56 @@ test("capture and promotion publish the current paper's extraction automatically
   }
 }, 40_000);
 
+test("capture uses OCR only when arXiv source is absent", async () => {
+  const publisher = Bun.serve({
+    hostname: "127.0.0.1",
+    port: 0,
+    fetch(request) {
+      const path = new URL(request.url).pathname;
+      if (path.endsWith("2301.01234v1")) {
+        return new Response("upstream unavailable", { status: 503 });
+      }
+      return new Response("%PDF-1.4 source unavailable");
+    },
+  });
+  const root = mkdtempSync(join(tmpdir(), "pdf-source-selection-"));
+  const manifestPath = join(mkdtempSync(join(tmpdir(), "pdf-source-manifest-")), "extractions.json");
+  const pdf = { kind: "pdf", id: "pdf", label: "PDF", limits: [] };
+  writeFileSync(manifestPath, JSON.stringify({ plugins: [
+    { id: "source", name: "arXiv source", source_kind: "arxiv_latex", authoritative: true, command: ["pdfbucket-arxiv-source", "$pdf", "$output", publisher.url.origin], accepted_inputs: [{ ...pdf, limits: [{ kind: "source", value: "arxiv" }] }] },
+    { id: "ocr", name: "OCR", source_kind: "document_structure", authoritative: true, command: ["sh", extractor, "markdown", "$pdf", "$output"], accepted_inputs: [pdf] },
+  ] }));
+  const app = await serveBucket({
+    root,
+    zoteroUrl: closedPortUrl(),
+    extractionsManifest: manifestPath,
+    config: { ...config, plugins: { ...config.plugins, send_extraction_chain: ["source", "ocr"] } },
+  });
+  try {
+    for (const [key, version] of [["upstream", "2301.01234v1"], ["pdf-only", "2301.01235v1"]]) {
+      const form = new FormData();
+      form.set("pdf", new File([readFileSync(fixture)], `${key}.pdf`, { type: "application/pdf" }));
+      form.set("pdf_url", `https://arxiv.org/pdf/${version}`);
+      form.set("title_hint", "Source selection fixture");
+      expect((await app.request("/capture-bytes", { method: "POST", body: form })).status).toBe(200);
+    }
+    const deadline = Date.now() + 8000;
+    let upstream = LibraryPayloadSchema.parse(await (await app.request("/api/library")).json()).items.find((item) => item.id === "upstream");
+    while (!upstream?.enrichmentFailure && Date.now() < deadline) {
+      await Bun.sleep(50);
+      upstream = LibraryPayloadSchema.parse(await (await app.request("/api/library")).json()).items.find((item) => item.id === "upstream");
+    }
+    expect(upstream?.enrichmentFailure).toContain("503");
+    expect(upstream?.extraction.status).toBe("none");
+    expect(existsSync(join(root, "upstream", "upstream.md"))).toBe(false);
+    while (!existsSync(join(root, "pdf-only", "pdf-only.md")) && Date.now() < deadline) await Bun.sleep(50);
+    expect(readFileSync(join(root, "pdf-only", "pdf-only.md"), "utf8")).toContain("Extracted by the markdown mode");
+  } finally {
+    await app.stop();
+    publisher.stop(true);
+  }
+}, 30_000);
+
 function sha256(bytes: Uint8Array): string {
   return createHash("sha256").update(bytes).digest("hex");
 }
