@@ -94,12 +94,25 @@ test("startup enriches an existing PDF with no extraction", async () => {
     expect(retry.status).toBe(200);
     expect(readFileSync(join(root, "failed", "failed.md"), "utf8")).toContain("Extracted by the markdown mode");
     expect(existsSync(join(root, "failed", ".enrichment-error"))).toBe(false);
-    const unlabelledRetry = await app.request("/api/items/failed-unlabelled/extractions/ocr", { method: "POST" });
+  } finally {
+    await app.stop();
+  }
+  const restarted = await serveBucket({
+    root, zoteroUrl: closedPortUrl(), extractionsManifest: manifest,
+    config: { ...config, plugins: { ...config.plugins, send_extraction_chain: ["ocr"] } },
+  });
+  try {
+    await Bun.sleep(500);
+    expect(readFileSync(join(root, "complete", "complete.md"), "utf8")).toBe("Existing complete extraction");
+    expect(readFileSync(join(root, "failed-unlabelled", "failed-unlabelled.md"), "utf8")).toBe("Retained prior extraction");
+    const afterRestart = LibraryPayloadSchema.parse(await (await restarted.request("/api/library")).json());
+    expect(afterRestart.items.find((item) => item.id === "failed-unlabelled")?.enrichmentFailure).toBe("Previous unlabelled provider failure");
+    const unlabelledRetry = await restarted.request("/api/items/failed-unlabelled/extractions/ocr", { method: "POST" });
     expect(unlabelledRetry.status).toBe(200);
     expect(readFileSync(join(root, "failed-unlabelled", "failed-unlabelled.md"), "utf8")).toContain("Extracted by the markdown mode");
     expect(existsSync(join(root, "failed-unlabelled", ".enrichment-error"))).toBe(false);
   } finally {
-    await app.stop();
+    await restarted.stop();
   }
 }, 50_000);
 
