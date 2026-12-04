@@ -529,8 +529,8 @@ const readerLoaded = async (key: string) => {
   console.info("reader test load", { key, stage: "complete" });
 };
 const pageInput = (key: string) => inViewer(key, 'input[inputmode="numeric"]');
-const showsPage = (key: string, pageNumber: number) =>
-  page.waitForFunction(
+const showsPage = (key: string, pageNumber: number, readerPage = page) =>
+  readerPage.waitForFunction(
     async (css, wanted) => {
       const viewer = document.querySelector<EmbedPdfContainer>(css);
       const input = viewer?.shadowRoot?.querySelector('input[inputmode="numeric"]');
@@ -1514,6 +1514,15 @@ test("while a PDF's tab shows, the window's address is that PDF's reader at the 
   await shownReader("notes");
   await addressBecomes("/read/notes#page=4");
   await shot("tabs-address");
+
+  const second = await context.newPage();
+  try {
+    await second.goto(page.url());
+    await showsPage("notes", 4, second);
+  } finally {
+    await second.close();
+    await page.bringToFront();
+  }
 
   await (await byRole("tab", "Library")).click();
   await addressBecomes("/#/unfiled");

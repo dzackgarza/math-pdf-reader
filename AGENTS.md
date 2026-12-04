@@ -111,8 +111,8 @@ behaviour after its next provision.
 Use `just test-file FILE [TEST_NAME]` for one affected case or one genuinely small
 related file. Names are complete literal names, not regexes. The process budget is
 60 seconds and the shared runner saves complete output; a missing match fails.
-Each commit prepares the server runtime used by focused tests. Browser and desktop
-scenarios also need the web or desktop build. Preparation reuses unchanged assets.
+Each commit prepares the server and web assets used by focused tests. Desktop
+scenarios also need the release desktop build. Preparation reuses unchanged assets.
 Tests reject stale inputs or outputs. No test preload installs or builds. Pure extension
 predicates need neither Python packages nor Cargo.
 

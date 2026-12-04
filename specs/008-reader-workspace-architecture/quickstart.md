@@ -14,7 +14,7 @@ The case names below identify the automated form of each reader action.
 - **Address (FR-006):**
   `while a PDF's tab shows, the window's address is that PDF's reader at the page shown; the Library tab gives back the library's own address and view`
   and `a reader address with a page shows that page in under 5 s`.
-  Opening the copied address in a second window still needs an automated case.
+  The first case also opens the displayed address in a second browser page and checks the visible PDF page there.
 - **Save and conflict (US3/AC1, AC2):**
   `a note saved over a PDF changed elsewhere shows the conflict, and closing its tab asks first until the copy is saved over it`.
 - **Reload (US3/AC3, FR-009):**
