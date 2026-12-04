@@ -352,4 +352,4 @@ test("the assistant inspects the original PDF with the shell and discovers a new
       }
     }
   }
-});
+}, 240_000);
