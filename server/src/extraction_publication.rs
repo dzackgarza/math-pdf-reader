@@ -1,9 +1,3 @@
-//! Rollback journal for replacing the two public parts of an extraction. Like SQLite's
-//! rollback journal, its presence means the old state must be restored before opening
-//! the store. Hard links in the journal retain the old files. Each public path changes in
-//! one atomic step: `renameat2(RENAME_EXCHANGE)` (rename(2)) swaps a new part with the
-//! old one, so a reader of the paper directory finds a complete part at every moment.
-//! The displaced old parts go to the desktop trash, and a rename then retires the journal.
 use std::ffi::OsStr;
 use std::fs::{self, File};
 use std::io;
@@ -20,8 +14,6 @@ fn retire(journal: &Path) -> io::Result<()> {
     let root = journal.parent().expect("journal is in the store");
     let discard = tempfile::tempdir_in(root)?;
     fs::rename(journal, discard.path().join("retired"))?;
-    // The rename is the commit point. A later sync failure cannot turn an installed new
-    // extraction into a failed HTTP result, since the rollback journal is already gone.
     if let Err(error) = File::open(root).and_then(|directory| directory.sync_all()) {
         eprintln!("pdf-bucket: extraction journal retired but directory sync failed: {error}");
     }
@@ -29,8 +21,6 @@ fn retire(journal: &Path) -> io::Result<()> {
 }
 
 fn restore(root: &Path, journal: &Path) -> io::Result<()> {
-    // Retirement can fail on a read-only store root even when restoration inside
-    // the paper and journal directories succeeds. Such a journal owns no paper files.
     if journal.join("restored").try_exists()? {
         return Ok(());
     }
@@ -44,7 +34,7 @@ fn restore(root: &Path, journal: &Path) -> io::Result<()> {
         let backup = journal.join(name);
         let absent = journal.join(format!("no-{name}"));
         if !backup.try_exists()? && !absent.try_exists()? {
-            continue; // Already restored before an interrupted rollback.
+            continue;
         }
         match path.symlink_metadata() {
             Ok(_) => fs::rename(&path, journal.join(format!("discard-{name}")))?,
@@ -75,7 +65,6 @@ pub fn recover(root: &Path) -> io::Result<()> {
     Ok(())
 }
 
-/// Puts NEW at LIVE in one step. An old LIVE moves to DISPLACED.
 fn replace(new: &Path, live: &Path, displaced: &Path) -> io::Result<()> {
     match live.symlink_metadata() {
         Ok(_) => {}
@@ -139,8 +128,11 @@ pub fn publish(
         }
         #[cfg(feature = "arxiv-fixtures")]
         crate::store::test_gate("PDF_BUCKET_TEST_EXTRACTION_PUBLISH")?;
-        // The Markdown changes last, since its presence marks a complete extraction.
-        replace(markdown, &markdown_path, &displaced_markdown)?;
+        if markdown.try_exists()? {
+            replace(markdown, &markdown_path, &displaced_markdown)?;
+        } else if markdown_path.try_exists()? {
+            fs::rename(&markdown_path, &displaced_markdown)?;
+        }
         if artifacts.is_none() && extraction_dir.try_exists()? {
             fs::rename(&extraction_dir, &displaced_artifacts)?;
         }

@@ -80,27 +80,6 @@ def extract(pdf: Path, output: Path, origin: str) -> subprocess.CompletedProcess
     return subprocess.run([PLUGIN, pdf, output, origin], capture_output=True, text=True, check=False)
 
 
-def test_a_paper_strewn_across_files_becomes_one_markdown_document(arxiv: tuple[str, dict[str, bytes]], tmp_path: Path) -> None:
-    origin, packages = arxiv
-    packages["2301.01234v2"] = tar_of({"main.tex": MAIN, "intro.tex": INTRO, "results.tex": RESULTS})
-    output = tmp_path / "out"
-
-    done = extract(stored(tmp_path, "https://arxiv.org/pdf/2301.01234v2"), output, origin)
-
-    assert done.returncode == 0, done.stderr
-    markdown = (output / "extraction.md").read_text()
-    assert "# Intro" in markdown
-    assert "# Results" in markdown
-    assert "A lattice is a free $\\mathbb{Z}$-module." in markdown
-    assert "[@conway]" in markdown
-    assert "noise" not in markdown
-    assert "private remark" not in markdown
-    flattened = (output / "artifacts" / "source.tex").read_text()
-    assert (output / "artifacts" / "source.eprint").read_bytes() == packages["2301.01234v2"]
-    assert "\\input{intro}" not in flattened
-    assert "A lattice is a free" in flattened
-
-
 def test_a_single_gzipped_tex_file_is_a_paper(arxiv: tuple[str, dict[str, bytes]], tmp_path: Path) -> None:
     origin, packages = arxiv
     packages["math/0002066v1"] = gzip.compress(b"\\documentclass{article}\\begin{document}Hello $x$.\\end{document}")
@@ -109,7 +88,7 @@ def test_a_single_gzipped_tex_file_is_a_paper(arxiv: tuple[str, dict[str, bytes]
     done = extract(stored(tmp_path, "https://arxiv.org/pdf/math/0002066v1"), output, origin)
 
     assert done.returncode == 0, done.stderr
-    assert "Hello $x$." in (output / "extraction.md").read_text()
+    assert "Hello $x$." in (output / "artifacts/source/main.tex").read_text()
 
 
 @pytest.mark.parametrize(
@@ -119,7 +98,7 @@ def test_a_single_gzipped_tex_file_is_a_paper(arxiv: tuple[str, dict[str, bytes]
         ("https://notarxiv.org/pdf/2301.00001", b"", "is not an arXiv URL"),
         ("https://example.org/arxiv.org/pdf/2301.00001", b"", "is not an arXiv URL"),
         ("https://arxiv.org/pdf/2301.00001", b"%PDF-1.5 only a pdf", "only a PDF"),
-        ("https://arxiv.org/pdf/2301.00002", gzip.compress(b"\\input amstex plain TeX"), "plain TeX"),
+        ("https://arxiv.org/pdf/2301.00002", tar_of({"paper.txt": "No TeX"}), "no TeX files"),
     ],
 )
 def test_a_paper_without_usable_latex_source_fails_loudly_and_writes_nothing(
@@ -153,16 +132,15 @@ def test_download_preserves_authored_latex_without_conversion(arxiv: tuple[str, 
     assert not (output / "extraction.md").exists()
 
 
-def test_missing_nested_section_rejects_partial_paper(arxiv: tuple[str, dict[str, bytes]], tmp_path: Path) -> None:
+def test_download_preserves_unresolved_input(arxiv: tuple[str, dict[str, bytes]], tmp_path: Path) -> None:
     origin, packages = arxiv
     packages["2301.01234v2"] = tar_of({"main.tex": MAIN, "intro.tex": INTRO, "results.tex": RESULTS + r"\input{missing-proof}"})
     output = tmp_path / "out"
 
     done = extract(stored(tmp_path, "https://arxiv.org/pdf/2301.01234v2"), output, origin)
 
-    assert done.returncode != 0
-    assert "missing-proof" in done.stderr
-    assert list(output.iterdir()) == []
+    assert done.returncode == 0, done.stderr
+    assert (output / "artifacts/source/results.tex").read_text() == RESULTS + r"\input{missing-proof}"
 
 
 def test_a_source_in_an_eight_bit_encoding_is_read_in_that_encoding(arxiv: tuple[str, dict[str, bytes]], tmp_path: Path) -> None:
@@ -174,7 +152,7 @@ def test_a_source_in_an_eight_bit_encoding_is_read_in_that_encoding(arxiv: tuple
     done = extract(stored(tmp_path, "https://arxiv.org/pdf/2301.00003"), output, origin)
 
     assert done.returncode == 0, done.stderr
-    assert "Pages 1–2 of a Windows-1252 paper." in (output / "extraction.md").read_text()
+    assert (output / "artifacts/source/main.tex").read_bytes() == source
 
 
 def test_an_input_of_a_file_the_package_does_not_ship_is_left_to_tex(arxiv: tuple[str, dict[str, bytes]], tmp_path: Path) -> None:
@@ -186,9 +164,5 @@ def test_an_input_of_a_file_the_package_does_not_ship_is_left_to_tex(arxiv: tupl
     done = extract(stored(tmp_path, "https://arxiv.org/pdf/2301.00004"), output, origin)
 
     assert done.returncode == 0, done.stderr
-    markdown = (output / "extraction.md").read_text()
-    assert "# Intro" in markdown
-    assert "A diagram follows." in markdown
-    flattened = (output / "artifacts" / "source.tex").read_text()
-    assert "\\input{intro}" not in flattened
-    assert "\\input{xy}" in flattened
+    assert (output / "artifacts/source/main.tex").read_text() == source
+    assert (output / "artifacts/source/intro.tex").read_text() == INTRO

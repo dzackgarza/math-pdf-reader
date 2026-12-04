@@ -121,11 +121,10 @@ action. Inspect each paper directory when enrichment ends.
   version that the PDF URL names.
 - **FR-007**: The application MUST distinguish original provenance from discovered
   source provenance.
-- **FR-008**: An arXiv-source extraction MUST preserve the LaTeX source itself as
-  the authoritative artifact and assemble the main document and its included LaTeX
-  files into one readable Markdown file in the paper directory. That Markdown is the
-  reading copy: the assistant reads it first and settles notation and detail from the
-  LaTeX.
+- **FR-008**: When arXiv supplies TeX source, download the versioned archive and
+  preserve its files, paths and bytes. The source is the authoritative extraction.
+  The assistant reads the authored files directly. Downloading and unpacking
+  the source completes enrichment.
 - **FR-009**: When usable arXiv source is unavailable, enrichment MUST place Markdown
   in the paper directory using a true OCR or document-structure
   provider, such as a configured Mistral OCR or MinerU Flash provider.

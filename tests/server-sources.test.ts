@@ -2246,7 +2246,7 @@ test("a promoted item is eligible for version-matched arXiv source extraction", 
   ).toEqual(source);
   expect(
     readFileSync(
-      join(root, promoted.key, `${promoted.key}.extraction/source.tex`),
+      join(root, promoted.key, `${promoted.key}.extraction/source/main.tex`),
       "utf8",
     ),
   ).toContain("Promoted source.");

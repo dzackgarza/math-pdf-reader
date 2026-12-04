@@ -265,7 +265,7 @@ test("the assistant inspects the original PDF with the shell and discovers a new
     expect(published).toContain(passage);
     expect(outcome.status).toBe("succeeded");
     if (outcome.status === "succeeded") {
-      expect(outcome.markdown.sha256).toBe(
+      expect(outcome.markdown?.sha256).toBe(
         createHash("sha256").update(published).digest("hex"),
       );
     }

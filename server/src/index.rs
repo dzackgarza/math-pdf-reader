@@ -1,8 +1,3 @@
-//! The library index: every stored document directory with what its PDF says about itself, its
-//! size and its extraction, derived from the files. A PDF is read again (by `pdfbucket read`)
-//! only when its file is new or has changed; the store, the library, the reader and the index
-//! export share this one cache. A `<key>/<key>.pdf` the store cannot read is reported by its
-//! root-relative file name beside the items, never in their place.
 use std::collections::{BTreeMap, BTreeSet};
 use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
@@ -31,14 +26,12 @@ pub struct IndexedItem {
     pub extraction: Extraction,
 }
 
-/// A `<key>/<key>.pdf` in the store the index cannot read, and why.
 #[derive(Clone, Debug)]
 pub struct UnreadableFile {
     pub file: String,
     pub message: String,
 }
 
-/// Every stored item in key order, and every file that should be one and cannot be read.
 pub struct Library {
     pub items: Vec<IndexedItem>,
     pub unreadable: Vec<UnreadableFile>,
@@ -49,21 +42,17 @@ pub(crate) struct MissingPromotions {
     pub unreadable: Vec<UnreadableFile>,
 }
 
-// A listed file as the index takes it.
 enum Indexed {
     Item(Box<IndexedItem>),
     Unreadable(UnreadableFile),
 }
 
-/// What one file said about itself.
 #[derive(Clone)]
 pub(crate) enum FileRead {
     Read(Box<PdfRecord>),
     Unreadable(String),
 }
 
-/// The file behind a path when it was read: an atomic replacement gives a new inode, and an
-/// edit in place a new modification time or size.
 #[derive(Clone, PartialEq)]
 pub(crate) struct Signature {
     inode: u64,
@@ -91,7 +80,6 @@ fn nonempty(text: String) -> NonEmpty {
     text.try_into().expect("a file name is never empty")
 }
 
-// A file an extraction plugin left beside a stored PDF.
 fn artifact(path: &Path, name: String) -> AppResult<(String, String, i64)> {
     let size = std::fs::metadata(path)?.len();
     let size = i64::try_from(size).map_err(AppError::internal)?;
@@ -105,14 +93,12 @@ struct ExtractionMetadata {
     authoritative: bool,
 }
 
-/// The extraction beside a stored PDF. The placement moves `<key>.extraction/` into place
-/// first and `<key>.md` last, so only the Markdown marks a complete extraction.
 fn extraction_for(root: &Path, key: &Key) -> AppResult<Extraction> {
     let markdown = layout::markdown_path(root, key);
-    if !markdown.is_file() {
+    let directory = layout::extraction_dir(root, key);
+    if !markdown.is_file() && !directory.join("source.eprint").is_file() {
         return Ok(Extraction::None);
     }
-    let directory = layout::extraction_dir(root, key);
     let mut files = Vec::new();
     if directory.is_dir() {
         for entry in WalkDir::new(&directory).sort_by_file_name() {
@@ -132,7 +118,10 @@ fn extraction_for(root: &Path, key: &Key) -> AppResult<Extraction> {
     }
     files.sort_by(|a, b| a.1.cmp(&b.1));
     let name = format!("{key}.md");
-    let (name, path, size_bytes) = artifact(&markdown, name)?;
+    let markdown = markdown
+        .is_file()
+        .then(|| artifact(&markdown, name))
+        .transpose()?;
     let label = match std::fs::read(directory.join(EXTRACTION_METADATA)) {
         Ok(bytes) => serde_json::from_slice::<ExtractionMetadata>(&bytes)
             .map_err(|error| format!("{EXTRACTION_METADATA} is invalid: {error}")),
@@ -145,11 +134,11 @@ fn extraction_for(root: &Path, key: &Key) -> AppResult<Extraction> {
         Ok(metadata) => Extraction::Extracted {
             source_kind: metadata.source_kind,
             authoritative: metadata.authoritative,
-            markdown: ExtractionExtractedMarkdown {
+            markdown: markdown.map(|(name, path, size_bytes)| ExtractionExtractedMarkdown {
                 name: nonempty(name),
                 path: nonempty(path),
                 size_bytes,
-            },
+            }),
             files: files
                 .into_iter()
                 .map(|(name, path, size_bytes)| ExtractionExtractedFilesItem {
@@ -159,22 +148,27 @@ fn extraction_for(root: &Path, key: &Key) -> AppResult<Extraction> {
                 })
                 .collect(),
         },
-        Err(reason) => Extraction::Unlabelled {
-            reason: nonempty(reason),
-            markdown: ExtractionUnlabelledMarkdown {
-                name: nonempty(name),
-                path: nonempty(path),
-                size_bytes,
-            },
-            files: files
-                .into_iter()
-                .map(|(name, path, size_bytes)| ExtractionUnlabelledFilesItem {
+        Err(reason) => {
+            let Some((name, path, size_bytes)) = markdown else {
+                return Ok(Extraction::None);
+            };
+            Extraction::Unlabelled {
+                reason: nonempty(reason),
+                markdown: ExtractionUnlabelledMarkdown {
                     name: nonempty(name),
                     path: nonempty(path),
                     size_bytes,
-                })
-                .collect(),
-        },
+                },
+                files: files
+                    .into_iter()
+                    .map(|(name, path, size_bytes)| ExtractionUnlabelledFilesItem {
+                        name: nonempty(name),
+                        path: nonempty(path),
+                        size_bytes,
+                    })
+                    .collect(),
+            }
+        }
     })
 }
 
@@ -192,7 +186,6 @@ pub(crate) fn stored_item(key: &Key, record: PdfRecord) -> StoredItem {
     }
 }
 
-// A `<key>/<key>.pdf` file as listed.
 struct StoredFile {
     name: String,
     key: Key,
@@ -206,7 +199,6 @@ fn stored_file(root: &Path, key: Key) -> AppResult<Option<StoredFile>> {
     let path = layout::pdf_path(root, &key);
     let metadata = match std::fs::metadata(&path) {
         Ok(metadata) => metadata,
-        // Removed or replaced between the listing and this look: the next read sees it again.
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
         Err(error) => return Err(error.into()),
     };
@@ -301,7 +293,6 @@ impl Store {
         Ok(MissingPromotions { items, unreadable })
     }
 
-    /// What each PDF at PATHS says about itself, in order, read in one `pdfbucket read`.
     pub(crate) async fn read_records(&self, paths: &[PathBuf]) -> AppResult<Vec<FileRead>> {
         let mut args = vec!["read".to_string(), "--".to_string()];
         args.extend(paths.iter().map(|path| path.to_string_lossy().into_owned()));
@@ -325,13 +316,10 @@ impl Store {
             .collect())
     }
 
-    // The reads of FILES, from the cache where a file is unchanged; the cache keeps only them
-    // when ALL is set (a full listing), and adds to what it holds otherwise.
     async fn reads_of(&self, files: &[StoredFile], all: bool) -> AppResult<Vec<FileRead>> {
         let mut reads = self.inner.reads.lock().await;
         let changed: Vec<&StoredFile> = files
             .iter()
-            // Every listed file has a validated key and is read below.
             .filter(|file| {
                 reads
                     .get(&file.name)
@@ -398,7 +386,6 @@ impl Store {
         })))
     }
 
-    /// Every stored item in key order, and every `<key>/<key>.pdf` that cannot be read.
     pub async fn library(&self) -> AppResult<Library> {
         let mut keys = Vec::new();
         for entry in std::fs::read_dir(self.root())? {
@@ -474,13 +461,10 @@ impl Store {
         Ok(library)
     }
 
-    /// Every stored item in key order.
     pub async fn items(&self) -> AppResult<Vec<IndexedItem>> {
         Ok(self.library().await?.items)
     }
 
-    /// The stored item for KEY, reading only its own file; None when KEY names no readable
-    /// stored PDF.
     pub async fn item(&self, key: &str) -> AppResult<Option<IndexedItem>> {
         if Key::parse(key).is_none() {
             return Ok(None);
@@ -494,8 +478,6 @@ impl Store {
     }
 }
 
-/// The library index of one store, as the library, the index export and the maintenance
-/// commands hold it: a handle on the store's own cache, so they all share one reader.
 #[derive(Clone)]
 pub struct LibraryIndex {
     store: Store,

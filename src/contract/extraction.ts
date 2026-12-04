@@ -1,6 +1,3 @@
-// The extraction API contract and the plugin manifest: the plugin listing, a run's outcome,
-// and the manifest file the server validates against these schemas alone. Shared by the
-// server and the library UI, so it imports nothing server-side.
 import { z } from "zod";
 import { NonEmptySchema, Sha256Schema } from "./text";
 
@@ -13,7 +10,6 @@ export const PdfLimitSchema = z.discriminatedUnion("kind", [
   z.strictObject({ kind: z.literal("source"), value: ExtractionSourceSchema }),
 ]);
 
-// What an extraction plugin accepts: a PDF within every listed limit; no limits means any PDF.
 export const PdfInputSchema = z.strictObject({
   kind: z.literal("pdf"),
   id: NonEmptySchema,
@@ -21,9 +17,6 @@ export const PdfInputSchema = z.strictObject({
   limits: z.array(PdfLimitSchema),
 });
 
-// `plugins/manifests/extractions.json`: `$pdf` and `$output` in a command are replaced by the
-// stored PDF and an empty output directory; on exit 0 the plugin has written
-// `$output/extraction.md` and, when it has more, files under `$output/artifacts/`.
 const ExtractionManifestPluginSchema = z
   .strictObject({
     id: NonEmptySchema,
@@ -60,9 +53,6 @@ const ArtifactFileSchema = z.strictObject({
   size: z.int().nonnegative(),
 });
 
-// A run's outcome: the placed Markdown and artifacts (the previous extraction went to the
-// trash); the plugin's non-zero exit; the PDF outside the plugin's limits (it did not run); or
-// the plugin killed after the configured time limit. Only a success changes the files.
 export const ExtractionOutcomeSchema = z.discriminatedUnion("status", [
   z.strictObject({
     status: z.literal("succeeded"),
@@ -70,7 +60,7 @@ export const ExtractionOutcomeSchema = z.discriminatedUnion("status", [
     plugin_id: NonEmptySchema,
     source_kind: ExtractionSourceKindSchema,
     authoritative: z.literal(true),
-    markdown: ArtifactFileSchema,
+    markdown: ArtifactFileSchema.optional(),
     artifacts: z.array(ArtifactFileSchema),
   }),
   z.strictObject({
@@ -99,8 +89,6 @@ export type ExtractionPlugin = z.infer<typeof ExtractionPluginsResponseSchema>["
 export type ExtractionPluginsResponse = z.infer<typeof ExtractionPluginsResponseSchema>;
 export type ExtractionOutcome = z.infer<typeof ExtractionOutcomeSchema>;
 
-// The HTTP status a run answers with each outcome: a PDF outside the limits is unprocessable,
-// a non-zero exit a failed upstream, and a run past the time limit a timed-out upstream.
 export const EXTRACTION_OUTCOME_STATUS = {
   succeeded: 200,
   rejected: 422,

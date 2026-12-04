@@ -65,7 +65,11 @@ fn steps_owed<'a>(
         return vec![Step::Pdf];
     }
     let mut steps = vec![Step::Fields, Step::Pdf];
-    if let Extraction::Extracted { .. } | Extraction::Unlabelled { .. } = extraction {
+    if let Extraction::Extracted {
+        markdown: Some(_), ..
+    }
+    | Extraction::Unlabelled { .. } = extraction
+    {
         steps.push(Step::Markdown);
     }
     steps.extend(notes.iter().map(Step::Note));

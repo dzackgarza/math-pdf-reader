@@ -217,7 +217,7 @@ export const ExtractionSchema = z.discriminatedUnion("status", [
     status: z.literal("extracted"),
     sourceKind: z.enum(["arxiv_latex", "ocr", "document_structure"]),
     authoritative: z.boolean(),
-    markdown: ArtifactSchema,
+    markdown: ArtifactSchema.optional(),
     files: z.array(ArtifactSchema),
   }),
   z.strictObject({
@@ -227,7 +227,7 @@ export const ExtractionSchema = z.discriminatedUnion("status", [
     files: z.array(ArtifactSchema),
   }),
 ]).describe(
-  "An item's extraction, derived from the files beside its PDF and never stored elsewhere: `<key>.md` is the Markdown and marks a complete extraction (the runner writes it last); `<key>.extraction/` holds the further artifacts. No Markdown means no extraction. An artifact's `name` is the Markdown's file name, or its path inside `<key>.extraction/`. `unlabelled` is a Markdown whose `<key>.extraction/metadata.json` is missing or invalid: its source kind is unknown, so the library shows the reason and the user runs the extraction again.",
+  "An arXiv extraction holds the downloaded archive and authored files. OCR and document-structure extractions supply Markdown. An unlabelled Markdown extraction lacks valid source metadata.",
 );
 
 export const SEND_STEPS = ["fields", "pdf", "markdown", "notes"] as const;

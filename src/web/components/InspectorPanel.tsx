@@ -105,7 +105,7 @@ function ExtractionFiles({ extraction }: { extraction: Extraction }) {
   }
   return (
     <ul className="w-full space-y-1">
-      <ArtifactRow {...extraction.markdown} />
+      {extraction.markdown && <ArtifactRow {...extraction.markdown} />}
       {extraction.files.map((file) => (
         <ArtifactRow key={file.name} {...file} />
       ))}

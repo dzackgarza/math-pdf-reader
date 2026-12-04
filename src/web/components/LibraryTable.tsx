@@ -13,12 +13,10 @@ import { CollectionChip, TagChip } from "./Chips";
 type LibraryTableProps = {
   table: Table<BucketItem>;
   collectionNames: Map<string, string>;
-  // Keys of the items an extraction is running on.
   extracting: ReadonlySet<string>;
   selectedItemId: string | null;
   onSelectItem: (id: string) => void;
   onOpenItem: (id: string) => void;
-  // The context menu of the row right-clicked, as ContextMenu.Content.
   rowMenu: (id: string) => ReactNode;
   empty: ReactNode;
 };
@@ -47,8 +45,6 @@ function Chips({ children, hidden }: { children: ReactNode; hidden: number }) {
   );
 }
 
-// Cached, or Offline when the PDF URL no longer serves the captured bytes and no mirror does;
-// the last check shows on hover.
 function StatusBadge({ item }: { item: BucketItem }) {
   const offline = availability(item) === "offline";
   return (
@@ -67,7 +63,6 @@ function StatusBadge({ item }: { item: BucketItem }) {
   );
 }
 
-// Whether an extraction (the Markdown beside the PDF) exists; the assistant reads it when it does.
 function ExtractionBadge({ item, extracting }: { item: BucketItem; extracting: boolean }) {
   if (extracting) {
     return (
@@ -95,7 +90,7 @@ function ExtractionBadge({ item, extracting }: { item: BucketItem; extracting: b
   return (
     <span
       data-extraction
-      title={`Extracted: ${item.extraction.markdown.name}, ${prettyBytes(item.extraction.markdown.sizeBytes)}`}
+      title={item.extraction.markdown ? `Extracted: ${item.extraction.markdown.name}, ${prettyBytes(item.extraction.markdown.sizeBytes)}` : "Downloaded arXiv source"}
       className="inline-flex items-center gap-1.5 rounded-full bg-filed-soft px-2 py-0.5 text-xs font-medium text-filed"
     >
       <FileText aria-hidden className="h-3 w-3" />
@@ -112,7 +107,6 @@ function Mono({ children }: { children: ReactNode }) {
   return <span className="font-mono text-xs text-muted">{children}</span>;
 }
 
-// How each column draws an item.
 const CELL_RENDERERS: Record<
   ColumnKey,
   (item: BucketItem, names: Map<string, string>, extracting: boolean) => ReactNode

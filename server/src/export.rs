@@ -1,8 +1,3 @@
-//! The index export: every stored item's embedded provenance with its filing and a record of its
-//! extraction, plus the collections, saved searches and reading sessions, as one deterministic
-//! JSON document (items in key order). Importing it into a store without filing restores
-//! collections, tags, notes, saved searches and sessions; rebuilding from it re-downloads every
-//! PDF it lists that the store has lost.
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -33,21 +28,17 @@ pub async fn read_index_export(export_file: &Path) -> AppResult<IndexExport> {
         .ok_or_else(|| AppError::internal(format!("{} does not exist", export_file.display())))
 }
 
-/// What one export did: wrote the document, or refused because the previous export lists keys
-/// that have no PDF in the store and were not removed on purpose.
 pub enum ExportOutcome {
     Written(IndexExport),
     Refused(Vec<String>),
 }
 
-/// The documents one bucket root keeps, as the export and import read and write them.
 pub struct BucketDocuments<'a> {
     pub index: &'a LibraryIndex,
     pub organizations: &'a OrganizationStore,
     pub sessions: &'a SessionStore,
 }
 
-// What an extraction left beside the PDF, by name under the bucket root.
 fn extraction_record(key: &str, extraction: &Extraction) -> ExtractionRecord {
     match extraction {
         Extraction::None => ExtractionRecord::None,
@@ -69,10 +60,12 @@ fn extraction_record(key: &str, extraction: &Extraction) -> ExtractionRecord {
                 }
             },
             authoritative: *authoritative,
-            markdown: ExtractionRecordExtractedMarkdown {
-                name: markdown.name.clone(),
-                size_bytes: markdown.size_bytes,
-            },
+            markdown: markdown
+                .as_ref()
+                .map(|markdown| ExtractionRecordExtractedMarkdown {
+                    name: markdown.name.clone(),
+                    size_bytes: markdown.size_bytes,
+                }),
             files: files
                 .iter()
                 .map(|file| ExtractionRecordExtractedFilesItem {
@@ -127,15 +120,10 @@ fn exported(indexed: IndexedItem, organization: &Organization) -> ExportedItem {
     }
 }
 
-/// Writes the export of every stored item. A key that the previous export lists and the store no
-/// longer holds is dropped when it was removed on purpose; any other such key makes the export
-/// refuse, since writing it would drop the only record that can bring that PDF back. Keys the
-/// written export dropped leave the removed set.
 pub async fn export_index(
     documents: &BucketDocuments<'_>,
     export_file: &Path,
 ) -> AppResult<ExportOutcome> {
-    // One consistent view: a removal records its key before its PDF goes, under this lock.
     let (stored, promoted_missing, removed, organization) = {
         let _locked = documents.organizations.lock().await?;
         documents.index.clean_pending_promotions().await?;
@@ -213,10 +201,6 @@ pub async fn export_index(
     Ok(ExportOutcome::Written(index))
 }
 
-/// Restores the filing (collections, tags, notes, saved searches) and the reading sessions from
-/// an index export into a data root whose filing document holds no filing: none yet, or the
-/// empty one a freshly started app writes. Sessions the root already has stay; exported sessions
-/// with other ids are added.
 pub async fn import_index(
     documents: &BucketDocuments<'_>,
     root: &Path,
@@ -232,9 +216,6 @@ pub async fn import_index(
                     organization_file(root).display()
                 )));
             }
-            // The export gives every item a filing; one never filed is exported as unfiled,
-            // which the library assumes for an item the filing document omits, so it is omitted
-            // again here.
             let items: BTreeMap<_, _> = index
                 .items
                 .into_iter()
@@ -291,8 +272,6 @@ pub fn recoverable(item: &ExportedItem) -> RecoverableItem {
     }
 }
 
-/// Every item the export lists, in export order: present, restored, or unrestored with each
-/// URL tried.
 pub async fn rebuild_cache(
     store: &Store,
     export_file: &Path,
@@ -312,9 +291,6 @@ pub fn concurrency(settings: &AppConfigRebuild) -> usize {
     usize::try_from(settings.concurrent_downloads.get()).expect("a download count fits in usize")
 }
 
-/// Rewrites the index export whenever the running server changes the library: CHANGED wakes it,
-/// and changes that arrive while an export runs are folded into one more export after it. Each
-/// outcome becomes the exporter's state, which `/status` reports and `/api/events` streams.
 pub struct IndexExporter {
     index: Arc<LibraryIndex>,
     organizations: Arc<OrganizationStore>,
@@ -331,7 +307,6 @@ fn file_text(file: &Path) -> crate::contract::NonEmpty {
 }
 
 impl IndexExporter {
-    /// Starts the exporter's task on the current runtime; its first export runs at once.
     pub fn start(
         index: Arc<LibraryIndex>,
         organizations: Arc<OrganizationStore>,
@@ -364,7 +339,6 @@ impl IndexExporter {
         &self.export_file
     }
 
-    /// The outcome of the latest export.
     pub fn state(&self) -> IndexExportState {
         self.state.borrow().clone()
     }
@@ -406,8 +380,6 @@ impl IndexExporter {
         self.state.send_replace(state);
     }
 
-    /// The items the last export holds whose PDF is not among STORED and that were not removed
-    /// on purpose: the ones Rebuild can bring back, or forgetting drops.
     pub async fn missing(
         &self,
         stored: &BTreeSet<String>,
@@ -441,8 +413,6 @@ impl IndexExporter {
     }
 }
 
-/// Forgets KEY, an item the export at EXPORT_FILE lists whose PDF the store lost: it counts as
-/// removed on purpose, so the next export drops it, and its filing goes.
 pub async fn forget_missing(
     organizations: &OrganizationStore,
     export_file: &Path,

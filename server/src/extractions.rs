@@ -157,7 +157,7 @@ fn broken(message: String) -> AppError {
     )
 }
 
-fn produced(plugin_id: &str, output: &Path) -> AppResult<bool> {
+fn produced(plugin_id: &str, output: &Path, native: bool) -> AppResult<bool> {
     let mut names = Vec::new();
     for entry in std::fs::read_dir(output)? {
         names.push(entry?.file_name().to_string_lossy().into_owned());
@@ -166,15 +166,16 @@ fn produced(plugin_id: &str, output: &Path) -> AppResult<bool> {
     let kept = names
         .iter()
         .all(|name| name == EXTRACTION_MARKDOWN || name == EXTRACTION_ARTIFACTS)
-        && names.iter().any(|name| name == EXTRACTION_MARKDOWN);
+        && (native || names.iter().any(|name| name == EXTRACTION_MARKDOWN));
     if !kept {
         return Err(broken(format!(
             "plugin {plugin_id} wrote {names:?}, not {EXTRACTION_MARKDOWN} and {EXTRACTION_ARTIFACTS}/"
         )));
     }
-    if std::fs::read_to_string(output.join(EXTRACTION_MARKDOWN))?
-        .trim()
-        .is_empty()
+    if !native
+        && std::fs::read_to_string(output.join(EXTRACTION_MARKDOWN))?
+            .trim()
+            .is_empty()
     {
         return Err(broken(format!(
             "plugin {plugin_id} wrote an empty {EXTRACTION_MARKDOWN}"
@@ -209,12 +210,19 @@ fn staged_result(
     let root = Path::new("");
     let document = layout::document_dir(root, &parsed);
     let public_markdown = layout::markdown_path(root, &parsed);
-    let (path, sha256, size) = artifact(
-        &output.join(EXTRACTION_MARKDOWN),
-        public_markdown
-            .strip_prefix(&document)
-            .expect("Markdown belongs to the paper"),
-    )?;
+    let markdown = output
+        .join(EXTRACTION_MARKDOWN)
+        .is_file()
+        .then(|| {
+            artifact(
+                &output.join(EXTRACTION_MARKDOWN),
+                public_markdown
+                    .strip_prefix(&document)
+                    .expect("Markdown belongs to the paper"),
+            )
+        })
+        .transpose()?
+        .map(|(path, sha256, size)| ExtractionOutcomeSucceededMarkdown { path, sha256, size });
     let mut artifacts = Vec::new();
     let public_artifacts = layout::extraction_dir(root, &parsed);
     let public_artifacts = public_artifacts
@@ -242,7 +250,7 @@ fn staged_result(
         plugin_id: plugin.id.clone(),
         source_kind: plugin.source_kind,
         authoritative: plugin.authoritative,
-        markdown: ExtractionOutcomeSucceededMarkdown { path, sha256, size },
+        markdown,
         artifacts,
     })
 }
@@ -293,7 +301,8 @@ async fn run(
             stderr: String::from_utf8_lossy(&finished.stderr).into_owned(),
         });
     }
-    let with_artifacts = produced(&plugin.id, &output)?;
+    let native = matches!(plugin.source_kind, ExtractionSourceKind::ArxivLatex);
+    let with_artifacts = produced(&plugin.id, &output, native)?;
     if !plugin.authoritative {
         return Err(broken(format!(
             "plugin {} is not marked authoritative",
@@ -301,15 +310,13 @@ async fn run(
         )));
     }
     let artifacts = output.join(EXTRACTION_ARTIFACTS);
-    if matches!(plugin.source_kind, ExtractionSourceKind::ArxivLatex) {
-        for name in ["source.eprint", "source.tex"] {
-            let path = artifacts.join(name);
-            if !path.is_file() || std::fs::metadata(&path)?.len() == 0 {
-                return Err(broken(format!(
-                    "plugin {} did not produce required source artifact {name}",
-                    *plugin.id
-                )));
-            }
+    if native {
+        let archive = artifacts.join("source.eprint");
+        if !archive.is_file() || std::fs::metadata(&archive)?.len() == 0 {
+            return Err(broken(format!(
+                "plugin {} did not produce required source artifact source.eprint",
+                *plugin.id
+            )));
         }
     }
     if !with_artifacts {

@@ -78,8 +78,8 @@ test("capture and promotion publish the current paper's extraction automatically
       const dir = join(root, key, key + ".extraction");
       await waitForFile(join(dir, "source.eprint"));
       expect(readFileSync(join(dir, "source.eprint"))).toEqual(archive);
-      expect(readFileSync(join(dir, "source.tex"), "utf8")).toContain("Versioned source.");
-      expect(readFileSync(join(root, key, key + ".md"), "utf8")).toContain("Versioned source.");
+      expect(readFileSync(join(dir, "source/main.tex"), "utf8")).toContain("Versioned source.");
+      expect(existsSync(join(root, key, key + ".md"))).toBe(false);
     };
     await checkSource("source");
     const markdown = join(root, "ordinary", "ordinary.md");
@@ -771,19 +771,17 @@ test("the server stores the arXiv provider's source archive as authoritative", a
       source_kind: "arxiv_latex",
       authoritative: true,
     });
-    published = gzipSync(Buffer.from(
-      "\\documentclass{article}\n\\begin{document}\nIncomplete revision.\n\\input{missing-proof}\n\\end{document}",
-    ));
+    published = Buffer.from("%PDF-1.4 source unavailable");
     const incomplete = await app.request("/api/items/source/extractions/arxiv-source", { method: "POST" });
     expect(incomplete.status).toBe(502);
-    expect(await incomplete.text()).toContain("missing-proof");
-    expect(readFileSync(join(root, "source", "source.md"), "utf8")).toContain("Source fixture.");
+    expect(await incomplete.text()).toContain("only a PDF");
+    expect(existsSync(join(root, "source", "source.md"))).toBe(false);
     expect(
       readFileSync(join(root, "source", "source.extraction/source.eprint")),
     ).toEqual(source);
     expect(
       readFileSync(
-        join(root, "source", "source.extraction/source.tex"),
+        join(root, "source", "source.extraction/source/main.tex"),
         "utf8",
       ),
     ).toContain("Source fixture.");
