@@ -143,12 +143,12 @@ the complete log and reports its path. A missing selection or a timeout fails.
 
 ```bash
 just test-file tests/interception.test.ts
-just test-prepare server
 just test-file tests/server-status.test.ts 'status reports a ready storage contract for an existing writable root'
 ```
 
-Preparation is explicit. Repeat it after changing inputs needed by that scenario;
-unchanged targets are reused. Source and output fingerprints reject missing,
+Each commit prepares the server for focused tests. After editing server build
+inputs, commit the change before running the focused case. Browser and desktop
+scenarios require their respective builds. Source and output fingerprints reject missing,
 overwritten or stale server, web and desktop artifacts before a test uses them.
 Rust inputs include the embedded `pdf-bucket.config.json`; the desktop also tracks
 the build `PATH` that it compiles for tool resolution. Restoring exact input bytes

@@ -144,6 +144,11 @@ def visit(name: str, prepare: bool, requested: str) -> None:
             print(f"{name}: current", flush=True)
         return
     if not prepare:
+        if requested == "server":
+            raise SystemExit(
+                f"{name} test runtime is missing or stale; commit the build inputs "
+                "to prepare the server, then run the focused test"
+            )
         raise SystemExit(
             f"{name} test runtime is missing or stale; run `just test-prepare {requested}`"
         )
