@@ -46,8 +46,9 @@ function freePort(): number {
   const server = Bun.serve({ port: 0, fetch: () => new Response() });
   const port = server.port;
   server.stop(true);
-  if (port === undefined)
+  if (port === undefined) {
     throw new Error("the temporary listener did not bind a port");
+  }
   return port;
 }
 
@@ -191,23 +192,25 @@ test("the assistant inspects the original PDF with the shell and discovers a new
 
     let stage = "original prompt";
     let currentChat = sessionID;
-    diagnosticTimer = setTimeout(async () => {
-      try {
-        const response = await assistantRequest(
-          `/api/session/${currentChat}/message?type=assistant&order=desc&limit=50`,
-          { signal: AbortSignal.timeout(5_000) },
-        );
-        const messages = MessagesSchema.parse(await response.json());
-        const trace = messages.data.flatMap((message) => message.content).map((part) => ({
-          type: part.type,
-          name: part.name,
-          status: part.state?.status,
-          hasPublishedPassage: part.state?.content?.some((block) => block.text?.includes(passage)),
-        }));
-        console.error(`assistant-live stalled at ${stage}: ${JSON.stringify(trace)}`);
-      } catch (error) {
-        console.error(`assistant-live stalled at ${stage}: ${String(error)}`);
-      }
+    diagnosticTimer = setTimeout(() => {
+      void (async () => {
+        try {
+          const response = await assistantRequest(
+            `/api/session/${currentChat}/message?type=assistant&order=desc&limit=50`,
+            { signal: AbortSignal.timeout(5_000) },
+          );
+          const messages = MessagesSchema.parse(await response.json());
+          const trace = messages.data.flatMap((message) => message.content).map((part) => ({
+            type: part.type,
+            name: part.name,
+            status: part.state?.status,
+            hasPublishedPassage: part.state?.content?.some((block) => block.text?.includes(passage) === true),
+          }));
+          process.stderr.write(`assistant-live stalled at ${stage}: ${JSON.stringify(trace)}\n`);
+        } catch (error) {
+          process.stderr.write(`assistant-live stalled at ${stage}: ${String(error)}\n`);
+        }
+      })();
     }, 200_000);
 
     const pdf = join(root, "long-notes", "long-notes.pdf");
@@ -231,7 +234,7 @@ test("the assistant inspects the original PDF with the shell and discovers a new
     expect(originalHistory.status).toBe(200);
     expect(MessagesSchema.parse(await originalHistory.json()).data.flatMap((message) => message.content).some((part) =>
       part.type === "tool" && part.name === "shell" && part.state?.status === "completed" &&
-      part.state.content?.some((block) => block.text?.includes(expectedHash)),
+      part.state.content?.some((block) => block.text?.includes(expectedHash) === true) === true,
     )).toBe(true);
     expect(coverAnswer).toContain(catalogNumber);
     expect(coverAnswer.replaceAll("*", "")).toMatch(
@@ -245,8 +248,9 @@ test("the assistant inspects the original PDF with the shell and discovers a new
     const displayed = LibraryPayloadSchema.parse(
       await (await app.request("/api/library")).json(),
     ).items.find((item) => item.id === "long-notes");
-    if (displayed === undefined)
+    if (displayed === undefined) {
       throw new Error("the document left the library");
+    }
     const pageReport = await app.request("/api/items/long-notes/reading", {
       method: "PUT",
       headers: { "Content-Type": "application/json" },
@@ -308,7 +312,12 @@ test("the assistant inspects the original PDF with the shell and discovers a new
     );
     const discoveryAnswer = discoveryParts
       .filter((part) => part.type === "text")
-      .map((part) => part.text ?? "")
+      .map((part) => {
+        if (part.text === undefined) {
+          throw new Error("the assistant returned a text part without text");
+        }
+        return part.text;
+      })
       .join("\n");
     const transcript = await assistantRequest(
       `/api/session/${sessionID}/message?type=assistant&order=desc&limit=50`,
@@ -321,7 +330,7 @@ test("the assistant inspects the original PDF with the shell and discovers a new
       (part) =>
         part.name === "shell" &&
         part.state?.status === "completed" &&
-        part.state.content?.some((block) => block.text?.includes(passage)),
+        part.state.content?.some((block) => block.text?.includes(passage) === true) === true,
     );
     expect(discoveryAnswer).toContain("Z^2");
     expect(discoveryAnswer).toContain(marker);
@@ -331,7 +340,7 @@ test("the assistant inspects the original PDF with the shell and discovers a new
       JSON.stringify(toolCalls.map((part) => ({
         name: part.name,
         status: part.state?.status,
-        hasPublishedPassage: part.state?.content?.some((block) => block.text?.includes(passage)),
+        hasPublishedPassage: part.state?.content?.some((block) => block.text?.includes(passage) === true),
       }))),
     ).toBeGreaterThan(0);
     stage = "arXiv search";
@@ -381,7 +390,9 @@ test("the assistant inspects the original PDF with the shell and discovers a new
     expect(await chatUrl()).toBe(newUrl);
     expect(await latestAnswer(newId)).toContain(editionNumber);
   } finally {
-    if (diagnosticTimer !== undefined) clearTimeout(diagnosticTimer);
+    if (diagnosticTimer !== undefined) {
+      clearTimeout(diagnosticTimer);
+    }
     publisher.stop(true);
     try {
       await app.stop();
