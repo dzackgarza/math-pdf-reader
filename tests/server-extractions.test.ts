@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { fakeAssistant } from "./assistant-fixture";
 import { createHash } from "node:crypto";
 import {
   chmodSync,
@@ -190,8 +191,10 @@ test("the shipped extraction plugins are listed with their accepted inputs", asy
 });
 
 test("a failed capture extraction leaves its provider error on the readable paper", async () => {
+  const assistant = fakeAssistant();
   const { app } = await bucketWithExtractors([{ mode: "fail", maxPages: 20 }], {
     ...config,
+    ai: { ...config.ai, binary: "true", port: assistant.port },
     plugins: { ...config.plugins, send_extraction_chain: ["fail"] },
   });
   try {
@@ -208,8 +211,16 @@ test("a failed capture extraction leaves its provider error on the readable pape
     expect(paper?.enrichmentFailure).toContain("provider quota exhausted");
     expect(paper?.extraction.status).toBe("none");
     expect((await app.request("/read/lattices")).status).toBe(200);
+    const session = await app.request("/api/ai/session", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ key: "lattices" }),
+    });
+    expect(session.status, await session.clone().text()).toBe(200);
+    expect(assistant.locations.ses_fake).toEndWith("/lattices");
   } finally {
     await app.stop();
+    assistant.stop();
   }
 });
 
