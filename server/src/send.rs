@@ -468,7 +468,11 @@ async fn finish_standalone(
     Ok(SendResponse {
         item_key: record.item_key,
         created,
-        performed: if created { vec![SendResponsePerformedItem::Pdf] } else { Vec::new() },
+        performed: if created {
+            vec![SendResponsePerformedItem::Pdf]
+        } else {
+            Vec::new()
+        },
         kept,
         target,
     })
