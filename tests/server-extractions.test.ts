@@ -19,6 +19,7 @@ import {
   CONFIG_PATH,
   loadAppConfig,
 } from "../src/contract/config";
+import { CaptureResponseSchema } from "../src/contract/capture";
 import {
   ExtractionOutcomeSchema,
   ExtractionPluginsResponseSchema,
@@ -124,12 +125,17 @@ test("capture uses OCR only when arXiv source is absent", async () => {
     config: { ...config, plugins: { ...config.plugins, send_extraction_chain: ["source", "ocr"] } },
   });
   try {
-    for (const [key, version] of [["upstream", "2301.01234v1"], ["pdf-only", "2301.01235v1"]]) {
+    for (const [key, version, file] of [
+      ["upstream", "2301.01234v1", fixture],
+      ["pdf-only", "2301.01235v1", join(import.meta.dir, "fixtures/lecture-notes.pdf")],
+    ] as const) {
       const form = new FormData();
-      form.set("pdf", new File([readFileSync(fixture)], `${key}.pdf`, { type: "application/pdf" }));
+      form.set("pdf", new File([readFileSync(file)], `${key}.pdf`, { type: "application/pdf" }));
       form.set("pdf_url", `https://arxiv.org/pdf/${version}`);
       form.set("title_hint", "Source selection fixture");
-      expect((await app.request("/capture-bytes", { method: "POST", body: form })).status).toBe(200);
+      const response = await app.request("/capture-bytes", { method: "POST", body: form });
+      expect(response.status).toBe(200);
+      expect(CaptureResponseSchema.parse(await response.json())).toMatchObject({ key, existing: false });
     }
     const deadline = Date.now() + 8000;
     let upstream = LibraryPayloadSchema.parse(await (await app.request("/api/library")).json()).items.find((item) => item.id === "upstream");
@@ -140,8 +146,14 @@ test("capture uses OCR only when arXiv source is absent", async () => {
     expect(upstream?.enrichmentFailure).toContain("503");
     expect(upstream?.extraction.status).toBe("none");
     expect(existsSync(join(root, "upstream", "upstream.md"))).toBe(false);
-    while (!existsSync(join(root, "pdf-only", "pdf-only.md")) && Date.now() < deadline) await Bun.sleep(50);
-    expect(readFileSync(join(root, "pdf-only", "pdf-only.md"), "utf8")).toContain("Extracted by the markdown mode");
+    const markdown = join(root, "pdf-only", "pdf-only.md");
+    const secondDeadline = Date.now() + 8000;
+    while (!existsSync(markdown) && Date.now() < secondDeadline) await Bun.sleep(50);
+    const papers = LibraryPayloadSchema.parse(await (await app.request("/api/library")).json()).items;
+    if (!existsSync(markdown)) {
+      throw new Error(JSON.stringify(papers.find((item) => item.id === "pdf-only")));
+    }
+    expect(readFileSync(markdown, "utf8")).toContain("Extracted by the markdown mode");
   } finally {
     await app.stop();
     publisher.stop(true);

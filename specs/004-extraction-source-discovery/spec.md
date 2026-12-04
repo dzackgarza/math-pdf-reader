@@ -125,9 +125,13 @@ action. Inspect each paper directory when enrichment ends.
   preserve its files, paths and bytes. The source is the authoritative extraction.
   The assistant reads the authored files directly. Downloading and unpacking
   the source completes enrichment.
-- **FR-009**: When usable arXiv source is unavailable, enrichment MUST place Markdown
+- **FR-009**: When arXiv confirms that a version has no TeX source, enrichment MUST place Markdown
   in the paper directory using a true OCR or document-structure
   provider, such as a configured Mistral OCR or MinerU Flash provider.
+  The source command reports confirmed absence with exit code 2 for an absent
+  archive, a PDF response, or a valid archive without TeX files. Other source
+  failures, including HTTP refusals, timeouts and malformed archives, MUST
+  remain visible failures and MUST NOT start OCR.
 - **FR-010**: Generic full-document output from tools such as `pdftotext` or PyMuPDF
   MUST NOT be accepted, stored, selected, or described as a structured extraction.
 - **FR-011**: Structured extraction MUST be stored with enough state for the
@@ -162,10 +166,12 @@ action. Inspect each paper directory when enrichment ends.
   superseded capture URL from its historical lineage on the current item.
 - **FR-020**: For every captured paper, and for the replacement PDF after every
   successful promotion (FR-013), the application MUST start enrichment without
-  a user action: the arXiv-source extraction when the PDF URL names an arXiv version
-  with usable source (FR-008), and otherwise a configured true OCR or
-  document-structure provider (FR-009). A failed enrichment follows FR-003.
-  Try eligible providers in configured order until one produces a complete extraction. If none qualifies or all fail, show the reason in the item's extraction panel.
+  a user action. For an arXiv URL, it MUST run source extraction before OCR.
+  It MUST run configured OCR or document-structure providers for a non-arXiv PDF
+  or when the source command confirms absence under FR-009. A failed enrichment
+  follows FR-003. It tries eligible OCR providers in configured order until one
+  produces a complete extraction. If none qualifies or all fail, it shows the
+  reason in the item's extraction panel.
 
 ## Open Questions
 
