@@ -14,6 +14,7 @@ The durable result is the item's `ZoteroRecord` in `organization.json`:
 | `sentAt` | When the send found or made the Zotero item |
 | `method` | How the write API identified the source, or `standalone_attachment` |
 | `steps` | Each completed `SendStep`, recorded after Zotero answered |
+| `pendingCollectionKey` | Collection returned for a standalone attachment whose name the bucket still needs. Retrying the send reads the name using this key before applying Keep offline. |
 
 `ZoteroStatus` is derived for the library payload (`server/src/send.rs:111-131`):
 `unsent`, or `sent` with `pending`, the steps still owed.

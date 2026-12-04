@@ -28,8 +28,9 @@ just test-file tests/server-sources.test.ts 'confident arXiv replacement keeps o
 The integration scenario must capture a non-arXiv fixture, discover candidates, choose one,
 explicitly promote it, verify the same key now serves the arXiv PDF and is
 arXiv-eligible, verify the captured PDF has left the active store and its
-provenance survives in the new PDF's lineage, and verify low-confidence, malformed,
-and non-arXiv candidates fail explicitly. Repeat promotion and verify it is idempotent.
+provenance survives in the new PDF's lineage. Verify that a user can select the sixth
+ranked candidate. Malformed candidates and non-arXiv URLs must fail explicitly.
+Repeat promotion and verify it is idempotent.
 Inject a publication failure and verify the captured PDF, extraction, filing,
 and reading state remain intact.
 Run the same scenario with the deterministic local Atom/PDF fixture boundary; no live

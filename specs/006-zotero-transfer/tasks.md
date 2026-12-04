@@ -114,7 +114,8 @@ inspect the Zotero item.
   `zotero_failed` (`:688`, `:788`).
 - [X] T014 [US2] Retry after a PDF attachment failure: use the recorded Zotero item, perform
   only the owed steps, and leave exactly one PDF child, in `server/src/send.rs`. Per US2/AC2
-  and the edge case "Attachment transfer may fail after citation creation".
+  and the edge case "Attachment transfer may fail after citation creation". The Zotero
+  record in `data-model.md` defines the saved `itemKey` and completed `steps`.
   Evidence: `server/src/send.rs:298-310` records the key before the steps; `:200-219` keeps one
   PDF. `tests/server-send.test.ts:688`: the PDF attach fails (502, `pending` holds `pdf`, the
   same item key); the next send performs `["pdf", "notes"]` with one `import_from_url` in all

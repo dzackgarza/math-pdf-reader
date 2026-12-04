@@ -81,7 +81,7 @@ paper and its extraction usable and reports an explicit failed promotion.
 
 | Field | Constraint |
 |---|---|
-| source kind | `arxiv_latex`, `true_ocr`, or `document_structure` |
+| source kind | `arxiv_latex`, `ocr` for optical character recognition, or `document_structure` |
 | authoritative | True only for a complete accepted source-backed artifact |
 | source artifact | Required for `arxiv_latex`; the downloaded source archive |
 | markdown | Single Markdown reading copy; authored LaTeX remains authoritative |
