@@ -138,6 +138,7 @@ async fn find_or_create(
         .await?;
     let record = ZoteroRecord {
         item_key: non_empty(&imported.item_key),
+        pending_collection_key: None,
         sent_at: Timestamp::now(),
         method: match imported.method {
             ImportMethod::WebTranslator => SendMethod::WebTranslator,
@@ -399,6 +400,9 @@ async fn send_pdf_only_item(state: Shared, key: String) -> AppResult<SendRespons
         &indexed.stored.provenance.captured_at,
     );
     if let Some(record) = &filed.zotero {
+        if record.pending_collection_key.is_some() {
+            return finish_standalone(&state, &key, record.clone(), false).await;
+        }
         return Err(AppError::api(
             StatusCode::CONFLICT,
             ApiErrorErrorKind::AlreadySent,
@@ -433,6 +437,7 @@ async fn send_pdf_only_item(state: Shared, key: String) -> AppResult<SendRespons
     let attachment = non_empty(&attached.attachment_key);
     let record = ZoteroRecord {
         item_key: attachment.clone(),
+        pending_collection_key: attached.details.collection_key,
         sent_at: Timestamp::now(),
         method: SendMethod::StandaloneAttachment,
         steps: vec![SendStep::Pdf {
@@ -440,18 +445,30 @@ async fn send_pdf_only_item(state: Shared, key: String) -> AppResult<SendRespons
         }],
     };
     save(&state, &key, &record).await?;
-    let kept = leave(&state, &key).await?;
-    let target = match attached.details.collection_key {
+    finish_standalone(&state, &key, record, true).await
+}
+
+async fn finish_standalone(
+    state: &Shared,
+    key: &str,
+    mut record: ZoteroRecord,
+    created: bool,
+) -> AppResult<SendResponse> {
+    let target = match record.pending_collection_key.take() {
         Some(key) => {
             let name = state.zotero.collection_name(&key).await?;
             target_of(Some(SelectedCollection { key, name }))
         }
         None => target_of(None),
     };
+    let kept = leave(state, key).await?;
+    if kept {
+        save(state, key, &record).await?;
+    }
     Ok(SendResponse {
-        item_key: attachment,
-        created: true,
-        performed: vec![SendResponsePerformedItem::Pdf],
+        item_key: record.item_key,
+        created,
+        performed: if created { vec![SendResponsePerformedItem::Pdf] } else { Vec::new() },
         kept,
         target,
     })

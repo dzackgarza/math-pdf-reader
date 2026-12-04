@@ -256,6 +256,7 @@ export const SendMethodSchema = z.enum([
 );
 
 export const ZoteroRecordSchema = z.strictObject({
+  pendingCollectionKey: z.string().optional(),
   itemKey: NonEmptySchema,
   sentAt: z.iso.datetime({ offset: true }),
   method: SendMethodSchema,
