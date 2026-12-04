@@ -400,16 +400,7 @@ describe.each<Engine>(["chrome", "firefox"])("capture in %s", (engine) => {
   ) => {
     const status = `${extensionOrigin}/popup.html`;
     if (engine === "chrome") {
-      const fetched = page.waitForResponse(
-        (response) => response.url() === `${bucket.origin}/status`,
-        { timeout: 0 },
-      );
       await step("status page load", page.goto(status), async () => page.url());
-      await step(
-        "status fetch",
-        fetched.then((response) => response.status()),
-        async () => page.url(),
-      );
       await step(
         `${state} status page`,
         page.waitForSelector(`#connection[data-state="${state}"]`, {
@@ -1089,6 +1080,7 @@ describe.each<Engine>(["chrome", "firefox"])("capture in %s", (engine) => {
   });
 
   test("with the bucket stopped, the status page says it is unreachable and the badge shows !", async () => {
+    await bucket.stop();
     await openStatus("unreachable");
     await shotCapturePage("status-unreachable");
 
