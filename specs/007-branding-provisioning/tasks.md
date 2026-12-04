@@ -281,7 +281,7 @@ that is not `[X]` maps to a task here.
     (tests/capture-e2e.test.ts "with Math PDF Reader stopped", both browsers); the status
     bar and the export-index stderr name `just forget <key>` (tests/library-e2e.test.ts
     "a refused index export names the command", tests/index-export.test.ts forget test).
-- [ ] T034 Rename "the bucket" in user-visible strings to "Math PDF Reader" (owner decision in plan.md):
+- [X] T034 Rename "the bucket" in user-visible strings to "Math PDF Reader" (owner decision in plan.md):
   `desktop/src-tauri/src/lib.rs:71,98,112,373-375`, `desktop/src/index.html` ("The
   bucket is not serving"), `src/web/actionFailure.ts:48-51`,
   `src/web/screens/OrganizationScreen.tsx:166`, the popup heading "Checking the
@@ -308,14 +308,7 @@ that is not `[X]` maps to a task here.
     connection, and logs any other error, EMFILE from a lowered `RLIMIT_NOFILE` among
     them, then sleeps 1 s (listener.rs:140-167). A panic ends the process: the release
     profile has `panic = "abort"` (Cargo.toml:17).
-  - Open, not reached by a test: background.ts's "lost" download failure. It shows after
-    a download's delivery began in more than `MAX_DELIVERIES` service workers that Chrome
-    stopped before the server answered. The suite's Chromium (156.0.8078.79) does not
-    restart a stopped extension worker (probe 2026-11-26): with the `chrome-mv3` build
-    loaded by `enableExtensions`, CDP `ServiceWorker.stopAllWorkers` moved its worker to
-    `stopped`; a `chrome.runtime.sendMessage` from the extension's popup then moved it to
-    `starting`, where it stayed, no new `service_worker` target was created, and the
-    message got no answer in 80 s.
+  - The Firefox capture test "an interrupted delivery restored at its retry limit names Math PDF Reader and the saved file" downloads a fixture PDF and restores its saved claim at the retry limit. It reloads the extension background and verifies the app name, retained file path and original PDF link in the rendered failure tab.
 
 ## Dependencies
 

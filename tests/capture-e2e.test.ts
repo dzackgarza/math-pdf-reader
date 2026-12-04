@@ -955,6 +955,42 @@ describe.each<Engine>(["chrome", "firefox"])("capture in %s", (engine) => {
     },
   );
 
+  test.if(engine === "firefox")(
+    "an interrupted delivery restored at its retry limit names Math PDF Reader and the saved file",
+    async () => {
+      await openStatus("ready");
+      const pdfUrl = `${site.origin}/open/pdf/2402.00002`;
+      await page.evaluate(`(async () => {
+        const id = await browser.downloads.download({
+          url: ${JSON.stringify(pdfUrl)},
+          filename: "retained.pdf",
+        });
+        for (;;) {
+          const [download] = await browser.downloads.search({ id });
+          if (download.state === "complete") break;
+          if (download.state === "interrupted") throw Error(download.error);
+          await new Promise(resolve => setTimeout(resolve, 25));
+        }
+        await browser.storage.session.set({ pdfDownloads: {
+          [id]: { pdf_url: ${JSON.stringify(pdfUrl)}, content_disposition: null, frame: null, deliveries: 2 },
+        } });
+        (await browser.runtime.getBackgroundPage()).location.reload();
+      })()`);
+      const failure = await page.waitForFunction(`(() => {
+        const tab = browser.extension.getViews({ type: "tab" }).find(view =>
+          view.document.querySelector("main#capture[data-state='failed']")
+        );
+        if (!tab) return false;
+        return { detail: tab.document.querySelector("#details").textContent, url: tab.document.querySelector("#open-natively").href };
+      })()`, { timeout: 6000, polling: 100 });
+      const rendered = z.object({ detail: z.string(), url: z.string() }).parse(await failure.jsonValue());
+      expect(rendered.detail).toContain(
+        `the browser stopped Math PDF Reader's extension each time before Math PDF Reader answered; Math PDF Reader may hold the PDF; the browser saved the PDF at ${join(downloads, "retained.pdf")}`,
+      );
+      expect(rendered.url).toBe(pdfUrl);
+    },
+  );
+
   test.each([
     [
       "binary/octet-stream on a .pdf path",
