@@ -165,7 +165,7 @@ desktop-rust-checks:
 [private]
 ci-setup:
     sudo apt-get update
-    sudo apt-get install -y pandoc texlive-extra-utils poppler-utils tesseract-ocr libwebkit2gtk-4.1-dev libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev weston webkitgtk-webdriver at-spi2-core direnv
+    sudo apt-get install -y pandoc texlive-extra-utils texlive-pictures poppler-utils tesseract-ocr libwebkit2gtk-4.1-dev libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev weston webkitgtk-webdriver at-spi2-core direnv
     curl -fsSL https://github.com/anomalyco/opencode/releases/download/v2.4.3/opencode-linux-x64.tar.gz -o "$RUNNER_TEMP/opencode.tar.gz"
     echo "1bf509e8055b00693bf14d1623fd74712a7c6c107565e2acf38044944e7535d7  $RUNNER_TEMP/opencode.tar.gz" | sha256sum -c -
     mkdir -p "$RUNNER_TEMP/reader-assistant"
@@ -199,17 +199,17 @@ extraction-evidence plugin fixture="tests/fixtures/ten-page-notes.pdf":
 
 [doc("Seed empty, broken and 1,000-PDF bucket stores; screenshot every library state into docs/m2 (Chromium at 1600x1000, WebKitGTK on a headless 1400x900 display, the desktop window size) and print the load timings.")]
 [private]
-library-screenshots: build-web
+library-screenshots: (test-prepare "web")
     @uv run --script scripts/library_screenshots.py docs/m2
 
 [doc("Screenshot the send action's states (idle, sending, failed, sent, refused, remove) into docs/m3 against a two-item bucket whose Zotero is a closed port, so nothing reaches a real library.")]
 [private]
-send-screenshots: build-web
+send-screenshots: (test-prepare "web")
     @uv run --script scripts/library_screenshots.py send docs/m3
 
 [doc("Screenshot the inspector's extraction runs (idle, running, succeeded, failed, rejected) into docs/m4 against the committed fixture extractor, so no provider is called.")]
 [private]
-extract-screenshots: build-web
+extract-screenshots: (test-prepare "web")
     @uv run --script scripts/library_screenshots.py extract docs/m4
 
 [doc("Export, wipe, import and rebuild a temporary store through the recipes above, then delete three PDFs (one at a URL the fixture publisher has taken down) and rebuild again; prints the transcript.")]

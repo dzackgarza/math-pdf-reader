@@ -46,8 +46,6 @@ FILED_COUNT = 300
 SHIPPED_EXTRACTIONS = REPO / "plugins/manifests/extractions.json"
 SERVER = REPO / "target/debug/pdf-bucket"
 CONFIG = REPO / "pdf-bucket.config.json"
-# A page a reader has drawn: EmbedPDF draws each page as an image in a white box (its snippet's
-# renderPage), inside the viewer's shadow root, which Playwright's CSS selectors reach into.
 DRAWN_PAGE = 'div[style*="transform-origin"][style*="background-color"] img'
 
 
@@ -80,11 +78,6 @@ def serve(stack: ExitStack, root: Path, zotero_url: str, extractions: Path) -> s
     """Start the bucket server over ROOT on a free port, with Zotero at ZOTERO_URL and the extraction
     plugins listed in EXTRACTIONS; return its origin. It serves until its standard input closes,
     rewrites the index export beside ROOT, and offers no capture extension builds."""
-    subprocess.run(
-        ["cargo", "build", "--quiet", "--package", "pdf-bucket", "--bin", "pdf-bucket"],
-        cwd=REPO,
-        check=True,
-    )
     index_export = root.parent / f"{root.name}-export" / "index.json"
     process = subprocess.Popen(
         [
@@ -101,6 +94,10 @@ def serve(stack: ExitStack, root: Path, zotero_url: str, extractions: Path) -> s
             stack.enter_context(
                 tempfile.TemporaryDirectory(prefix="pdf-bucket-extensions-")
             ),
+            "--app-build",
+            stack.enter_context(tempfile.TemporaryDirectory(prefix="pdf-bucket-app-build-")),
+            "--checkout",
+            REPO,
         ],
         cwd=REPO,
         stdin=subprocess.PIPE,
@@ -300,6 +297,7 @@ def place_extraction(root: Path, key: str) -> None:
     document = root / key
     artifacts = document / f"{key}.extraction"
     artifacts.mkdir()
+    (artifacts / "metadata.json").write_text(json.dumps({"sourceKind": "document_structure", "authoritative": True}))
     for name in ("content_list.json", "layout.json"):
         shutil.copy(shipped / name, artifacts / name)
     shutil.copy(shipped / "full.md", document / f"{key}.md")
@@ -431,7 +429,6 @@ def chromium_screens(
         page.wait_for_timeout(500)
         shoot(page, out, "reader")
 
-        # Two PDFs open in tabs after the Library tab, the second one shown.
         page.goto(origins["seeded"])
         first = page.locator(f"tbody tr:not([data-item-id='{filed['reader']}'])").first
         first_key = first.get_attribute("data-item-id")
@@ -575,7 +572,6 @@ def webkit_screens(
     time.sleep(0.5)
     driver.save_screenshot(str(out / "webkit-reader.png"))
 
-    # The same PDF opened from the library, in its tab.
     driver.get(origins["seeded"])
     reader_cell = f"//tbody/tr[@data-item-id={json.dumps(filed['reader'])}]/td[@data-column='title']"
     wait.until(
@@ -591,7 +587,6 @@ def webkit_screens(
     time.sleep(0.5)
     driver.save_screenshot(str(out / "webkit-tabs.png"))
 
-    # The Dark preference over the light GTK theme.
     call(origins["seeded"], "PATCH", "/api/preferences", {"theme": "dark"})
     driver.get(origins["seeded"])
     row = wait.until(expected_conditions.element_to_be_clickable((By.XPATH, cell)))
@@ -701,6 +696,8 @@ def capture_fixture(
         f"--original-sha256={sha256(original.read_bytes()).hexdigest()}",
         f"--title-hint={title}",
     ]
+    document = root / key
+    document.mkdir()
     command = [
         "uv",
         "run",
@@ -710,7 +707,7 @@ def capture_fixture(
         *provenance,
         "--",
         str(original),
-        str(root / f"{key}.pdf"),
+        str(document / f"{key}.pdf"),
     ]
     subprocess.run(
         command, cwd=REPO, check=True, env=project_env(), stdin=subprocess.DEVNULL
