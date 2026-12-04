@@ -3820,10 +3820,11 @@ test("each send control sends its way and names where the paper went in Zotero: 
       await shot(`send-extract-failed-inspector-usable-${width}`);
     }
     await page.setViewport(viewport);
-    zotero.selection = { kind: "library_root" };
     await (await inspectorSend()).click();
-    await shows(message("status"), "Sent to Zotero in My Library");
+    await shows(message("status"), "Sent to Zotero in the collection “Lattices”");
     await page.waitForSelector(row("outlined"), { hidden: true });
+    const outlined = [...zotero.items.values()].find((item) => item.url === published("/~author/outlined.pdf"));
+    expect(outlined?.collections).toEqual(["LATT2345"]);
 
     zotero.selection = { kind: "collection", key: "FORM2345", name: "Quadratic forms" };
     await page.click(row("problems"), { button: "right" });
