@@ -130,7 +130,7 @@ Each browser needs one setup step after running the private extension recipe:
 | `just test-prepare web` | prepare the server and production web bundle for browser scenarios |
 | `just test-prepare desktop` | prepare the Python environment, web bundle and release desktop binary |
 | `just test-desktop TEST_NAME` | one named desktop scenario using prepared release assets in a private network namespace |
-| `just test-commit` | check staged syntax and build the server when its inputs change |
+| `just test-commit` | check staged syntax and rebuild changed server and web assets |
 | `just test-push` | check changed-file syntax |
 | `just test-ci` | full acceptance: suites, typechecks, web build, Rust checks and desktop scenarios |
 
@@ -146,9 +146,9 @@ just test-file tests/interception.test.ts
 just test-file tests/server-status.test.ts 'status reports a ready storage contract for an existing writable root'
 ```
 
-Each commit prepares the server for focused tests. After editing server build
-inputs, commit the change before running the focused case. Browser and desktop
-scenarios require their respective builds. Source and output fingerprints reject missing,
+Each commit prepares the server and web bundle for focused tests. After editing
+their build inputs, commit the change before running the focused case. Desktop
+scenarios require the release desktop build. Source and output fingerprints reject missing,
 overwritten or stale server, web and desktop artifacts before a test uses them.
 Rust inputs include the embedded `pdf-bucket.config.json`; the desktop also tracks
 the build `PATH` that it compiles for tool resolution. Restoring exact input bytes
