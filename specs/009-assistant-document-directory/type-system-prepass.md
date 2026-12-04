@@ -18,7 +18,7 @@
 | `Key` | Validated identity of one stored paper | All four contexts | A file name or title alone |
 | Document directory | `<root>/<key>/`, the only current paper record | Storage and assistant | Synthetic OpenCode workspace |
 | Current PDF | `<root>/<key>/<key>.pdf`, with embedded provenance | Storage and assistant | Raw-page text or an extraction |
-| Markdown extraction | `<root>/<key>/<key>.md`; its existence marks completion | Index and extraction | Raw PDF text |
+| Markdown extraction | `<root>/<key>/<key>.md` for OCR and document-structure providers | Index and extraction | Raw PDF text |
 | Extraction artifacts | `<root>/<key>/<key>.extraction/` | Index and extraction | Staging output |
 | Paper artifact | Any current file in the document directory | Assistant and migration | Store-wide filing documents |
 | Assistant session | Persistent OpenCode chat located in one document directory | Assistant | OpenCode server data under the AI root |
@@ -55,11 +55,11 @@ to the paper directory.
 | Capturing | Staged PDF, original hash, provenance | Stored | PDF in the store before provenance succeeds |
 | Stored without extraction | Key, current PDF | Extracting, replaced, removed | Extraction prerequisite for assistant |
 | Extracting | Stored PDF, hidden staging directory | Stored with extraction, unchanged stored state | Staging inside the paper directory; partial success |
-| Stored with extraction | Current PDF, Markdown completion marker, optional artifacts | Extracting, replaced, removed | New artifacts replacing the previous complete set before success |
+| Stored with extraction | Current PDF with published source archive or provider Markdown | Extracting, replaced, removed | New artifacts replacing the previous complete set before success |
 | Assistant open | Existing document directory, session ID | Same session after enrichment or page changes | Source catalog refresh or synthetic current copies |
 | Legacy flat record | One or more recognized legacy paths | Document directory | Overwriting a destination; duplicated current record |
 
-Valid examples include a PDF-only paper, LaTeX source with its single Markdown reading copy,
+Valid examples include a PDF-only paper, an arXiv archive with unpacked TeX files,
 and an unknown `notes.txt` added directly to the paper directory. Invalid examples
 include a key with a separator, extraction output placed before validation, two
 current PDFs for one key, and migration over an existing destination. An orphan
@@ -122,8 +122,7 @@ for assistant discovery; the library exposes only the typed extraction contract.
   chooses a nonempty document directory belonging to another candidate key.
 - Idempotency: completed migration is a no-op; partial migration resumes only when
   each remaining destination is absent.
-- Atomicity: PDF bytes move by same-filesystem rename; extraction completion remains
-  Markdown-last; delete moves the whole paper directory to trash.
+- Atomicity: PDF bytes move by same-filesystem rename; the provider’s validated files move from staging; delete moves the whole paper directory to trash.
 - Identity: keys, embedded provenance and `/pdf/<key>.pdf` plus `/read/<key>` do not
   change.
 - Session movement: use OpenCode's standard move operation, not a replacement chat.

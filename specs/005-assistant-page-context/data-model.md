@@ -24,9 +24,7 @@ role is to help locate the corresponding passage in an extraction.
   plugin contract.
 - **Authoritative**: Records the plugin's source contract. It does not control
   directory access or assistant availability.
-- **Completeness**: The extraction directory moves first and the Markdown moves last.
-  The Markdown's presence marks a complete extraction. Failed or running plugin output
-  stays outside the paper's current record.
+- **Completeness**: The index recognizes the published arXiv source archive or a published Markdown extraction. Running and failed outputs stay in staging.
 
 ## Assistant Session
 
