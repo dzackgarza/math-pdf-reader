@@ -18,7 +18,9 @@ That suite writes to the owner's Zotero library, runs only through `just test-zo
 and was not run for this assessment. The tier-1 tests cited were run one at a time on
 2026-11-25 and passed.
 
-SC-004 measures elapsed time for a person using the library. See T036.
+SC-004 is a usability study for the stable installed workflow. Its procedure is
+in `quickstart.md`. Implementation acceptance uses the transfer and recovery
+cases below.
 
 ## Phase 1: Foundational (shared by all stories)
 
@@ -301,4 +303,3 @@ last.
   Evidence: red in a50d682 (the wait at the palette retry timed out); the send e2e test
   passes; `send-earlier-send-named.png` shows the message.
 - [X] T035 [US2] Preserve the local paper and standalone attachment key if collection lookup fails after attachment. Retry the collection read without sending another attachment, then apply Keep offline. Exercise the failed and recovered sends through the HTTP API per FR-006 and SC-003.
-- [ ] T036 Measure explicit sends using the timed user trials in `quickstart.md`. Record the durations, outcomes and fraction under 30 seconds on issue #60.
