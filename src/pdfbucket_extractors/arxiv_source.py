@@ -29,7 +29,6 @@ from cyclopts import App
 
 from pdfbucket.provenance import read_record
 
-# New-style and old-style identifiers, including an optional version.
 ARXIV_ID = re.compile(r"/(?:pdf|abs|e-print)/((?:(?:[a-z-]+(?:\.[A-Za-z]{2})?/\d{7})|(?:\d{4}\.\d{4,5}))(?:v\d+)?)/?", re.IGNORECASE)
 DOCUMENT_CLASS = re.compile(r"^[^%\n]*\\documentclass", re.MULTILINE)
 INPUT_ENCODING = re.compile(r"\\usepackage\s*\[([^\]]*)\]\s*\{inputenc\}")
@@ -74,11 +73,11 @@ def main_file(source: Path) -> Path:
     return max(unincluded, key=lambda path: len(texts[path]))
 
 
-def run(command: list[str], cwd: Path, env: dict[str, str] | None = None) -> bytes:
+def run(command: list[str], cwd: Path, env: dict[str, str] | None = None) -> subprocess.CompletedProcess[bytes]:
     done = subprocess.run(command, cwd=cwd, env=env, capture_output=True, check=False)
     if done.returncode != 0:
         raise ArxivSourceError(f"{command[0]} exited {done.returncode}: {done.stderr.decode(errors='replace').strip()}")
-    return done.stdout
+    return done
 
 
 def decode(source: bytes) -> str:
@@ -102,18 +101,19 @@ def flatten(main: Path) -> str:
     bibliography = main.with_suffix(".bbl")
     if bibliography.exists():
         command += ["--expand-bbl", bibliography.name]
-    # TEXINPUTS without a trailing colon confines kpsewhich, and so latexpand, to the main
-    # file's directory (Kpathsea manual, "Default expansion"). An input of a file that the
-    # package does not ship, such as xypic's `xy`, stays as written instead of inlining the
-    # installed macro package.
-    return decode(run([*command, main.name], main.parent, {**os.environ, "TEXINPUTS": "."}))
+    expanded = run([*command, main.name], main.parent, {**os.environ, "TEXINPUTS": "."})
+    for filename in re.findall(r"^Warning: Could not find file \[(.+)\]$", expanded.stderr.decode(errors="replace"), re.MULTILINE):
+        installed = subprocess.run(["kpsewhich", "--format=tex", "--", filename], cwd=main.parent, capture_output=True)
+        if installed.returncode != 0:
+            raise ArxivSourceError(f"the source package is missing {filename}")
+    return decode(expanded.stdout)
 
 
 def markdown(flattened: Path) -> str:
     return run(
         ["pandoc", "--from", "latex-raw_tex", "--to", "markdown_strict+tex_math_dollars+citations+pipe_tables-raw_html", "--wrap=none", flattened.name],
         flattened.parent,
-    ).decode("utf-8")
+    ).stdout.decode("utf-8")
 
 
 @app.default
