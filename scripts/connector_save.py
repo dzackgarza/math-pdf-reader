@@ -60,9 +60,15 @@ def save(reader_url: str, screenshot: Path, chromium: Path = Path("/usr/bin/chro
             headless=True,
             args=[f"--disable-extensions-except={connector}", f"--load-extension={connector}"],
         )
+        worker = context.service_workers[0] if context.service_workers else context.wait_for_event("serviceworker")
+        worker.evaluate(
+            """async () => {
+                await Zotero.initDeferred.promise;
+                await Zotero.Translators.init();
+            }"""
+        )
         page = context.new_page()
         page.goto(reader_url, wait_until="load")
-        worker = context.service_workers[0] if context.service_workers else context.wait_for_event("serviceworker")
         worker.evaluate(
             """async (url) => {
                 const [tab] = await chrome.tabs.query({ url });
