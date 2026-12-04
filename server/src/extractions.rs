@@ -479,7 +479,7 @@ async fn enrich(state: &Shared, item: &crate::contract::StoredItem) -> AppResult
     }))
 }
 
-async fn enrich_and_record(state: &Shared, item: &crate::contract::StoredItem, reconcile: bool) {
+async fn enrich_and_record(state: &Shared, item: &crate::contract::StoredItem) {
     let _guard = state.extractions.async_lock(item.key.to_string()).await;
     let indexed = match state.require(&item.key).await {
         Ok(indexed) => indexed,
@@ -497,12 +497,6 @@ async fn enrich_and_record(state: &Shared, item: &crate::contract::StoredItem, r
             crate::contract::Extraction::Extracted { .. }
         )
     {
-        return;
-    }
-    let failure = indexed
-        .path
-        .with_file_name(crate::config::ENRICHMENT_FAILURE);
-    if reconcile && failure.exists() {
         return;
     }
     if let Err(error) = enrich(state, item).await {
@@ -524,16 +518,7 @@ pub fn start_enrichment(state: &Shared, item: &crate::contract::StoredItem) {
     let state = state.clone();
     let item = item.clone();
     tokio::spawn(async move {
-        enrich_and_record(&state, &item, false).await;
-    });
-}
-
-pub fn reconcile(state: &Shared, items: Vec<crate::index::IndexedItem>) {
-    let state = state.clone();
-    tokio::spawn(async move {
-        for item in items {
-            enrich_and_record(&state, &item.stored, true).await;
-        }
+        enrich_and_record(&state, &item).await;
     });
 }
 

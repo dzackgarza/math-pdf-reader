@@ -3,7 +3,6 @@ import { fakeAssistant } from "./assistant-fixture";
 import { createHash } from "node:crypto";
 import {
   chmodSync,
-  copyFileSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -32,89 +31,6 @@ import { SCRATCH_DATA_HOME } from "./preload";
 const config = loadAppConfig(CONFIG_PATH);
 const fixture = join(import.meta.dir, "fixtures/ten-page-notes.pdf");
 const extractor = join(import.meta.dir, "fixtures/plugins/extractor.sh");
-
-test("startup enriches an existing PDF with no extraction", async () => {
-  const firstRoot = mkdtempSync(join(tmpdir(), "pdf-before-enrichment-"));
-  const root = mkdtempSync(join(tmpdir(), "pdf-after-enrichment-"));
-  const emptyManifest = join(mkdtempSync(join(tmpdir(), "pdf-empty-manifest-")), "extractions.json");
-  writeFileSync(emptyManifest, JSON.stringify({ plugins: [] }));
-  const first = await serveBucket({ root: firstRoot, zoteroUrl: closedPortUrl(), extractionsManifest: emptyManifest });
-  try {
-    for (const [key, file] of [
-      ["existing", "ten-page-notes.pdf"],
-      ["unlabelled", "lecture-notes.pdf"],
-      ["complete", "outlined-notes.pdf"],
-      ["failed", "problem-set.pdf"],
-      ["failed-unlabelled", "linked-notes.pdf"],
-    ] as const) {
-      const form = new FormData();
-      form.set("pdf", new File([readFileSync(join(import.meta.dir, "fixtures", file))], `${key}.pdf`, { type: "application/pdf" }));
-      form.set("pdf_url", `https://example.org/${key}.pdf`);
-      form.set("title_hint", key);
-      const response = await first.request("/capture-bytes", { method: "POST", body: form });
-      expect(response.status).toBe(200);
-      expect(CaptureResponseSchema.parse(await response.json())).toMatchObject({ key, existing: false });
-      mkdirSync(join(root, key));
-      copyFileSync(join(firstRoot, key, `${key}.pdf`), join(root, key, `${key}.pdf`));
-    }
-    writeFileSync(join(root, "unlabelled", "unlabelled.md"), "Old unlabelled extraction");
-    writeFileSync(join(root, "complete", "complete.md"), "Existing complete extraction");
-    mkdirSync(join(root, "complete", "complete.extraction"));
-    writeFileSync(join(root, "complete", "complete.extraction", "metadata.json"), JSON.stringify({ sourceKind: "document_structure", authoritative: true }));
-    writeFileSync(join(root, "failed", ".enrichment-error"), "Previous provider failure");
-    writeFileSync(join(root, "failed-unlabelled", "failed-unlabelled.md"), "Retained prior extraction");
-    writeFileSync(join(root, "failed-unlabelled", ".enrichment-error"), "Previous unlabelled provider failure");
-  } finally {
-    await first.stop();
-  }
-  const manifest = join(mkdtempSync(join(tmpdir(), "pdf-reconcile-manifest-")), "extractions.json");
-  writeFileSync(manifest, JSON.stringify({ plugins: [{
-    id: "ocr", name: "OCR", source_kind: "document_structure", authoritative: true,
-    command: ["sh", extractor, "markdown", "$pdf", "$output"],
-    accepted_inputs: [{ kind: "pdf", id: "pdf", label: "PDF", limits: [] }],
-  }] }));
-  const app = await serveBucket({
-    root, zoteroUrl: closedPortUrl(), extractionsManifest: manifest,
-    config: { ...config, plugins: { ...config.plugins, send_extraction_chain: ["ocr"] } },
-  });
-  try {
-    const extracted = join(root, "existing", "existing.md");
-    const unlabelled = join(root, "unlabelled", "unlabelled.md");
-    const deadline = Date.now() + 16000;
-    while ((!existsSync(extracted) || readFileSync(unlabelled, "utf8").startsWith("Old")) && Date.now() < deadline) await Bun.sleep(50);
-    expect(readFileSync(extracted, "utf8")).toContain("Extracted by the markdown mode");
-    expect(readFileSync(unlabelled, "utf8")).toContain("Extracted by the markdown mode");
-    expect(readFileSync(join(root, "complete", "complete.md"), "utf8")).toBe("Existing complete extraction");
-    expect(existsSync(join(root, "failed", "failed.md"))).toBe(false);
-    const beforeRetry = LibraryPayloadSchema.parse(await (await app.request("/api/library")).json());
-    expect(beforeRetry.items.find((item) => item.id === "failed")?.enrichmentFailure).toBe("Previous provider failure");
-    expect(beforeRetry.items.find((item) => item.id === "failed-unlabelled")?.enrichmentFailure).toBe("Previous unlabelled provider failure");
-    expect(readFileSync(join(root, "failed-unlabelled", "failed-unlabelled.md"), "utf8")).toBe("Retained prior extraction");
-    const retry = await app.request("/api/items/failed/extractions/ocr", { method: "POST" });
-    expect(retry.status).toBe(200);
-    expect(readFileSync(join(root, "failed", "failed.md"), "utf8")).toContain("Extracted by the markdown mode");
-    expect(existsSync(join(root, "failed", ".enrichment-error"))).toBe(false);
-  } finally {
-    await app.stop();
-  }
-  const restarted = await serveBucket({
-    root, zoteroUrl: closedPortUrl(), extractionsManifest: manifest,
-    config: { ...config, plugins: { ...config.plugins, send_extraction_chain: ["ocr"] } },
-  });
-  try {
-    await Bun.sleep(500);
-    expect(readFileSync(join(root, "complete", "complete.md"), "utf8")).toBe("Existing complete extraction");
-    expect(readFileSync(join(root, "failed-unlabelled", "failed-unlabelled.md"), "utf8")).toBe("Retained prior extraction");
-    const afterRestart = LibraryPayloadSchema.parse(await (await restarted.request("/api/library")).json());
-    expect(afterRestart.items.find((item) => item.id === "failed-unlabelled")?.enrichmentFailure).toBe("Previous unlabelled provider failure");
-    const unlabelledRetry = await restarted.request("/api/items/failed-unlabelled/extractions/ocr", { method: "POST" });
-    expect(unlabelledRetry.status).toBe(200);
-    expect(readFileSync(join(root, "failed-unlabelled", "failed-unlabelled.md"), "utf8")).toContain("Extracted by the markdown mode");
-    expect(existsSync(join(root, "failed-unlabelled", ".enrichment-error"))).toBe(false);
-  } finally {
-    await restarted.stop();
-  }
-}, 50_000);
 
 test("capture and promotion publish the current paper's extraction automatically", async () => {
   const root = mkdtempSync(join(tmpdir(), "pdf-enrichment-"));

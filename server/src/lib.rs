@@ -60,14 +60,6 @@ pub async fn serve(config: BucketConfig, host: &str, port: u16) -> std::io::Resu
             .await
             .map_err(|error| std::io::Error::other(format!("{error:?}")))?;
     }
-    if root_is_directory {
-        let items = state
-            .index
-            .items()
-            .await
-            .map_err(|error| std::io::Error::other(format!("{error:?}")))?;
-        extractions::reconcile(&state, items);
-    }
     let listener = TcpListener::bind((host, port)).await?;
     let origin = format!("http://{}", listener.local_addr()?);
     let router = app::router(state);
