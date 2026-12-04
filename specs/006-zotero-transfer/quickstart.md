@@ -32,6 +32,19 @@ Expected: each paper becomes its own Zotero item with one "Full Text PDF". Send 
 makes a standalone attachment with no parent. Send to Zotero and Extract stops at the first
 plugin that succeeds and attaches `<ZoteroKey>_extracted.md`.
 
+## Timed user trials for SC-004
+
+Use the installed app and a test Zotero library with a destination collection selected.
+For each trial, present the library view with an unsent paper and ask the participant
+to send that paper to Zotero. Start timing when the participant receives the request.
+Stop when the app confirms the send. Verify the paper and PDF reached the selected
+collection. Record the elapsed time and outcome for every trial, including failed
+and abandoned sends. Use a fresh unsent paper each time.
+
+Report the number of correct sends completed in under 30 seconds divided by the
+number of trials started. SC-004 requires at least 90%. With ten trials, at least
+nine must qualify.
+
 ## CI acceptance
 
 `tests/server-send.test.ts` checks that capture, reading, annotation, extraction

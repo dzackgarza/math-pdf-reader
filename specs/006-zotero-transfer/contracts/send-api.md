@@ -44,8 +44,9 @@ Each `SendResponse` names where the item is in Zotero after the send, in `target
 
 Send to Zotero takes the name from the `get_selected_collection` answer. Send PDF Only gets
 only the key from the attach answer, so it reads the name from Zotero's local API after it
-saves the send record and removes the item from the library. If that read fails, the send
-answers the Zotero error, and the record shows that the PDF is in Zotero.
+saves the attachment and collection keys. If that read fails, the send returns the Zotero
+error and keeps the local PDF. A retry reads the name using the saved key. Once the name
+is available, the send applies Keep offline and reports the destination.
 
 The library UI's message names the target: "in the collection “<name>”", "in My
 Library", or, for a send that finishes an earlier send, "Already in Zotero from an earlier
