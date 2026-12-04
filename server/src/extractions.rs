@@ -479,40 +479,44 @@ async fn enrich(state: &Shared, item: &crate::contract::StoredItem) -> AppResult
     }))
 }
 
-async fn enrich_and_record(
-    state: &Shared,
-    item: &crate::contract::StoredItem,
-    reconcile: bool,
-) {
+async fn enrich_and_record(state: &Shared, item: &crate::contract::StoredItem, reconcile: bool) {
     let _guard = state.extractions.async_lock(item.key.to_string()).await;
     let indexed = match state.require(&item.key).await {
         Ok(indexed) => indexed,
         Err(error) => {
-            eprintln!("Could not inspect {} for enrichment: {error}", item.key.as_str());
+            eprintln!(
+                "Could not inspect {} for enrichment: {error}",
+                item.key.as_str()
+            );
             return;
         }
     };
     if indexed.stored.provenance != item.provenance
-        || matches!(indexed.extraction, crate::contract::Extraction::Extracted { .. })
+        || matches!(
+            indexed.extraction,
+            crate::contract::Extraction::Extracted { .. }
+        )
     {
         return;
     }
-    let failure = indexed.path.with_file_name(crate::config::ENRICHMENT_FAILURE);
+    let failure = indexed
+        .path
+        .with_file_name(crate::config::ENRICHMENT_FAILURE);
     if reconcile && failure.exists() {
         return;
     }
     if let Err(error) = enrich(state, item).await {
-            if let Err(write_error) = state
-                .store
-                .record_enrichment_failure(item, error.message())
-                .await
-            {
-                eprintln!(
-                    "Could not record enrichment failure for {}: {write_error}",
-                    item.key.as_str()
-                );
-            }
-            state.stored();
+        if let Err(write_error) = state
+            .store
+            .record_enrichment_failure(item, error.message())
+            .await
+        {
+            eprintln!(
+                "Could not record enrichment failure for {}: {write_error}",
+                item.key.as_str()
+            );
+        }
+        state.stored();
     }
 }
 

@@ -40,15 +40,30 @@ test("startup enriches an existing PDF with no extraction", async () => {
   writeFileSync(emptyManifest, JSON.stringify({ plugins: [] }));
   const first = await serveBucket({ root: firstRoot, zoteroUrl: closedPortUrl(), extractionsManifest: emptyManifest });
   try {
-    const form = new FormData();
-    form.set("pdf", new File([readFileSync(fixture)], "existing.pdf", { type: "application/pdf" }));
-    form.set("pdf_url", "https://example.org/existing.pdf");
-    form.set("title_hint", "Existing PDF");
-    const response = await first.request("/capture-bytes", { method: "POST", body: form });
-    expect(response.status).toBe(200);
-    const { key } = CaptureResponseSchema.parse(await response.json());
-    mkdirSync(join(root, key));
-    copyFileSync(join(firstRoot, key, `${key}.pdf`), join(root, key, `${key}.pdf`));
+    for (const [key, file] of [
+      ["existing", "ten-page-notes.pdf"],
+      ["unlabelled", "lecture-notes.pdf"],
+      ["complete", "outlined-notes.pdf"],
+      ["failed", "problem-set.pdf"],
+      ["failed-unlabelled", "linked-notes.pdf"],
+    ] as const) {
+      const form = new FormData();
+      form.set("pdf", new File([readFileSync(join(import.meta.dir, "fixtures", file))], `${key}.pdf`, { type: "application/pdf" }));
+      form.set("pdf_url", `https://example.org/${key}.pdf`);
+      form.set("title_hint", key);
+      const response = await first.request("/capture-bytes", { method: "POST", body: form });
+      expect(response.status).toBe(200);
+      expect(CaptureResponseSchema.parse(await response.json())).toMatchObject({ key, existing: false });
+      mkdirSync(join(root, key));
+      copyFileSync(join(firstRoot, key, `${key}.pdf`), join(root, key, `${key}.pdf`));
+    }
+    writeFileSync(join(root, "unlabelled", "unlabelled.md"), "Old unlabelled extraction");
+    writeFileSync(join(root, "complete", "complete.md"), "Existing complete extraction");
+    mkdirSync(join(root, "complete", "complete.extraction"));
+    writeFileSync(join(root, "complete", "complete.extraction", "metadata.json"), JSON.stringify({ sourceKind: "document_structure", authoritative: true }));
+    writeFileSync(join(root, "failed", ".enrichment-error"), "Previous provider failure");
+    writeFileSync(join(root, "failed-unlabelled", "failed-unlabelled.md"), "Retained prior extraction");
+    writeFileSync(join(root, "failed-unlabelled", ".enrichment-error"), "Previous unlabelled provider failure");
   } finally {
     await first.stop();
   }
@@ -63,14 +78,30 @@ test("startup enriches an existing PDF with no extraction", async () => {
     config: { ...config, plugins: { ...config.plugins, send_extraction_chain: ["ocr"] } },
   });
   try {
-    const markdown = join(root, "existing", "existing.md");
-    const deadline = Date.now() + 8000;
-    while (!existsSync(markdown) && Date.now() < deadline) await Bun.sleep(50);
-    expect(readFileSync(markdown, "utf8")).toContain("Extracted by the markdown mode");
+    const extracted = join(root, "existing", "existing.md");
+    const unlabelled = join(root, "unlabelled", "unlabelled.md");
+    const deadline = Date.now() + 16000;
+    while ((!existsSync(extracted) || readFileSync(unlabelled, "utf8").startsWith("Old")) && Date.now() < deadline) await Bun.sleep(50);
+    expect(readFileSync(extracted, "utf8")).toContain("Extracted by the markdown mode");
+    expect(readFileSync(unlabelled, "utf8")).toContain("Extracted by the markdown mode");
+    expect(readFileSync(join(root, "complete", "complete.md"), "utf8")).toBe("Existing complete extraction");
+    expect(existsSync(join(root, "failed", "failed.md"))).toBe(false);
+    const beforeRetry = LibraryPayloadSchema.parse(await (await app.request("/api/library")).json());
+    expect(beforeRetry.items.find((item) => item.id === "failed")?.enrichmentFailure).toBe("Previous provider failure");
+    expect(beforeRetry.items.find((item) => item.id === "failed-unlabelled")?.enrichmentFailure).toBe("Previous unlabelled provider failure");
+    expect(readFileSync(join(root, "failed-unlabelled", "failed-unlabelled.md"), "utf8")).toBe("Retained prior extraction");
+    const retry = await app.request("/api/items/failed/extractions/ocr", { method: "POST" });
+    expect(retry.status).toBe(200);
+    expect(readFileSync(join(root, "failed", "failed.md"), "utf8")).toContain("Extracted by the markdown mode");
+    expect(existsSync(join(root, "failed", ".enrichment-error"))).toBe(false);
+    const unlabelledRetry = await app.request("/api/items/failed-unlabelled/extractions/ocr", { method: "POST" });
+    expect(unlabelledRetry.status).toBe(200);
+    expect(readFileSync(join(root, "failed-unlabelled", "failed-unlabelled.md"), "utf8")).toContain("Extracted by the markdown mode");
+    expect(existsSync(join(root, "failed-unlabelled", ".enrichment-error"))).toBe(false);
   } finally {
     await app.stop();
   }
-}, 30_000);
+}, 50_000);
 
 test("capture and promotion publish the current paper's extraction automatically", async () => {
   const root = mkdtempSync(join(tmpdir(), "pdf-enrichment-"));

@@ -1398,10 +1398,15 @@ impl Store {
             ));
         }
         let root = self.root().to_path_buf();
+        let failure = layout::document_dir(&root, &key).join(crate::config::ENRICHMENT_FAILURE);
         blocking(move || {
             crate::extraction_publication::publish(&root, &key, &markdown, artifacts.as_deref())
         })
-        .await
+        .await?;
+        if failure.exists() {
+            trash_all(vec![failure]).await?;
+        }
+        Ok(())
     }
 
     pub async fn record_enrichment_failure(
