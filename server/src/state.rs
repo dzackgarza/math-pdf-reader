@@ -40,6 +40,7 @@ pub struct AppState {
     pub downloads: Semaphore,
     pub renders: Semaphore,
     pub sends: LockPool<String>,
+    pub extractions: LockPool<String>,
 }
 
 impl AppState {
@@ -68,6 +69,7 @@ impl AppState {
             downloads: Semaphore::new(concurrency(&config.app.rebuild)),
             renders: Semaphore::new(THUMBNAIL_RENDERS),
             sends: LockPool::new(),
+            extractions: LockPool::new(),
             store,
             config,
         })
@@ -250,7 +252,10 @@ pub fn bucket_item(indexed: &IndexedItem, organization: &Organization) -> AppRes
         mirrors: filing.mirrors,
         source_lineage: indexed.source_lineage.clone().or(filing.source_lineage),
         extraction: indexed.extraction.clone(),
-        enrichment_failure: if matches!(indexed.extraction, crate::contract::Extraction::None) {
+        enrichment_failure: if matches!(
+            indexed.extraction,
+            crate::contract::Extraction::None | crate::contract::Extraction::Unlabelled { .. }
+        ) {
             match std::fs::read_to_string(
                 indexed
                     .path

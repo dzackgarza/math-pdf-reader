@@ -1,6 +1,3 @@
-//! The Math PDF Reader server: capture, the PDF and reader URLs, the library API and the index
-//! export, served by the desktop app in its own process and by `pdf-bucket serve` for tests and
-//! evidence runs.
 pub mod ai;
 pub mod app;
 pub mod app_build;
@@ -38,18 +35,11 @@ use tokio::task::JoinHandle;
 use crate::config::BucketConfig;
 use crate::state::AppState;
 
-/// A bucket serving on a bound port.
 pub struct Serving {
     pub origin: String,
     pub task: JoinHandle<std::io::Result<()>>,
 }
 
-/// Binds HOST:PORT (port 0 picks a free one) and serves the bucket on the current runtime. The
-/// port is bound before this returns, so a caller that loads the origin next finds it answering.
-///
-/// The root is never made here: a root that is missing, or that the operating system cannot
-/// stat, has nothing to migrate or recover, and `GET /status` reports it. The desktop app makes
-/// its library folder before it calls this.
 pub async fn serve(config: BucketConfig, host: &str, port: u16) -> std::io::Result<Serving> {
     let root_is_directory = tokio::fs::metadata(&config.root)
         .await
@@ -69,6 +59,14 @@ pub async fn serve(config: BucketConfig, host: &str, port: u16) -> std::io::Resu
             .clean_pending_replacements()
             .await
             .map_err(|error| std::io::Error::other(format!("{error:?}")))?;
+    }
+    if root_is_directory {
+        let items = state
+            .index
+            .items()
+            .await
+            .map_err(|error| std::io::Error::other(format!("{error:?}")))?;
+        extractions::reconcile(&state, items);
     }
     let listener = TcpListener::bind((host, port)).await?;
     let origin = format!("http://{}", listener.local_addr()?);

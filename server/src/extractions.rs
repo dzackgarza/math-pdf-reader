@@ -370,6 +370,7 @@ async fn extract_with(state: &Shared, key: &str, plugin_id: &str) -> AppResult<E
 }
 
 pub async fn extract_by_chain(state: &Shared, key: &str) -> AppResult<Vec<ExtractionOutcome>> {
+    let _guard = state.extractions.async_lock(key.to_string()).await;
     let mut outcomes = Vec::new();
     let manifest = manifest(state).await?;
     let source = manifest
@@ -414,6 +415,7 @@ async fn extract(
     State(state): State<Shared>,
     UrlPath((key, plugin_id)): UrlPath<(String, String)>,
 ) -> AppResult<(StatusCode, Json<ExtractionOutcome>)> {
+    let _guard = state.extractions.async_lock(key.clone()).await;
     let outcome = extract_with(&state, &key, &plugin_id).await?;
     let status = match outcome {
         ExtractionOutcome::Succeeded { .. } => StatusCode::OK,
@@ -477,14 +479,32 @@ async fn enrich(state: &Shared, item: &crate::contract::StoredItem) -> AppResult
     }))
 }
 
-pub fn start_enrichment(state: &Shared, item: &crate::contract::StoredItem) {
-    let state = state.clone();
-    let item = item.clone();
-    tokio::spawn(async move {
-        if let Err(error) = enrich(&state, &item).await {
+async fn enrich_and_record(
+    state: &Shared,
+    item: &crate::contract::StoredItem,
+    reconcile: bool,
+) {
+    let _guard = state.extractions.async_lock(item.key.to_string()).await;
+    let indexed = match state.require(&item.key).await {
+        Ok(indexed) => indexed,
+        Err(error) => {
+            eprintln!("Could not inspect {} for enrichment: {error}", item.key.as_str());
+            return;
+        }
+    };
+    if indexed.stored.provenance != item.provenance
+        || matches!(indexed.extraction, crate::contract::Extraction::Extracted { .. })
+    {
+        return;
+    }
+    let failure = indexed.path.with_file_name(crate::config::ENRICHMENT_FAILURE);
+    if reconcile && failure.exists() {
+        return;
+    }
+    if let Err(error) = enrich(state, item).await {
             if let Err(write_error) = state
                 .store
-                .record_enrichment_failure(&item, error.message())
+                .record_enrichment_failure(item, error.message())
                 .await
             {
                 eprintln!(
@@ -493,6 +513,22 @@ pub fn start_enrichment(state: &Shared, item: &crate::contract::StoredItem) {
                 );
             }
             state.stored();
+    }
+}
+
+pub fn start_enrichment(state: &Shared, item: &crate::contract::StoredItem) {
+    let state = state.clone();
+    let item = item.clone();
+    tokio::spawn(async move {
+        enrich_and_record(&state, &item, false).await;
+    });
+}
+
+pub fn reconcile(state: &Shared, items: Vec<crate::index::IndexedItem>) {
+    let state = state.clone();
+    tokio::spawn(async move {
+        for item in items {
+            enrich_and_record(&state, &item.stored, true).await;
         }
     });
 }
