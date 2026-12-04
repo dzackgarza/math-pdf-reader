@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { createHash } from "node:crypto";
-import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { request as httpRequest } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -822,6 +822,22 @@ test("Send to Zotero and Extract on a paper with Markdown attaches that Markdown
   expect(
     Buffer.from(String(attached[0]?.body?.file_bytes_base64), "base64").toString("utf8"),
   ).toBe(markdown);
+}, 30_000);
+
+test("Send to Zotero and Extract attaches the downloaded arXiv source archive", async () => {
+  const { bucket, zotero } = await stubbedBucket({ broken: "fail" });
+  await capture(bucket, "lattices");
+  const directory = join(bucket.root, "lattices", "lattices.extraction");
+  mkdirSync(directory, { recursive: true });
+  const archive = Bun.gzipSync(Buffer.from("Native TeX source"));
+  writeFileSync(join(directory, "source.eprint"), archive);
+  writeFileSync(join(directory, "metadata.json"), JSON.stringify({ sourceKind: "arxiv_latex", authoritative: true }));
+  const response = await bucket.request("/api/items/lattices/zotero/extracted", { method: "POST" });
+  expect(response.status).toBe(200);
+  const sent = SendAndExtractResponseSchema.parse(await response.json());
+  expect(sent.extractions).toEqual([]);
+  const attached = zotero.requests.filter((request) => request.path === "/attach" && request.body?.file_name === "source.eprint");
+  expect(attached.map((request) => request.body?.file_bytes_base64)).toEqual([Buffer.from(archive).toString("base64")]);
 }, 30_000);
 
 test("a send of a source Zotero cannot identify gives Zotero's reason and records no Zotero item", async () => {
