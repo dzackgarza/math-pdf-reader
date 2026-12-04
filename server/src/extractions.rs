@@ -427,7 +427,7 @@ async fn enrich(state: &Shared, item: &crate::contract::StoredItem) -> AppResult
             Ok(ExtractionOutcome::Rejected { .. }) => "input rejected".to_string(),
             Err(error) => error.to_string(),
         };
-        failures.push(format!("{}: {reason}", plugin.name));
+        failures.push(format!("{}: {reason}", plugin.name.as_str()));
     }
     Err(AppError::internal(if failures.is_empty() {
         "No configured extraction provider accepts this paper.".to_string()
@@ -448,7 +448,7 @@ pub fn start_enrichment(state: &Shared, item: &crate::contract::StoredItem) {
             {
                 eprintln!(
                     "Could not record enrichment failure for {}: {write_error}",
-                    item.key
+                    item.key.as_str()
                 );
             }
             state.stored();

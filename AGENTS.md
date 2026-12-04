@@ -99,7 +99,7 @@ What `scripts/provision.sh` must keep:
 Every start of the app goes through `scripts/launch`, which provisions first when the build input's hash differs from the stamp of the last provision, so an old build cannot open. `just provision` is a private recipe: the owner runs it to bring a change to the running app without a restart.
 
 An agent does not provision. It edits, runs one focused test, commits and pushes.
-The commit hook and the push hook check syntax, and CI runs the acceptance gates.
+The commit hook checks staged syntax and prepares the incremental server build. The push hook checks changed-file syntax. CI runs the acceptance gates.
 A change reaches the installed app at its next launch, or when the owner runs
 `just provision`.
 
@@ -111,12 +111,12 @@ behaviour after its next provision.
 Use `just test-file FILE [TEST_NAME]` for one affected case or one genuinely small
 related file. Names are complete literal names, not regexes. The process budget is
 60 seconds and the shared runner saves complete output; a missing match fails.
-Run `just test-prepare server`, `web` or `desktop` explicitly once after changing
-the scenario's required build inputs. It reuses unchanged assets and tests reject
-stale inputs or outputs. No test preload installs or builds. Pure extension
+Each commit prepares the server runtime used by focused tests. Browser and desktop
+scenarios also need the web or desktop build. Preparation reuses unchanged assets.
+Tests reject stale inputs or outputs. No test preload installs or builds. Pure extension
 predicates need neither Python packages nor Cargo.
 
-Checkpoint hooks check syntax. Required typechecks, builds, complete suites and
+Checkpoint commits build the server. Required typechecks, release builds, complete suites and
 desktop acceptance stay in `just test-ci`; select relevant real application cases
 for milestone proof. Tests and preparation never replace the installed app.
 

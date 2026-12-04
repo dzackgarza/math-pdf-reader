@@ -125,10 +125,11 @@ test-desktop test_name:
 check-prior-repo-names:
     @! grep -rnIE 'mathread|zotero-gui|zotero_gui|zotero-library|zotero_library' src server desktop plugins scripts --exclude-dir=node_modules --exclude-dir=target --exclude-dir=.venv || { echo 'code names a prior repo; AGENTS.md Reuse policy allows those names only in commit messages' >&2; exit 1; }
 
-[doc("Check staged-file syntax through the central implementation.")]
+[doc("Check staged-file syntax and prepare the incremental server build.")]
 [private]
 test-commit:
     @ai-review-ci local-check --scope staged
+    @just test-prepare server
 
 [doc("Check changed-file syntax before pushing; CI owns suites, typechecks and builds.")]
 [private]

@@ -130,7 +130,8 @@ Each browser needs one setup step after running the private extension recipe:
 | `just test-prepare web` | prepare the server and production web bundle for browser scenarios |
 | `just test-prepare desktop` | prepare the Python environment, web bundle and release desktop binary |
 | `just test-desktop TEST_NAME` | one named desktop scenario using prepared release assets in a private network namespace |
-| `just test-commit` / `just test-push` | staged-file / changed-file syntax gates |
+| `just test-commit` | check staged syntax and build the server when its inputs change |
+| `just test-push` | check changed-file syntax |
 | `just test-ci` | full acceptance: suites, typechecks, web build, Rust checks and desktop scenarios |
 
 ### Focused development checks
