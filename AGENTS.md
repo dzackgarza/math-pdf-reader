@@ -96,16 +96,15 @@ What `scripts/provision.sh` must keep:
 - `systemd-xdg-autostart-generator` makes that unit at `daemon-reload`. `systemctl cat` checks it;
   `systemd-analyze verify` does not search the generator directories.
 
-Every start of the app goes through `scripts/launch`, which provisions first when the build input's hash differs from the stamp of the last provision, so an old build cannot open. `just provision` is still how a change reaches the running app without a restart by the user.
+Every start of the app goes through `scripts/launch`, which provisions first when the build input's hash differs from the stamp of the last provision, so an old build cannot open. `just provision` is a private recipe: the owner runs it to bring a change to the running app without a restart.
 
-Run `just provision` once when delivering a completed change to the installed
-server, library, reader, store or plugin behavior. Intermediate edits and test
-checkpoints use prepared checkout assets. Documentation, specs, tests and test
-tooling alone do not require a provision. A push does not provision: the pre-push
-hook checks syntax, and CI runs the acceptance gates.
+An agent does not provision. It edits, runs one focused test, commits and pushes.
+The commit hook and the push hook check syntax, and CI runs the acceptance gates.
+A change reaches the installed app at its next launch, or when the owner runs
+`just provision`.
 
-A completion report that claims user-visible behaviour is true only for the provisioned app.
-Verify that behaviour against the running app on port 8770, not only against the checkout's tests.
+A completion report states the behaviour of the checkout. The installed app has that
+behaviour after its next provision.
 
 ## Focused test feedback
 
