@@ -205,6 +205,12 @@ test("the assistant inspects the original PDF with the shell and discovers a new
       .map((part) => part.text)
       .join(" ");
     expect(coverAnswer).toContain(expectedHash);
+    const originalHistory = await assistantRequest(`/api/session/${sessionID}/message?type=assistant&order=desc&limit=50`);
+    expect(originalHistory.status).toBe(200);
+    expect(MessagesSchema.parse(await originalHistory.json()).data.flatMap((message) => message.content).some((part) =>
+      part.type === "tool" && part.name === "shell" && part.state?.status === "completed" &&
+      part.state.content?.some((block) => block.text?.includes(expectedHash)),
+    )).toBe(true);
     expect(coverAnswer).toContain(catalogNumber);
     expect(coverAnswer.replaceAll("*", "")).toMatch(
       /Signer\s*[:|]\s*\x60?UNREADABLE/i,
