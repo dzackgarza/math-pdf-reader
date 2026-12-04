@@ -24,7 +24,7 @@ Represents source-backed output stored beside a PDF.
 | status | Visible success/failure state |
 | markdown | Single readable Markdown document derived from the main LaTeX file and its includes |
 | source artifact | Required for arXiv LaTeX extraction |
-| authoritative | Explicit state consumed by assistant context |
+| authoritative | Explicit state of the extraction record |
 | files | Provider artifacts, never an unlabelled PDF text dump |
 
 For arXiv, the source artifact is the LaTeX source itself. For non-arXiv items, the

@@ -169,3 +169,7 @@ Installed acceptance on 2026-11-25 completed the replacement answer check on the
 Installed verification used a disposable capture replaced by arXiv 1212.1675 under the same key. The fresh chat rendered and read the replacement PDF through its shell. Its body quotation matched both the completed shell output and the stored replacement PDF, and was absent from the captured PDF.
 
 T030 evidence: `tests/server-extractions.test.ts` pauses publication between the artifact swap and the Markdown swap. The previous Markdown is present and unchanged, the artifact directory is the new complete one, and a restart after interruption restores the previous result. Two paths cannot change in one step, so the artifact directory changes first and the Markdown, which marks completion, changes last.
+
+## Phase 15: Reading order
+
+- [ ] T032 (issue #62) Verify on port 8770, in the installed app, that the assistant follows the reading order of the session instructions (`SYSTEM` in `server/src/ai.rs`): with no complete extraction it reads the pages of the PDF itself, text-layer output only locates a passage, and answers are grounded in the most faithful source that holds the passage, per Constitution IV and FR-013 and FR-014 of the [page-context spec](../005-assistant-page-context/spec.md).

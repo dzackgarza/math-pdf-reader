@@ -10,7 +10,7 @@
 ### User Story 1 - Start a session for a stored paper (Priority: P1)
 
 The user can ask questions about every stored paper. The session opens in the paper directory. The assistant
-reads the original PDF and any enrichment with tools it chooses, including shell commands.
+reads the most faithful source in that directory (FR-013) with tools it chooses, including shell commands.
 
 **Independent Test**: Ask for a sentence from a known page with valid, missing, and
 invalid extractions.
@@ -91,13 +91,27 @@ extraction.
 - **FR-011**: The assistant MUST be given the exact reader page number even when no
   authoritative extraction exists.
 - **FR-012**: The assistant's read permissions MUST include the stored raw PDF.
+- **FR-013**: The session instructions MUST tell the assistant to read the most
+  faithful source in the paper directory, in this order: the Markdown reading copy
+  made from authored arXiv LaTeX, with the LaTeX itself for notation and detail;
+  structured Markdown from an OCR or document-structure provider; the pages of the
+  PDF, when no complete extraction exists.
+- **FR-014**: Text-layer output from `pdftotext`, PyMuPDF or equivalent PDF text
+  libraries MUST NOT be a reading source, including for a paper that has no
+  extraction. To read a PDF page, the assistant reads the page itself with its tools
+  (for example, it renders the page with `pdftoppm` and reads the image or its OCR). The session instructions
+  MUST limit text-layer output to locating a passage.
 
 ### Key Entities
 - **Assistant Session**: User question, original PDF, optional extraction, and
   context state.
 - **Page Context**: Exact displayed page and optional bounded search hint.
-- **Authoritative Extraction**: Structured paper text that supplements the original
-  PDF when a valid extraction exists.
+- **Authoritative Extraction**: A complete extraction that its provider contract marks
+  authoritative. It is the assistant's reading source when it exists; the original PDF
+  stays beside it as the check. For arXiv source, the authored LaTeX is the
+  authoritative text and the Markdown made from it is the reading copy: the assistant
+  reads the Markdown first and settles notation and detail from the LaTeX. For an OCR
+  or document-structure extraction, the Markdown is both.
 
 ## Success Criteria *(mandatory)*
 ### Measurable Outcomes

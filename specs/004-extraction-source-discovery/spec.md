@@ -62,6 +62,28 @@ with expected source-backed content.
 3. **Given** malformed or missing source, **When** extraction runs, **Then** the
    failure is explicit and no PDF-text substitution occurs.
 
+### User Story 4 - Enrich every captured paper (Priority: P1)
+
+Every captured paper gets the most faithful source that exists for it, without a
+user action: its arXiv LaTeX source, or else a true OCR or document-structure
+extraction. The assistant then reads that source, not the PDF's text layer.
+
+**Independent Test**: Capture an arXiv paper and a non-arXiv paper and take no further
+action. Inspect each paper directory when enrichment ends.
+
+**Acceptance Scenarios**:
+1. **Given** a capture whose PDF URL names an arXiv version with usable source,
+   **When** the capture completes, **Then** the app starts the arXiv-source extraction
+   itself and the paper directory receives the LaTeX source and its Markdown reading copy.
+2. **Given** a capture with no usable arXiv source, **When** the capture completes,
+   **Then** the app starts a configured true OCR or document-structure provider itself
+   and the paper directory receives its Markdown.
+3. **Given** a successful promotion, **When** the arXiv PDF becomes the current
+   document, **Then** the app starts the arXiv-source extraction for it itself.
+4. **Given** enrichment at capture fails, **When** it ends, **Then** the failure is
+   visible on the item, and the captured PDF, its reader and its assistant session
+   remain available.
+
 ### Edge Cases
 - A non-arXiv URL may have an arXiv version, but that is discovered provenance.
 - Multiple candidates may have similar titles or authors.
@@ -99,7 +121,9 @@ with expected source-backed content.
   source provenance.
 - **FR-008**: An arXiv-source extraction MUST preserve the LaTeX source itself as
   the authoritative artifact and assemble the main document and its included LaTeX
-  files into one readable Markdown file in the paper directory.
+  files into one readable Markdown file in the paper directory. That Markdown is the
+  reading copy: the assistant reads it first and settles notation and detail from the
+  LaTeX.
 - **FR-009**: When usable arXiv source is unavailable, enrichment MUST place Markdown
   in the paper directory using a true OCR or document-structure
   provider, such as a configured Mistral OCR or MinerU Flash provider.
@@ -135,6 +159,11 @@ with expected source-backed content.
   empty). The refusal MUST tell the user to set the title first.
 - **FR-019**: The inspector MUST show the promoted paper's arXiv URL and the
   superseded capture URL from its historical lineage on the current item.
+- **FR-020**: For every captured paper, and for the replacement PDF after every
+  successful promotion (FR-013), the application MUST start enrichment without
+  a user action: the arXiv-source extraction when the PDF URL names an arXiv version
+  with usable source (FR-008), and otherwise a configured true OCR or
+  document-structure provider (FR-009). A failed enrichment follows FR-003.
 
 ## Open Questions
 
@@ -163,6 +192,8 @@ with expected source-backed content.
   Success leaves one current paper under its existing key with the arXiv PDF,
   historical capture provenance, and retained filing and reading state. A failed
   promotion leaves the captured paper intact.
+- **SC-007**: 100% of capture and promotion tests with an available source or provider
+  leave a complete extraction in the paper directory with no further user action.
 
 ## Assumptions
 - The application may use paper title, authors, abstract, and provenance URL as

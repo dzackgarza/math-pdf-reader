@@ -115,7 +115,7 @@ then inspect the stored authoritative artifacts and failure behavior.
 - [X] T032 [P] [US3] Implement arXiv source retrieval, archive validation, and LaTeX artifact storage in the declared extraction command and `server/src/extractions.rs`
 - [X] T033 [US3] Enforce promoted-source eligibility when selecting the arXiv LaTeX provider in `server/src/extractions.rs` and `src/web/components/ExtractionRunner.tsx`
 - [X] T034 [US3] Configure non-arXiv OCR/document-structure providers and reject generic PDF text output in `plugins/manifests/extractions.json`
-- [X] T035 [US3] Mark derived Markdown as convenience output and expose the source artifact/authoritative state to assistant context in `server/src/ai.rs` and `src/contract/extraction.ts`
+- [X] T035 [US3] Mark derived Markdown as the reading copy in `src/contract/extraction.ts`
 - [X] T035a [US3] Add archive-level tests for readable source archives, missing/malformed source, authoritative source artifact, and derived Markdown
 
 **Checkpoint**: User Story 3 is independently testable and proves the source hierarchy
@@ -140,11 +140,11 @@ required by FR-008 through FR-010.
 - [X] T044 Add a server extraction integration test that runs the arXiv provider against a deterministic source fixture and verifies the authoritative LaTeX artifact per FR-008 (missing)
 - [X] T045 Add a server extraction fixture test for a true OCR or document-structure provider on a non-arXiv item per FR-009 (missing)
 - [X] T046 Add server integration coverage proving malformed or missing arXiv source leaves no authoritative or PDF-text substitute result per FR-010 and T031 (partial)
-- [X] T047 Preserve the original downloaded arXiv e-print archive as the authoritative source artifact while retaining derived Markdown as convenience output per the plan Archive Contract (partial)
+- [X] T047 Preserve the original downloaded arXiv e-print archive as the authoritative source artifact while retaining derived Markdown as the reading copy per the plan Archive Contract (partial)
 - [X] T048 Verify same-key arXiv replacement through the normal launcher per T040 and the constitution Development Workflow (missing)
   - Covered by T062.
 - [X] T049 Add the deterministic 20-paper discovery corpus and assert at least 95% known-match ranking per SC-002 and T041 (missing)
-- [X] T050 Remove approximate page-to-extraction mapping from assistant context and expose only exact reader page context plus an authoritative-extraction pointer per Constitution III (contradicts)
+- [X] T050 Remove approximate page-to-extraction mapping from assistant context and expose only exact reader page context per Constitution III (contradicts)
 
 ## Phase 8: Convergence
 
@@ -157,7 +157,7 @@ required by FR-008 through FR-010.
 - [X] T057 Complete normal-launcher runtime verification of replacement per T048 and the constitution Development Workflow (missing)
   - Covered by T062.
 - [X] T058 Complete the deterministic 20-paper corpus and 95% ranking assertion per T049, SC-002 (missing)
-- [X] T059 CRITICAL: Remove approximate page-to-extraction mapping from assistant context and expose only exact page context plus the authoritative-extraction pointer per T050 and Constitution III (contradicts)
+- [X] T059 CRITICAL: Remove approximate page-to-extraction mapping from assistant context and expose only exact page context per T050 and Constitution III (contradicts)
 
 ## Dependencies and Execution Order
 
@@ -229,3 +229,10 @@ and repository QC.
 - [X] T072 Show the promoted paper's arXiv URL and historical capture URL in `src/web/components/InspectorPanel.tsx` on the one current item, per FR-019, FR-007 and FR-013 (missing).
 - [X] T073 Refuse discovery for a placeholder title with an explicit error that tells the user to set the title, in `search_candidates` in `server/src/arxiv.rs` and the discovery controls in `src/web/components/InspectorPanel.tsx`, per FR-018 (missing). The running library holds items titled "View PDF", "None" and bare file names.
 - [X] T074 Apply the answer to the spec's open question on title-only matches in `score` in `server/src/arxiv.rs`, with a test in `tests/server-sources.test.ts`, per FR-006 (partial; blocked on the open question).
+
+## Phase 11: Enrichment at capture and promotion
+
+- [ ] T075 [US4] Plan enrichment at capture per FR-020 and Constitution II: update `plan.md`, `data-model.md`, `contracts/source-discovery-api.md` and `quickstart.md` for the provider order, the job that capture starts, and the visible failure state.
+- [ ] T076 [US4] Add a capture test in `tests/server-extractions.test.ts` that captures an arXiv fixture paper and a non-arXiv fixture paper, promotes a fixture arXiv match, takes no further action, and finds the complete extraction of each in its paper directory; run it to observe the failure, per FR-020 and SC-007.
+- [ ] T077 [US4] Start enrichment from capture and from a successful promotion in the server so that T076 passes, with a failed enrichment visible on the item, per FR-020 and FR-003.
+- [ ] T078 [US4] Start the app through `scripts/launch`, which installs the new build, and verify on port 8770 that a real arXiv capture and a real non-arXiv capture each receive their extraction with no user action, per SC-007 and the constitution Development Workflow.

@@ -11,7 +11,7 @@
 
 The user opens a paper's assistant and asks a question. The assistant works in the
 paper's own document directory, discovers the current PDF and any enrichment that exists,
-and chooses the sources that answer the question. A missing extraction never makes the
+and reads the most faithful source there (FR-003). A missing extraction never makes the
 assistant unavailable.
 
 **Why this priority**: The assistant must use the whole paper record without a separate
@@ -19,8 +19,8 @@ source-registration step or an extraction prerequisite.
 
 **Independent Test**: Open the assistant for a paper with only its current PDF,
 then repeat for a paper with an extraction and additional paper-specific metadata. In
-both cases, ask a question that requires reading the paper and inspect which available
-sources the assistant used.
+both cases, ask a question that requires reading the paper and inspect which source
+the assistant read.
 
 **Acceptance Scenarios**:
 1. **Given** a paper with no extraction, **When** its assistant opens, **Then** the
@@ -98,14 +98,17 @@ a successful replacement and a failed download.
   working context. The assistant MUST NOT require a generated source catalog or a
   separate synthetic workspace.
 - **FR-003**: The assistant MUST be able to enumerate and read the current contents of
-  its document directory and choose among the available resources itself.
+  its document directory with tools that it chooses itself. It reads the sources in
+  the order of fidelity that the
+  [page-context spec](../005-assistant-page-context/spec.md) gives in FR-013.
 - **FR-004**: Adding a complete paper-specific artifact MUST make it discoverable to an
   existing assistant session on a later turn without restarting the session or sending
   a source-refresh notification.
 - **FR-005**: The current PDF MUST remain usable by the assistant when no
   extraction exists or an extraction fails.
-- **FR-006**: Complete valid extractions and paper-specific metadata MUST remain
-  available as additional context whenever they exist.
+- **FR-006**: A complete valid extraction MUST be the assistant's reading source
+  whenever it exists. Paper-specific metadata MUST remain available as additional
+  context whenever it exists.
 - **FR-007**: Paper-specific additions MUST NOT require changes to session instructions,
   per-file assistant permissions or an artifact registry before the assistant can read
   them.
@@ -127,8 +130,9 @@ a successful replacement and a failed download.
 ### Key Entities
 
 - **Document Directory**: The complete paper-specific workspace for one stored item.
-- **Current PDF**: The stored PDF with its embedded provenance; it is always the
-  baseline source and is not an extraction. After explicit arXiv promotion,
+- **Current PDF**: The stored PDF with its embedded provenance; it is always present
+  and is not an extraction. It is the reading source when no complete extraction
+  exists, and the check on an extraction when one exists. After explicit arXiv promotion,
   this is the replacement arXiv PDF.
 - **Paper Artifact**: An extraction, source archive, metadata record or future resource
   that belongs to exactly one paper and lives in that paper's document directory.
@@ -171,3 +175,6 @@ a successful replacement and a failed download.
 - The assistant chooses the tools it uses in the paper directory, including shell
   commands. The reader supplies the displayed page number and may supply a short
   text-layer search hint. The assistant checks the passage in the paper itself.
+- With no extraction, the assistant reads the pages of the PDF with its tools.
+  Text-layer output is not a reading source
+  ([page-context spec](../005-assistant-page-context/spec.md), FR-014).

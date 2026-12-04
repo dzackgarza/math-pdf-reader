@@ -1,6 +1,11 @@
-<!-- Sync Impact Report: 4.0.0 to 5.0.0. Principle II now defines explicit
-arXiv promotion as replacement of the current paper under its key. Feature 004
-owns the promotion and recovery contract; Feature 009 owns the document directory. -->
+<!-- Sync Impact Report: 5.0.0 to 6.0.0. Principle II adds enrichment of every
+captured or promoted paper without a user action. Principle IV redefines grounding:
+it adds the order in which the assistant reads the sources, grounds answers in the
+most faithful source in place of "the PDF or a paper artifact", and excludes
+text-layer output as a reading source.
+Rationale: the assistant reads the most faithful source that exists for a paper, and
+text-layer output only locates the displayed page in that source. Feature 004 owns
+enrichment at capture and promotion; Features 005 and 009 own the reading order. -->
 # Math PDF Reader Constitution
 
 ## Core Principles
@@ -23,6 +28,8 @@ authored LaTeX and convert its main document and included files into one readabl
 Markdown file. The assistant can read the Markdown and consult the LaTeX for details.
 When usable arXiv source is unavailable, enrich the PDF with structured Markdown from
 an eligible OCR or document-structure provider such as MinerU Flash or Mistral OCR.
+The app MUST start this enrichment without a user action for every captured paper
+and after every successful promotion, so that the paper directory holds the most faithful source that exists for the paper.
 
 ### III. Paper directory and reader context
 
@@ -36,9 +43,20 @@ locates the corresponding passage and checks it against a paper artifact itself.
 
 ### IV. Source fidelity and failures
 
+The assistant reads the most faithful source that the paper directory holds. The
+session instructions MUST state this order:
+
+1. the Markdown reading copy made from authored arXiv LaTeX, with the LaTeX itself
+   for notation and detail;
+2. structured Markdown from an OCR or document-structure provider;
+3. the pages of the PDF, when no complete extraction exists.
+
 Text-layer output from `pdftotext`, PyMuPDF and equivalent tools loses mathematical
-layout and reading order. Its sole use for assistant context is the page-correlation
-hint. Answers and quotations MUST be grounded in the PDF or a paper artifact. A
+layout and reading order. It is never a reading source, including for a paper that
+has no extraction. Its sole use for assistant context is the page-correlation hint:
+it helps the assistant find the passage of the displayed page in the reading source.
+Answers and quotations MUST be grounded in the most faithful source that holds the
+passage. The PDF remains the check when a conversion has lost information. A
 missing extraction MUST leave the PDF and session available. If the assistant cannot
 read the available sources, it MUST report that limitation. Failed extractions MUST
 report the failure and preserve the last complete result.
@@ -77,4 +95,4 @@ added or materially expanded guidance, and PATCH for non-semantic clarification.
 Reviews and implementation plans MUST check compliance with these principles;
 unresolved violations block completion rather than becoming future work.
 
-**Version**: 5.0.0 | **Ratified**: 2026-11-22 (original adoption date unavailable; first verified repository baseline) | **Last Amended**: 2026-11-24
+**Version**: 6.0.0 | **Ratified**: 2026-11-22 (original adoption date unavailable; first verified repository baseline) | **Last Amended**: 2026-12-04
