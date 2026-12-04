@@ -13,7 +13,8 @@ import { join } from "node:path";
 import { parseHTML } from "linkedom";
 import { CaptureResponseSchema } from "../src/contract/capture";
 import { ApiErrorSchema, LibraryPayloadSchema } from "../src/contract/library";
-import { closedPortUrl, EXTRACTIONS_MANIFEST, serveBucket } from "./bucket";
+import { closedPortUrl, serveBucket } from "./bucket";
+import { NO_EXTRACTIONS_MANIFEST } from "./store";
 import { captureForm as makeCaptureForm } from "./capture-helpers";
 
 const fixture = join(import.meta.dir, "fixtures/lecture-notes.pdf");
@@ -24,7 +25,7 @@ async function bucket() {
   const app = await serveBucket({
     root,
     zoteroUrl: closedPortUrl(),
-    extractionsManifest: EXTRACTIONS_MANIFEST,
+    extractionsManifest: NO_EXTRACTIONS_MANIFEST,
   });
   return { root, app };
 }
@@ -35,7 +36,6 @@ const captureForm = (
   titleHint: string,
 ) => makeCaptureForm(bytes, pdfSource, filename, titleHint);
 
-// The Highwire `citation_*` tags the Zotero Connector reads.
 async function citationTags(
   response: Response,
 ): Promise<Record<string, string>> {
@@ -145,7 +145,6 @@ test("PDFs captured at once under one file name all land, each under its own key
   const keys = results.map((result) => result.key);
   expect(new Set(keys).size).toBe(3);
   expect(keys).toContain("download");
-  // The files hold the PDFs that were offered, one each.
   expect(results.map((result) => result.provenance.original_sha256)).toEqual(
     pdfs.map((bytes) => sha256(bytes)),
   );

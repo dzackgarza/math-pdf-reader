@@ -26,6 +26,7 @@ import {
 } from "../src/contract/extraction";
 import { ApiErrorSchema, ArxivSearchResponseSchema, LibraryPayloadSchema } from "../src/contract/library";
 import { closedPortUrl, EXTRACTIONS_MANIFEST, serveBucket } from "./bucket";
+import { captureBytes } from "./store";
 import { SCRATCH_DATA_HOME } from "./preload";
 
 const config = loadAppConfig(CONFIG_PATH);
@@ -985,6 +986,12 @@ test("the server runs the Mistral OCR provider against a local OCR service", asy
       ],
     }),
   );
+  await captureBytes(root, {
+    bytes: readFileSync(fixture),
+    filename: "ocr.pdf",
+    pdfUrl: "https://example.org/ocr.pdf",
+    titleHint: "OCR fixture",
+  });
   const previous = process.env.MISTRAL_API_KEY;
   process.env.MISTRAL_API_KEY = "fixture-key";
   let app: Awaited<ReturnType<typeof serveBucket>>;
@@ -999,17 +1006,6 @@ test("the server runs the Mistral OCR provider against a local OCR service", asy
     else process.env.MISTRAL_API_KEY = previous;
   }
   try {
-    const form = new FormData();
-    form.set(
-      "pdf",
-      new File([readFileSync(fixture)], "ocr.pdf", { type: "application/pdf" }),
-    );
-    form.set("pdf_url", "https://example.org/ocr.pdf");
-    form.set("title_hint", "OCR fixture");
-    expect(
-      (await app.request("/capture-bytes", { method: "POST", body: form }))
-        .status,
-    ).toBe(200);
     const response = await app.request(
       "/api/items/ocr/extractions/mistral-ocr",
       { method: "POST" },

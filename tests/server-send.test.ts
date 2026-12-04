@@ -15,7 +15,7 @@ import {
   type ZoteroRecord,
 } from "../src/contract/library";
 import { closedPortUrl, EXTRACTIONS_MANIFEST, serveBucket } from "./bucket";
-import { unfiled, writeOrganization } from "./store";
+import { captureBytes, unfiled, writeOrganization } from "./store";
 import { refusal, type ZoteroStub, zoteroStub } from "./zotero-stub";
 
 const lectureNotes = join(import.meta.dir, "fixtures/lecture-notes.pdf");
@@ -461,7 +461,7 @@ test("a standalone PDF in Zotero owes nothing more, and every send of it is refu
 
 async function stubbedBucket(
   chain: Record<string, string> = { markdown: "markdown" },
-  arxivPlugin?: string,
+  options: { arxivPlugin?: string; existingPaper?: boolean } = {},
 ): Promise<{ bucket: Bucket; zotero: ZoteroStub }> {
   const zotero = zoteroStub();
   const root = mkdtempSync(join(tmpdir(), "pdf-bucket-send-"));
@@ -475,7 +475,7 @@ async function stubbedBucket(
       plugins: Object.entries(chain).map(([id, mode]) => ({
         id,
         name: `Fixture extractor (${mode})`,
-        source_kind: id === arxivPlugin ? "arxiv_latex" : "document_structure",
+        source_kind: id === options.arxivPlugin ? "arxiv_latex" : "document_structure",
         authoritative: true,
         command: ["sh", extractor, mode, "$pdf", "$output"],
         accepted_inputs: [
@@ -484,6 +484,14 @@ async function stubbedBucket(
       })),
     }),
   );
+  if (options.existingPaper) {
+    await captureBytes(root, {
+      bytes: readFileSync(lectureNotes),
+      filename: "lattices.pdf",
+      pdfUrl: "https://www.math.example.edu/~author/lattices.pdf",
+      titleHint: "Lattices and Quadratic Forms",
+    });
+  }
   const config = loadAppConfig(CONFIG_PATH);
   const app = await serveBucket({
     root,
@@ -725,8 +733,7 @@ const attachesPdf = (request: { path: string; body: Record<string, unknown> | nu
   request.path === "/attach" && String(request.body?.file_name).endsWith(".pdf");
 
 test("a send whose PDF attach fails keeps the Zotero item, and the next send attaches only the PDF", async () => {
-  const { bucket, zotero } = await stubbedBucket();
-  await capture(bucket, "lattices");
+  const { bucket, zotero } = await stubbedBucket(undefined, { existingPaper: true });
   await file(bucket, "lattices");
   zotero.refuse = (request) =>
     attachesPdf(request)
@@ -785,8 +792,7 @@ test("Send to Zotero and Extract with every plugin failing sends the PDF and no 
 }, 30_000);
 
 test("Send to Zotero and Extract attaches the PDF before any plugin runs", async () => {
-  const { bucket, zotero } = await stubbedBucket({ markdown: "markdown" });
-  await capture(bucket, "lattices");
+  const { bucket, zotero } = await stubbedBucket({ markdown: "markdown" }, { existingPaper: true });
   zotero.refuse = (request) =>
     attachesPdf(request)
       ? refusal(500, "attach_file_to_item", "Disk full", request.body)
@@ -802,8 +808,7 @@ test("Send to Zotero and Extract attaches the PDF before any plugin runs", async
 }, 30_000);
 
 test("Send to Zotero and Extract on a paper with Markdown attaches that Markdown and runs no plugin", async () => {
-  const { bucket, zotero } = await stubbedBucket({ markdown: "record" });
-  await capture(bucket, "lattices");
+  const { bucket, zotero } = await stubbedBucket({ markdown: "record" }, { existingPaper: true });
   const markdown = "# Lattices and Quadratic Forms\n\nThe user's own extraction.\n";
   writeFileSync(join(bucket.root, "lattices", "lattices.md"), markdown);
 
@@ -842,7 +847,7 @@ test("Send to Zotero and Extract attaches the downloaded arXiv source archive", 
 }, 30_000);
 
 test("Send to Zotero and Extract reports source service failure before trying OCR", async () => {
-  const { bucket, zotero } = await stubbedBucket({ ocr: "markdown", source: "fail" }, "source");
+  const { bucket, zotero } = await stubbedBucket({ ocr: "markdown", source: "fail" }, { arxivPlugin: "source" });
   await capture(bucket, "lattices");
   const response = await bucket.request("/api/items/lattices/zotero/extracted", { method: "POST" });
   expect(response.status).toBe(200);
