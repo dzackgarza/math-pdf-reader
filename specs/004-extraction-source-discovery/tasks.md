@@ -233,6 +233,6 @@ and repository QC.
 ## Phase 11: Enrichment at capture and promotion
 
 - [X] T075 [US4] Plan enrichment at capture per FR-020 and Constitution II: update `plan.md`, `data-model.md`, `contracts/source-discovery-api.md` and `quickstart.md` for the provider order, the job that capture starts, and the visible failure state.
-- [ ] T076 [US4] Add a capture test in `tests/server-extractions.test.ts` that captures an arXiv fixture paper and a non-arXiv fixture paper, promotes a fixture arXiv match, takes no further action, and finds the complete extraction of each in its paper directory; run it to observe the failure, per FR-020 and SC-007.
+- [X] T076 [US4] Add a capture test in `tests/server-extractions.test.ts` that captures an arXiv fixture paper and a non-arXiv fixture paper, promotes a fixture arXiv match, takes no further action, and finds the complete extraction of each in its paper directory; run it to observe the failure, per FR-020 and SC-007.
 - [ ] T077 [US4] Start enrichment from capture and from a successful promotion in the server so that T076 passes, with a failed enrichment visible on the item, per FR-020 and FR-003.
-- [ ] T078 [US2] Exercise discovery with more than five valid feed entries and return every match, per FR-006.
+- [X] T078 [US2] Exercise discovery with more than five valid feed entries and return every match, per FR-006.

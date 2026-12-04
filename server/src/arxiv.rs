@@ -690,6 +690,7 @@ async fn promote(
             )
             .await?;
         state.stored();
+        crate::extractions::start_enrichment(&state, &captured.item);
         return Ok(Json(ArxivPromotionResponse {
             key: captured.item.key,
             original_key,
@@ -772,6 +773,7 @@ async fn promote(
         )
         .await?;
     state.stored();
+    crate::extractions::start_enrichment(&state, &captured.item);
     Ok(Json(ArxivPromotionResponse {
         key: captured.item.key,
         original_key,

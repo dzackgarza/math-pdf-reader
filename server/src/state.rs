@@ -1,5 +1,3 @@
-//! The state one bucket's routes share: its store, index, filing, exporter and Zotero client,
-//! and the joins of stored items with their filing that most answers are made of.
 use std::collections::BTreeSet;
 use std::sync::Arc;
 
@@ -38,20 +36,13 @@ pub struct AppState {
     pub events: Events,
     pub sessions: Arc<SessionStore>,
     pub ai: Ai,
-    /// Wakes the index exporter: every filing or session write, every PDF stored or removed.
     changed: Arc<Notify>,
-    /// Downloads at once when checking or rebuilding sources.
     pub downloads: Semaphore,
-    /// Thumbnail renders at once.
     pub renders: Semaphore,
-    /// One send or removal of an item at a time, so two clicks never create two Zotero items;
-    /// sends of different items run side by side.
     pub sends: LockPool<String>,
 }
 
 impl AppState {
-    /// Must run on a tokio runtime: the index exporter and the Zotero health check start their
-    /// tasks here.
     pub fn new(config: BucketConfig) -> Shared {
         let store = Store::configured(&config);
         let changed = Arc::new(Notify::new());
@@ -82,14 +73,10 @@ impl AppState {
         })
     }
 
-    /// A PDF was stored or restored: the index export is rewritten.
     pub fn stored(&self) {
         self.changed.notify_one();
     }
 
-    /// Takes KEY out of the bucket on purpose (a delete, a send to Zotero): the key is recorded
-    /// as removed before its PDF goes to the trash, so the index export drops it even across a
-    /// restart, and then its filing goes.
     pub async fn remove(&self, key: &str) -> AppResult<Organization> {
         let _chat = self.ai.chats.lock().await;
         let keys = [key.to_string()];
@@ -106,9 +93,6 @@ impl AppState {
         Ok(organization)
     }
 
-    /// The keys a new capture may not take although no PDF holds them: the keys the filing or
-    /// the last index export lists, except those removed on purpose. One consistent view: an
-    /// export's prune takes a key out of the removed set, then its filing, under this lock.
     pub async fn held_keys(&self) -> AppResult<BTreeSet<String>> {
         let locked = self.organizations.lock().await?;
         self.held_keys_locked(&locked).await
@@ -184,7 +168,6 @@ impl AppState {
         Err(AppError::unknown_item(key))
     }
 
-    /// The items the index export holds whose PDF is gone.
     pub async fn missing(
         &self,
         indexed: &[IndexedItem],
@@ -228,8 +211,6 @@ impl AppState {
         self.payload_of(self.organizations.read().await?).await
     }
 
-    /// Applies a filing change, checked under the filing lock, and answers with the library as
-    /// it now stands.
     pub async fn change(
         &self,
         update: impl FnOnce(Organization) -> AppResult<Organization>,
@@ -238,7 +219,6 @@ impl AppState {
         Ok(Json(self.payload_of(organization).await?))
     }
 
-    /// A change to the filing of ITEMS, made only while each still has a stored PDF.
     pub async fn change_items(
         &self,
         items: &[&str],
@@ -249,7 +229,6 @@ impl AppState {
     }
 }
 
-/// The library item: the stored PDF's provenance and metadata joined with its filing.
 pub fn bucket_item(indexed: &IndexedItem, organization: &Organization) -> AppResult<BucketItem> {
     let stored = &indexed.stored;
     let provenance = &stored.provenance;
@@ -271,6 +250,19 @@ pub fn bucket_item(indexed: &IndexedItem, organization: &Organization) -> AppRes
         mirrors: filing.mirrors,
         source_lineage: indexed.source_lineage.clone().or(filing.source_lineage),
         extraction: indexed.extraction.clone(),
+        enrichment_failure: if matches!(indexed.extraction, crate::contract::Extraction::None) {
+            match std::fs::read_to_string(
+                indexed
+                    .path
+                    .with_file_name(crate::config::ENRICHMENT_FAILURE),
+            ) {
+                Ok(message) => Some(message),
+                Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
+                Err(error) => return Err(error.into()),
+            }
+        } else {
+            None
+        },
         zotero,
         date_added: provenance.captured_at.clone(),
         date_modified: filing.modified_at,
@@ -287,8 +279,6 @@ pub fn bucket_item(indexed: &IndexedItem, organization: &Organization) -> AppRes
     })
 }
 
-/// A request body checked against its contract schema and typed; a body that fails it is an
-/// invalid request.
 pub fn parse_body<T: Contract>(body: &Bytes) -> AppResult<T> {
     from_json(body).map_err(|error| AppError::invalid(error.to_string()))
 }

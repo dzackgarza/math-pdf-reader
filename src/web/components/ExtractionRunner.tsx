@@ -1,5 +1,3 @@
-// The inspector's control for running an extraction plugin on the item, and the outcome of
-// its last run: the placed files, the plugin's exit code and stderr, or the violated limits.
 import { AlertTriangle, CheckCircle2, LoaderCircle, Play } from "lucide-react";
 import prettyBytes from "pretty-bytes";
 import { useState } from "react";
@@ -167,6 +165,7 @@ export default function ExtractionRunner({ item, plugins, attempt, onRun }: Item
   }
   return (
     <div className="w-full space-y-2">
+      {item.enrichmentFailure && <p role="alert" className="text-sm text-danger">{item.enrichmentFailure}</p>}
       {item.extraction.status === "unlabelled" && (
         <p role="alert" className="flex items-center gap-2 rounded-lg bg-warning-soft px-3 py-2 text-sm text-warning">
           <AlertTriangle aria-hidden className="h-4 w-4 shrink-0" />

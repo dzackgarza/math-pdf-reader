@@ -1,8 +1,3 @@
-//! Extraction plugins: the manifest listing, and runs on stored items. A run checks the PDF
-//! against the plugin's limits, runs the plugin's command with `$pdf` and `$output` replaced by
-//! the stored PDF and an empty output directory staged in the root, kills it at the configured
-//! time limit, checks what it wrote, and has the store place `<key>.md` and `<key>.extraction/`
-//! beside the PDF. A plugin that fails, is rejected or runs too long places nothing.
 use std::path::Path;
 use std::process::Stdio;
 use std::time::Duration;
@@ -90,8 +85,6 @@ fn source_matches_url(source: &ExtractionSource, pdf_url: &str) -> bool {
     }
 }
 
-/// Every limit of an accepted input that the stored PDF violates. An input with no violations
-/// accepts the PDF; a plugin with several inputs accepts it if any one input does.
 fn violations(
     plugin: &ExtractionManifestPluginsItem,
     indexed: &IndexedItem,
@@ -144,8 +137,6 @@ fn violations(
     }
 }
 
-/// The plugin's command with `$pdf` and `$output` replaced, as Python's `string.Template`
-/// substitutes the two names the plugin contract defines.
 fn arguments(plugin: &ExtractionManifestPluginsItem, pdf: &Path, output: &Path) -> Vec<String> {
     plugin
         .command
@@ -158,8 +149,6 @@ fn arguments(plugin: &ExtractionManifestPluginsItem, pdf: &Path, output: &Path) 
         .collect()
 }
 
-/// Whether a successful plugin wrote an `artifacts/` directory; a plugin that broke the contract
-/// (no non-blank `extraction.md`, or anything beside it and `artifacts/`) is a 502.
 fn broken(message: String) -> AppError {
     AppError::api(
         StatusCode::BAD_GATEWAY,
@@ -211,7 +200,6 @@ fn artifact(path: &Path, relative: &Path) -> AppResult<(NonEmpty, crate::contrac
     ))
 }
 
-// Read every result while it is staged. A bad artifact must fail the run before publication.
 fn staged_result(
     output: &Path,
     key: &str,
@@ -349,7 +337,6 @@ async fn run(
     Ok(outcome)
 }
 
-/// Runs the manifest's plugin PLUGIN_ID on the stored item KEY.
 async fn extract_with(state: &Shared, key: &str, plugin_id: &str) -> AppResult<ExtractionOutcome> {
     let indexed = state.require(key).await?;
     let manifest = manifest(state).await?;
@@ -375,8 +362,6 @@ async fn extract_with(state: &Shared, key: &str, plugin_id: &str) -> AppResult<E
     run(state, plugin, &indexed).await
 }
 
-/// Runs the plugins of `plugins.send_extraction_chain` on KEY in order, up to the first that
-/// extracts it; answers each run's outcome.
 pub async fn extract_by_chain(state: &Shared, key: &str) -> AppResult<Vec<ExtractionOutcome>> {
     let mut outcomes = Vec::new();
     for plugin_id in &state.config.app.plugins.send_extraction_chain {
@@ -395,8 +380,6 @@ async fn extract(
     UrlPath((key, plugin_id)): UrlPath<(String, String)>,
 ) -> AppResult<(StatusCode, Json<ExtractionOutcome>)> {
     let outcome = extract_with(&state, &key, &plugin_id).await?;
-    // A plugin that exits non-zero is a failed upstream, one past its time limit a timed-out
-    // upstream; a PDF outside its limits is unprocessable.
     let status = match outcome {
         ExtractionOutcome::Succeeded { .. } => StatusCode::OK,
         ExtractionOutcome::Failed { .. } => StatusCode::BAD_GATEWAY,
@@ -404,6 +387,73 @@ async fn extract(
         ExtractionOutcome::TimedOut { .. } => StatusCode::GATEWAY_TIMEOUT,
     };
     Ok((status, Json(outcome)))
+}
+
+async fn enrich(state: &Shared, item: &crate::contract::StoredItem) -> AppResult<()> {
+    let indexed = state.require(&item.key).await?;
+    if indexed.stored.provenance != item.provenance {
+        return Ok(());
+    }
+    let manifest = manifest(state).await?;
+    let source = manifest
+        .plugins
+        .iter()
+        .filter(|plugin| matches!(plugin.source_kind, ExtractionSourceKind::ArxivLatex));
+    let configured = state
+        .config
+        .app
+        .plugins
+        .send_extraction_chain
+        .iter()
+        .filter_map(|id| {
+            manifest.plugins.iter().find(|plugin| {
+                plugin.id.as_str() == id.as_str()
+                    && !matches!(plugin.source_kind, ExtractionSourceKind::ArxivLatex)
+            })
+        });
+    let mut failures = Vec::new();
+    for plugin in source.chain(configured) {
+        if !violations(plugin, &indexed).is_empty() {
+            continue;
+        }
+        let reason = match run(state, plugin, &indexed).await {
+            Ok(ExtractionOutcome::Succeeded { .. }) => return Ok(()),
+            Ok(ExtractionOutcome::Failed {
+                exit_code, stderr, ..
+            }) => format!("exit {exit_code}: {stderr}"),
+            Ok(ExtractionOutcome::TimedOut { seconds, .. }) => {
+                format!("timed out after {seconds} seconds")
+            }
+            Ok(ExtractionOutcome::Rejected { .. }) => "input rejected".to_string(),
+            Err(error) => error.to_string(),
+        };
+        failures.push(format!("{}: {reason}", plugin.name));
+    }
+    Err(AppError::internal(if failures.is_empty() {
+        "No configured extraction provider accepts this paper.".to_string()
+    } else {
+        failures.join("\n")
+    }))
+}
+
+pub fn start_enrichment(state: &Shared, item: &crate::contract::StoredItem) {
+    let state = state.clone();
+    let item = item.clone();
+    tokio::spawn(async move {
+        if let Err(error) = enrich(&state, &item).await {
+            if let Err(write_error) = state
+                .store
+                .record_enrichment_failure(&item, error.message())
+                .await
+            {
+                eprintln!(
+                    "Could not record enrichment failure for {}: {write_error}",
+                    item.key
+                );
+            }
+            state.stored();
+        }
+    });
 }
 
 pub fn routes() -> Router<Shared> {

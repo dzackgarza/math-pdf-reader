@@ -1,5 +1,3 @@
-//! The bucket's HTTP surface: capture, import, status, the PDF and reader URLs, the event
-//! stream, the API route groups and the web bundle (the library and the reader).
 use std::io::ErrorKind;
 use std::path::Path as FsPath;
 use std::sync::Arc;
@@ -41,7 +39,6 @@ use crate::{
     thumbnails,
 };
 
-/// The origin a request was made to, from its Host header.
 pub fn origin(headers: &HeaderMap) -> AppResult<String> {
     let host = headers
         .get(header::HOST)
@@ -52,9 +49,6 @@ pub fn origin(headers: &HeaderMap) -> AppResult<String> {
     Ok(format!("http://{host}"))
 }
 
-/// Stores an upload that came in a request to ORIGIN. A new item then runs Retrieve metadata in
-/// the background, as long as Zotero takes, and its outcome is a `metadata` event; the PDF stays
-/// stored whatever the outcome.
 pub(crate) async fn store(state: &Shared, origin: &str, upload: &Upload) -> AppResult<Captured> {
     let captured = state
         .store
@@ -62,6 +56,7 @@ pub(crate) async fn store(state: &Shared, origin: &str, upload: &Upload) -> AppR
         .await?;
     if !captured.existing {
         state.organizations.claim(&captured.item.key).await?;
+        crate::extractions::start_enrichment(state, &captured.item);
     }
     state.stored();
     if !captured.existing {
@@ -87,9 +82,6 @@ fn web_url(value: &str) -> bool {
     }
 }
 
-// The capture extension's form: the PDF's bytes and the name it was offered under, its URL,
-// the page that linked to it when one is known, and a title hint. The PDF is staged in ROOT as
-// it arrives.
 async fn capture_form(root: &FsPath, mut form: Multipart) -> AppResult<Upload> {
     let unreadable = |error: axum::extract::multipart::MultipartError| {
         AppError::invalid(format!(
@@ -157,8 +149,6 @@ async fn capture_bytes(
     capture(&state, &headers, &upload).await
 }
 
-/// A PDF Chrome saved as a download for the extension: the bucket reads the saved file. The
-/// extension removes the download once the capture is stored.
 async fn capture_download(
     State(state): State<Shared>,
     headers: HeaderMap,
@@ -193,7 +183,6 @@ async fn capture_download(
     capture(&state, &headers, &upload).await
 }
 
-/// Stores a capture, answers where it is and opens its reader.
 async fn capture(
     state: &Shared,
     headers: &HeaderMap,
@@ -251,7 +240,6 @@ fn nonempty(text: String) -> NonEmpty {
     text.try_into().expect("the text is never empty")
 }
 
-// One file of a folder import: read, checked and stored on its own, its failure its outcome.
 async fn import_one(
     state: &Shared,
     origin: &str,
@@ -285,9 +273,6 @@ async fn import_one(
     }
 }
 
-/// Add Folder: every file directly inside the folder whose name ends in `.pdf`, a few at a
-/// time (the rebuild download limit), each read only when its turn comes, each with its own
-/// outcome in name order.
 async fn import_folder(
     State(state): State<Shared>,
     headers: HeaderMap,
@@ -296,8 +281,6 @@ async fn import_folder(
     let origin = origin(&headers)?;
     let request: FolderImportRequest = parse_body(&body)?;
     let folder = FsPath::new(request.path.as_str());
-    // Only the operating system's answer that the path is no directory (a stat(2) of something
-    // else, ENOENT, ENOTDIR) is `not_a_folder`; any other error is a failure of the check.
     let is_folder = match tokio::fs::metadata(folder).await {
         Ok(metadata) => metadata.is_dir(),
         Err(error) if matches!(error.kind(), ErrorKind::NotFound | ErrorKind::NotADirectory) => {
@@ -330,8 +313,6 @@ async fn import_folder(
     Ok(Json(FolderImportResponse { files }))
 }
 
-/// A stat(2) or access(2) call on the bucket root that failed without answering what it asked;
-/// the caller gets the operating system's own error.
 fn storage_check_failed(root: &FsPath, call: &str, error: impl std::fmt::Display) -> AppError {
     AppError::api(
         StatusCode::INTERNAL_SERVER_ERROR,
@@ -343,10 +324,6 @@ fn storage_check_failed(root: &FsPath, call: &str, error: impl std::fmt::Display
     )
 }
 
-/// Whether the bucket root is a directory this process may write into. Only the operating
-/// system's answer that the directory is missing (ENOENT, ENOTDIR from stat(2)) or not writable
-/// (EACCES, EROFS, EPERM from access(2) with W_OK) is a storage state; any other error is a
-/// failure of the check.
 async fn root_storage(root: &FsPath) -> AppResult<ServerStatusStorage> {
     let root_exists = match tokio::fs::metadata(root).await {
         Ok(metadata) => metadata.is_dir(),
@@ -372,8 +349,6 @@ async fn root_storage(root: &FsPath) -> AppResult<ServerStatusStorage> {
     })
 }
 
-/// `GET /status`: the capture extension and the library read it to tell whether the bucket is
-/// up and able to store captures.
 async fn status(State(state): State<Shared>, headers: HeaderMap) -> AppResult<Json<ServerStatus>> {
     let root = &state.config.root;
     let storage = root_storage(root).await?;
@@ -397,8 +372,6 @@ async fn status(State(state): State<Shared>, headers: HeaderMap) -> AppResult<Js
     }))
 }
 
-/// A stored PDF, with range requests and its SHA-256 as the
-/// entity tag, both taken from the one file opened.
 async fn pdf(
     State(state): State<Shared>,
     Path(file): Path<String>,
@@ -407,8 +380,6 @@ async fn pdf(
     let Some(key) = file.strip_suffix(".pdf") else {
         return Err(AppError::unknown_item(&file));
     };
-    // Replacement exchanges the PDF under the filing lock. Select its provenance and open
-    // its file while holding that lock, so the edition header names these exact bytes.
     let locked = state.organizations.lock().await?;
     let indexed = state.require(key).await?;
     let Some(opened) = state.store.open(key).await? else {
@@ -472,8 +443,6 @@ pub fn router(state: Shared) -> Router {
         .merge(extractions::routes())
         .merge(thumbnails::routes())
         .fallback_service(web)
-        // PDFs arrive whole in one request (a capture, a reader save); axum's 2 MB default
-        // would refuse most of them.
         .layer(DefaultBodyLimit::disable())
         .layer(axum::middleware::from_fn(guard::guard))
         .with_state(state)

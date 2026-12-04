@@ -339,6 +339,7 @@ export const BucketItemSchema = z.strictObject({
     sizeBytes: z.number().int().nonnegative(),
   }),
   extraction: ExtractionSchema,
+  enrichmentFailure: z.string().optional(),
   zotero: ZoteroStatusSchema,
 }).describe(
   "The library item: title, url, tags, collections, notes and dates have the same meaning as in a reference-manager item; provenance, file and extraction are the bucket's own. `year` comes from Retrieve metadata and is null when it gave none.",

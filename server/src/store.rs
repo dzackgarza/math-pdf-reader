@@ -1,14 +1,3 @@
-//! The store: the stored PDFs under the root (layout.rs) and every write to them. The server
-//! chooses each path, writes each file as a unique temporary file that is synced and renamed
-//! into place, moves what it removes to the desktop trash, and serializes writes: a new PDF
-//! takes its key under one store-wide lock, and every change to a stored key holds that key's
-//! lock. The pikepdf work (embedding provenance and metadata, reading a PDF) runs in the Python
-//! commands (python.rs) on files the store names. A body from outside (a capture, a download)
-//! is streamed to a staged file in the root while it is hashed, so no body is held in memory.
-//!
-//! A reader saves the bytes it opened with its annotations added. When the store wrote only
-//! metadata into the PDF after the reader opened it, the save is taken and the metadata is
-//! written into it again, as a rebase replays a commit onto the branch it missed.
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::io::{ErrorKind, Write};
 use std::os::unix::fs::MetadataExt;
@@ -37,13 +26,9 @@ use crate::layout::{self, candidate_keys, is_pdf, Key};
 use crate::python::{PdfFailure, Python};
 use crate::sources::{digest, sha256};
 
-/// The ClearURLs rule set, which names the tracking parameters a link carries (`utm_source` and
-/// the like) that do not locate the PDF.
 static URL_CLEANER: LazyLock<UrlCleaner> =
     LazyLock::new(|| UrlCleaner::from_embedded_rules().expect("the embedded rules parse"));
 
-/// A transaction name fits Linux NAME_MAX for every valid paper key. Short keys retain their
-/// readable hex identity; long keys use a digest and are verified against the PDF lineage.
 pub(crate) fn transaction_token(key: &str) -> String {
     let encoded = hex::encode(key);
     if ".promotion-".len() + encoded.len() + 1 + 36 <= crate::config::NAME_MAX {
@@ -53,8 +38,6 @@ pub(crate) fn transaction_token(key: &str) -> String {
     }
 }
 
-/// A PDF offered for storage and where it came from. `filename` is the name the PDF was
-/// offered under, if any.
 pub struct Upload {
     pub pdf: Staged,
     pub filename: Option<String>,
@@ -62,7 +45,6 @@ pub struct Upload {
     pub title_hint: String,
 }
 
-/// What Retrieve metadata gives an item: title, authors in order, year and abstract where known.
 pub struct ResolvedMetadata {
     pub title: String,
     pub authors: Vec<String>,
@@ -70,32 +52,23 @@ pub struct ResolvedMetadata {
     pub abstract_: Option<String>,
 }
 
-/// A capture's result: the stored item, the SHA-256 of the file as stored, and whether the same
-/// original bytes were already stored.
 pub struct Captured {
     pub item: StoredItem,
     pub stored_sha256: String,
     pub existing: bool,
 }
 
-/// A reader save's result.
 pub enum Replacement {
     Replaced,
-    /// The stored file no longer holds the bytes the save was made from.
-    Stale {
-        stored_sha256: String,
-    },
-    /// The bytes do not carry the provenance embedded in the stored file.
+    Stale { stored_sha256: String },
     ProvenanceMismatch,
 }
 
-/// A restore's result: the PDF written back, or one already stored under the key.
 pub enum Restoration {
     Restored { stored_sha256: String },
     Present,
 }
 
-/// A stored file as opened, with the SHA-256 of what it holds: the entity tag of its URL.
 pub struct OpenedPdf {
     pub file: tokio::fs::File,
     pub sha256: String,
@@ -104,17 +77,13 @@ pub struct OpenedPdf {
 pub(crate) struct Inner {
     pub(crate) root: PathBuf,
     pub(crate) python: Python,
-    /// What each `<key>.pdf` file said about itself when last read, by file name. Held for a
-    /// whole refresh, so concurrent requests never read the same PDF twice.
     pub(crate) reads: Mutex<HashMap<String, CachedRead>>,
-    /// Held while a new PDF takes its key, so two PDFs never take one key.
     placing: Mutex<()>,
     keys: std::sync::Mutex<HashMap<Key, Arc<Mutex<()>>>>,
     hashes: std::sync::Mutex<HashMap<Key, (Signature, String)>>,
     metadata_writes: std::sync::Mutex<HashMap<Key, MetadataWrites>>,
 }
 
-/// A stored file that differs from each of BASES only by the metadata the store wrote into it.
 struct MetadataWrites {
     stored_sha256: String,
     bases: HashSet<String>,
@@ -135,7 +104,6 @@ impl From<&StoredItem> for ResolvedMetadata {
     }
 }
 
-/// The Python command that prints the PDF at PATH with METADATA, its title from SOURCE.
 fn metadata_args(path: &Path, source: TitleSource, metadata: &ResolvedMetadata) -> Vec<String> {
     let mut args = vec!["embed-metadata".to_string()];
     args.extend(
@@ -164,14 +132,12 @@ pub struct Store {
     pub(crate) inner: Arc<Inner>,
 }
 
-/// Where a new file goes: onto a free path only, or over the file there.
 #[derive(Clone, Copy)]
 enum Placement {
     New,
     Over,
 }
 
-/// A new, empty, unique temporary file in DIRECTORY, removed when dropped.
 fn temporary(directory: &Path) -> std::io::Result<NamedTempFile> {
     tempfile::Builder::new()
         .prefix(".")
@@ -197,7 +163,6 @@ pub(crate) fn test_gate(variable: &str) -> std::io::Result<()> {
     Ok(())
 }
 
-/// BYTES written to a unique temporary file in DIRECTORY and synced to disk.
 fn staged(directory: &Path, bytes: &[u8]) -> std::io::Result<TempPath> {
     let mut file = temporary(directory)?;
     file.write_all(bytes)?;
@@ -205,11 +170,8 @@ fn staged(directory: &Path, bytes: &[u8]) -> std::io::Result<TempPath> {
     Ok(file.into_temp_path())
 }
 
-/// The first bytes of a body that `layout::is_pdf` looks at.
 const HEAD: usize = PDF_HEADER_WINDOW + b"%PDF-".len();
 
-/// A body streamed to a unique temporary file and synced, with its SHA-256 and its first
-/// bytes. The file is removed when this is dropped.
 pub struct Staged {
     path: TempPath,
     pub sha256: String,
@@ -221,19 +183,16 @@ impl Staged {
         &self.path
     }
 
-    /// Whether the body is a PDF: `%PDF-` starts within its first 1024 bytes.
     pub fn is_pdf(&self) -> bool {
         is_pdf(&self.head)
     }
 }
 
-/// Why a body was not staged: its source failed, or the disk did.
 pub enum StageFailure<E> {
     Read(E),
     Write(std::io::Error),
 }
 
-/// Streams CHUNKS to a unique temporary file in DIRECTORY, hashing them as they are written.
 pub async fn stage<E>(
     directory: &Path,
     chunks: impl Stream<Item = Result<Bytes, E>>,
@@ -259,7 +218,6 @@ pub async fn stage<E>(
     })
 }
 
-/// The file at PATH, outside the root, staged into DIRECTORY.
 pub async fn stage_file(
     directory: &Path,
     path: &Path,
@@ -270,7 +228,6 @@ pub async fn stage_file(
     stage(directory, ReaderStream::new(file)).await
 }
 
-/// Renames a staged file to PATH and syncs the directory, so the new name survives a crash.
 fn commit(staged: TempPath, path: &Path, placement: Placement) -> std::io::Result<()> {
     let directory = path.parent().expect("a written file lies in a directory");
     std::fs::create_dir_all(directory)?;
@@ -329,7 +286,6 @@ pub async fn blocking<T: Send + 'static>(
         .map_err(AppError::store_failed)
 }
 
-/// Moves PATHS to the desktop trash, in order.
 async fn trash_all(paths: Vec<PathBuf>) -> AppResult<()> {
     tokio::task::spawn_blocking(move || trash::delete_all(paths))
         .await
@@ -380,7 +336,6 @@ impl Store {
         }
     }
 
-    /// The store over a bucket's root, running the bucket's Python environment.
     pub fn configured(config: &BucketConfig) -> Self {
         let timeout = Duration::from_secs(config.app.store.command_timeout_seconds.get());
         Self::new(
@@ -401,7 +356,6 @@ impl Store {
         &self.inner.python
     }
 
-    /// The number of annotations a reader made in the PDF at PATH, any PDF, stored or not.
     pub async fn annotations(&self, path: &Path) -> AppResult<u64> {
         let args = [
             "annotations".to_string(),
@@ -411,9 +365,6 @@ impl Store {
         Ok(self.python().json(&args).await?)
     }
 
-    /// The stored PDF for a key, or `None` when the text is no key or names no stored PDF. Only
-    /// the operating system's answer that no file is there (ENOENT, ENOTDIR from stat(2), or a
-    /// stat of something else) is `None`; any other error is a failure of the check.
     pub fn pdf_path(&self, key: &str) -> AppResult<Option<PathBuf>> {
         Ok(self
             .stored_key(key)?
@@ -444,7 +395,6 @@ impl Store {
             .ok_or_else(|| AppError::unknown_item(key))
     }
 
-    /// Held for every change to KEY's files.
     async fn lock(&self, key: &Key) -> OwnedMutexGuard<()> {
         let lock = Arc::clone(
             self.inner
@@ -457,8 +407,6 @@ impl Store {
         lock.lock_owned().await
     }
 
-    /// SOURCE with PROVENANCE embedded, written by the Python command to a staged file in the
-    /// root, with the SHA-256 of what it wrote.
     async fn embedded(
         &self,
         source: &Path,
@@ -515,7 +463,6 @@ impl Store {
         Ok((output, sha256))
     }
 
-    /// The stored item whose PDF was captured from these original bytes, if any.
     async fn holding(&self, original_sha256: &str) -> AppResult<Option<StoredItem>> {
         Ok(self
             .items()
@@ -544,11 +491,6 @@ impl Store {
         }
     }
 
-    /// Stores an upload with its provenance embedded, under the first free key its file name
-    /// gives: a key is free when no stored PDF has it and HELD, the keys the filing and the
-    /// index export still list, does not contain it. The same original bytes already stored
-    /// under any key are that item, whatever URL they came from. The PDF URL is recorded without
-    /// its tracking parameters.
     pub async fn capture(&self, upload: &Upload, held: &BTreeSet<String>) -> AppResult<Captured> {
         if !upload.pdf.is_pdf() {
             return Err(not_a_pdf(
@@ -563,9 +505,6 @@ impl Store {
             .await
     }
 
-    /// Replaces one paper directory with the selected arXiv PDF at a single rename commit point.
-    /// Independently authored files travel to the new directory; the old PDF and its extraction
-    /// leave the active store together.
     pub async fn replace_from_arxiv(
         &self,
         upload: &Upload,
@@ -839,8 +778,6 @@ impl Store {
         )))
     }
 
-    /// Opens KEY's stored PDF with the SHA-256 of what the opened file holds, cached per file
-    /// so that range requests do not hash the file again.
     pub async fn open(&self, key: &str) -> AppResult<Option<OpenedPdf>> {
         let Some(key) = Key::parse(key) else {
             return Ok(None);
@@ -877,8 +814,6 @@ impl Store {
         Ok(Some(OpenedPdf { file, sha256 }))
     }
 
-    /// Whether KEY's file, hashing to STORED_SHA256, differs from the bytes BASE_SHA256 names
-    /// only by metadata the store wrote into it.
     fn only_metadata_since(&self, key: &Key, stored_sha256: &str, base_sha256: &str) -> bool {
         self.inner
             .metadata_writes
@@ -890,8 +825,6 @@ impl Store {
             })
     }
 
-    /// Notes that KEY's file, now hashing to STORED_SHA256, is the file BASE_SHA256 named with
-    /// metadata written into it.
     fn metadata_written(&self, key: &Key, base_sha256: String, stored_sha256: String) {
         let mut writes = self
             .inner
@@ -912,10 +845,6 @@ impl Store {
         );
     }
 
-    /// Replaces KEY's stored PDF with BYTES (the reader's save, annotations included) when the
-    /// new bytes carry the provenance embedded in it and the stored file hashes to BASE_SHA256,
-    /// the bytes the save was made from. A stored file that differs from those bytes only by
-    /// metadata the store wrote since takes the save with that metadata written into it again.
     pub async fn replace(
         &self,
         key: &str,
@@ -994,7 +923,6 @@ impl Store {
         Ok(Replacement::Replaced)
     }
 
-    /// Records METADATA, its title from SOURCE, inside KEY's stored PDF.
     pub async fn record_metadata(
         &self,
         key: &str,
@@ -1017,8 +945,6 @@ impl Store {
         self.require_stored(&key).await
     }
 
-    /// Stores PDF, re-downloaded for a lost PDF, under KEY with the provenance recorded at
-    /// capture. PDF must be the recorded original; a PDF already under KEY is left alone.
     pub async fn restore(
         &self,
         key: &str,
@@ -1061,7 +987,6 @@ impl Store {
         Ok(Restoration::Restored { stored_sha256 })
     }
 
-    /// Moves KEY's complete document directory to the desktop trash; answers the names moved.
     pub async fn remove(&self, key: &str) -> AppResult<Vec<String>> {
         let key = self.existing_key(key)?;
         let _key = self.lock(&key).await;
@@ -1279,7 +1204,6 @@ impl Store {
         Ok(())
     }
 
-    /// Called only under the organization root lock, which excludes live promotions.
     pub(crate) async fn clean_pending_promotions(&self) -> AppResult<()> {
         let root = self.root();
         for entry in std::fs::read_dir(root)? {
@@ -1379,8 +1303,6 @@ impl Store {
         self.clean_pending_replacements().await
     }
 
-    /// Complete or discard an interrupted same-key arXiv replacement. A hidden old directory
-    /// is retired only after its independent files have moved into the current paper directory.
     pub(crate) async fn clean_pending_replacements(&self) -> AppResult<()> {
         let root = self.root();
         for entry in std::fs::read_dir(root)? {
@@ -1458,11 +1380,6 @@ impl Store {
         self.clean_pending_linked_retirements().await
     }
 
-    /// Places a finished extraction beside KEY's PDF: ARTIFACTS (if any) becomes
-    /// `<key>.extraction/` and MARKDOWN becomes `<key>.md`, last, since the Markdown marks a
-    /// complete extraction. Each path swaps in one atomic step, so the previous part stays
-    /// readable until its successor is in place; the previous parts then go to the desktop
-    /// trash. Staging and destination share one filesystem, so each move is a rename.
     pub async fn place_extraction(
         &self,
         key: &str,
@@ -1487,8 +1404,24 @@ impl Store {
         .await
     }
 
-    /// KEY's first page WIDTH pixels wide, as a PNG. The key's lock is held while it renders, so
-    /// a removal waits for the render, and a render after a removal finds no item.
+    pub async fn record_enrichment_failure(
+        &self,
+        item: &StoredItem,
+        reason: &str,
+    ) -> AppResult<()> {
+        let key = self.existing_key(&item.key)?;
+        let _guard = self.lock(&key).await;
+        let current = self.item(key.as_str()).await?;
+        if current.as_ref().map(|entry| &entry.stored.provenance) == Some(&item.provenance) {
+            let directory = layout::document_dir(self.root(), &key);
+            let failure = staged(&directory, reason.as_bytes())?;
+            failure
+                .persist(directory.join(crate::config::ENRICHMENT_FAILURE))
+                .map_err(|error| AppError::internal(error.error))?;
+        }
+        Ok(())
+    }
+
     pub async fn thumbnail(&self, key: &str, width: u32) -> AppResult<Vec<u8>> {
         let _key = self.lock(&self.existing_key(key)?).await;
         let key = self.existing_key(key)?;
@@ -1503,7 +1436,6 @@ impl Store {
         Ok(self.inner.python.run(&args).await?)
     }
 
-    /// KEY's text, every page after a marker line, or only PAGE (from 1).
     pub async fn text(&self, key: &str, page: Option<u32>) -> AppResult<String> {
         let _key = self.lock(&self.existing_key(key)?).await;
         let key = self.existing_key(key)?;
@@ -1522,7 +1454,6 @@ impl Store {
     }
 }
 
-/// A failed page command: a page the PDF lacks is the caller's mistake, the rest the store's.
 fn page_failure(failure: PdfFailure) -> AppError {
     match failure {
         PdfFailure::Crashed { status, stderr } if status.code() == Some(PAGE_OUT_OF_RANGE_EXIT) => {
@@ -1532,8 +1463,6 @@ fn page_failure(failure: PdfFailure) -> AppError {
     }
 }
 
-/// Writes BYTES to PATH, a file outside the root (a cache), as a synced temporary file renamed
-/// into place.
 pub async fn write_file(path: PathBuf, bytes: Vec<u8>) -> AppResult<()> {
     blocking(move || {
         let directory = path.parent().expect("a written file lies in a directory");
