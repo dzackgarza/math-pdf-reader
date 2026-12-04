@@ -10,11 +10,12 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { z } from "zod";
-import { LibraryPayloadSchema } from "../src/contract/library";
+import { ArxivSearchResponseSchema, LibraryPayloadSchema } from "../src/contract/library";
 import { AiSessionSchema } from "../src/contract/ai";
 import { CONFIG_PATH, loadAppConfig } from "../src/contract/config";
 import { ExtractionOutcomeSchema } from "../src/contract/extraction";
 import { closedPortUrl, serveBucket } from "./bucket";
+import { recordMetadata } from "./store";
 
 const MessagesSchema = z.object({
   data: z.array(
@@ -55,6 +56,28 @@ test("the assistant inspects the original PDF with the shell and discovers a new
   const config = loadAppConfig(CONFIG_PATH);
   const aiPort = freePort();
   config.ai.port = aiPort;
+  let replacement: Uint8Array<ArrayBuffer> | undefined;
+  const publisher = Bun.serve({
+    hostname: "127.0.0.1",
+    port: 0,
+    fetch(request) {
+      const path = new URL(request.url).pathname;
+      if (path === "/api/query") {
+        return new Response('<feed xmlns="http://www.w3.org/2005/Atom"><entry><id>http://arxiv.org/abs/1234.5678v1</id><title>Lecture Notes</title><published>2024-01-01T00:00:00Z</published><author><name>An Author</name></author></entry></feed>');
+      }
+      if (path === "/pdf/1234.5678v1" && replacement) {
+        return new Response(replacement, { headers: { "Content-Type": "application/pdf" } });
+      }
+      return new Response(null, { status: 404 });
+    },
+  });
+  config.arxiv = {
+    api_url: new URL("/api/query", publisher.url).href,
+    abs_url: new URL("/abs/", publisher.url).href,
+    pdf_url: new URL("/pdf/", publisher.url).href,
+    e_print_url: new URL("/e-print/", publisher.url).href,
+    request_interval_seconds: 0,
+  };
   const marker = `pdf-bucket-live-discovery-${randomUUID()}`;
   const passage = `The lattice $Z^2$ has determinant 1. Source verification: ${marker}`;
   const manifestPath = join(root, "extractions.json");
@@ -138,9 +161,9 @@ test("the assistant inspects the original PDF with the shell and discovers a new
         headers: { ...init?.headers, Authorization: authorization },
       });
 
-    async function ask(text: string) {
+    async function ask(text: string, chat = sessionID) {
       const prompt = await assistantRequest(
-        `/api/session/${sessionID}/prompt`,
+        `/api/session/${chat}/prompt`,
         {
           method: "POST",
           headers: { "Content-Type": "application/json" },
@@ -149,7 +172,7 @@ test("the assistant inspects the original PDF with the shell and discovers a new
       );
       expect(prompt.status).toBe(200);
       const waited = await assistantRequest(
-        `/api/experimental/session/${sessionID}/wait`,
+        `/api/experimental/session/${chat}/wait`,
         {
           method: "POST",
           signal: AbortSignal.timeout(300_000),
@@ -157,7 +180,7 @@ test("the assistant inspects the original PDF with the shell and discovers a new
       );
       expect(waited.status).toBe(204);
       const messages = await assistantRequest(
-        `/api/session/${sessionID}/message?type=assistant&order=desc&limit=1`,
+        `/api/session/${chat}/message?type=assistant&order=desc&limit=1`,
       );
       expect(messages.status).toBe(200);
       return MessagesSchema.parse(await messages.json()).data.flatMap(
@@ -274,7 +297,35 @@ test("the assistant inspects the original PDF with the shell and discovers a new
     expect(discoveryAnswer).toContain(marker);
     expect(discoveryAnswer).toContain(accession);
     expect(shellReads.length).toBeGreaterThan(0);
+    await recordMetadata(root, "long-notes", "resolver", { title: "Lecture Notes", authors: ["An Author"], year: 2024 });
+    const search = await app.request("/api/items/long-notes/arxiv", { method: "POST" });
+    const [candidate] = ArxivSearchResponseSchema.parse(await search.json()).matches;
+    expect(candidate?.id).toBe("1234.5678");
+    const promote = () => app.request("/api/items/long-notes/arxiv/promote", {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(candidate),
+    });
+    const chatUrl = async () => {
+      const response = await app.request("/api/ai/session", {
+        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ key: "long-notes" }),
+      });
+      return AiSessionSchema.parse(await response.json()).sessionUrl;
+    };
+    expect((await promote()).status).toBe(422);
+    expect(await chatUrl()).toBe(addresses.sessionUrl);
+    const editionNumber = String(randomInt(1000000, 10000000));
+    const edition = Bun.spawnSync([join(import.meta.dir, "../.venv/bin/python"), join(fixtures, "assistant-scan.py"), join(fixtures, "long-notes.pdf"), editionNumber]);
+    expect(edition.exitCode).toBe(0);
+    replacement = new Uint8Array(edition.stdout);
+    expect((await promote()).status).toBe(200);
+    const newUrl = await chatUrl();
+    expect(newUrl).not.toBe(addresses.sessionUrl);
+    const newId = newUrl.split("/session/").at(-1)!;
+    const answer = await ask("Inspect the scanned cover of the current PDF using pdftoppm and tesseract. What catalog number is printed there?", newId);
+    expect(answer.filter((part) => part.type === "text").map((part) => part.text).join(" ")).toContain(editionNumber);
+    expect((await promote()).status).toBe(200);
+    expect(await chatUrl()).toBe(newUrl);
   } finally {
+    publisher.stop(true);
     try {
       await app.stop();
     } finally {
