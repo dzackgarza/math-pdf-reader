@@ -61,9 +61,8 @@ stored PDF
   embedded provenance apart from its local address (FR-005).
 - **Principles II-V**: no obligation in this feature; features 001, 004, 005 and 009
   own them.
-- **Development Workflow**: each new failure test fails before its fix. A user-visible
-  change is complete only after `scripts/launch` installs the build and the behaviour
-  is checked on port 8770.
+- **Development Workflow**: each new failure test fails before its fix. CI runs
+  the desktop and server acceptance cases for user-visible changes.
 - **Fail loudly**: the launcher and the window report each failure. Neither falls back
   to an old build or a blank page.
 

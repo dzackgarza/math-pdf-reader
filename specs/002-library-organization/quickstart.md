@@ -17,14 +17,14 @@ just test-prepare web
 just test-file tests/library-e2e.test.ts 'the row context menu adds a tag and files into a new collection'
 ```
 
-## Check the installed app
+## CI acceptance
 
-1. Run `just provision`.
-2. Open the library on port 8770.
-3. Click each quick filter. Each shows only matching PDFs; a second click clears it.
-4. Select a PDF. The inspector shows its source, mirrors and last check.
-5. Open Collections, open a collection, set a description and Keep offline. The activity list
-   records the change.
+`tests/library-e2e.test.ts` checks every quick filter and its second-click reset in
+`the Library entry counts the PDFs; each quick filter shows exactly the PDFs it names, says so when none match, and a second click clears it`.
+The same file checks source and mirror status in
+`Verify marks a PDF whose URL no longer serves it Offline; a mirror that serves it keeps it Cached`.
+`collection cards show counts and pins; a collection keeps a description, Keep offline and its activity; New Topic tags the chosen rows`
+checks collection editing and activity. CI runs these cases through `just test-ci`.
 
 ## How the library UI tests work
 

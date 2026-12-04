@@ -20,15 +20,23 @@ just test-desktop test_one_press_on_the_highlight_tool_takes_the_highlighter_and
 CI runs complete acceptance through `just test-ci`. Neither focused invocation
 builds or provisions the app.
 
-## Check in the provisioned app
+## CI acceptance
 
-After `just provision`, with the app on port 8770:
+`tests/library-e2e.test.ts` checks page addresses, reloads, out-of-range pages,
+search, outline jumps, highlights, and note creation, edits and deletion. The
+cases are `the page in the address wins over the recorded reading position, on open and on reload`,
+`a page outside the PDF, or a fragment that names no page, says so and opens and records page 1`,
+`in the reader Ctrl+F puts the cursor in the search field, and Enter and Shift+Enter step through the matches`,
+`back returns to the place inside the page an outline entry or a search match left, and rapid back and forward end where they were sent`,
+`a right-click on selected text keeps the selection, and the highlight in its menu highlights it`,
+and the three `a text note` cases.
+`tests/desktop_workflow.py` checks tool selection in
+`test_one_press_on_the_highlight_tool_takes_the_highlighter_and_opens_nothing`
+and keyboard focus in
+`test_keys_reach_the_reader_opened_from_the_library_before_any_click_in_it`.
+CI runs these cases through `just test-ci`.
 
-1. Open `http://127.0.0.1:8770/read/<key>#page=3`. Page 3 shows. Scroll to page 5; the address
-   reads `#page=5`. Reload; page 5 shows.
-2. Open `#page=9999`. A message names the page as outside the PDF, and page 1 shows.
-3. Ctrl+F, type a word, press Enter; the next match shows. Open the outline and press an entry.
-4. Select text, right-click, press Highlight. Write a note with the text tool. Close and reopen
-   the PDF; both are there. Edit the note's text, delete the highlight, reopen; the change holds.
-5. Select the highlight tool in Annotate mode; no options popup stays over the page.
-6. Open a PDF from the library and press PageDown before any click; the PDF scrolls.
+Highlight persistence and deletion still need an automated CI case. Until
+then, select text, right-click and highlight it. Write a note with the text
+tool. Close and reopen the PDF and check both. Edit the note, delete the
+highlight, reopen and check that the edit and deletion remain.

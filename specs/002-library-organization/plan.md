@@ -55,7 +55,7 @@ editing from the same stale copy both land
 | I. Provenance travels with the PDF | Pass | The library reads provenance back from each PDF (`tests/library-api.test.ts:106`). The filing never holds provenance. |
 | II–V (extraction, sources, assistant) | Not affected | This feature reads extraction state for display only. |
 | Development Workflow: failing focused test first | Applies to Phase 7 | Each open task starts with a failing test through the library UI or the HTTP API. |
-| Development Workflow: installed app verification | Applies to Phase 7 | User-visible changes are verified with `just provision` and the app on port 8770. |
+| Development Workflow: CI acceptance | Applies to Phase 7 | The library UI cases run in CI through `just test-ci`. |
 | AGENTS.md invariant 7 (wiring only) | Pass | The table, sidebar and inspector are the reused library components; no new component is needed for the gaps. |
 
 ## Project Structure

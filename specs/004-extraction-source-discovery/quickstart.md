@@ -44,8 +44,8 @@ just test-ci
 The commit and push hooks check syntax. They do not run this acceptance command;
 the edit loop selects one affected case with the shared 60-second process budget.
 
-Do not run manual provisioning for this feature. User-visible runtime verification uses the
-normal launcher after implementation.
+The capture and promotion case in `tests/server-extractions.test.ts` checks
+automatic extraction in the paper directory without a user extraction request.
 
 The discovery fixture corpus contains at least 20 known matches. The test asserts that at
 least 19 rank in the accepted candidate set and records the elapsed time from extraction

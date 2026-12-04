@@ -38,18 +38,16 @@ rebuild exits 1 and never starts the installed binary.
 CI runs the full runtime acceptance through `just test-ci`; focused commands retain
 their complete logs and do no implicit sync, compilation or installation.
 
-## Installed checks (port 8770)
+## CI acceptance
 
-1. Run `just provision`, then start the app with `pdf-bucket`. The window shows the
-   library and `curl -s http://127.0.0.1:8770/status` reports `"ready":true`.
-2. Capture one fixture PDF with `curl -F pdf=@tests/fixtures/problem-set.pdf ...
-   /capture-bytes`. The window opens it in a tab. Open the returned `reader_url` in a
-   browser, reload it, and check that the same paper renders.
-3. In the reader, press Copy PDF link and check that it gives the original URL, not
-   the local address.
-4. Make an uncommitted edit that breaks the build (for example a syntax error in
-   `server/src/reader.rs`), then run `pdf-bucket`. The build terminal shows the error,
-   a critical notification appears, and no window opens. Revert the edit.
-5. With the app stopped, hold the port (`python -m http.server 8770 --bind 127.0.0.1`),
-   then start the app. The window shows "Math PDF Reader is not serving" and names the
-   origin and the OS error.
+`tests/server-capture.test.ts` checks the PDF address, reader address and citation
+tags in `a captured PDF is served at its PDF URL and read back into a reader page with citation tags`.
+`tests/library-e2e.test.ts` checks that capture opens a tab and that Copy PDF link
+returns the captured URL. `tests/desktop_workflow.py` checks the rendered PDF
+after reload and the port conflict in
+`test_a_captured_reader_address_draws_its_pdf_in_the_window_and_again_after_reload`
+and `test_a_port_already_taken_shows_math_pdf_reader_is_not_serving_in_its_window`.
+
+`tests/launch.test.ts` checks the build-failure terminal, critical notification,
+exit status and absence of an app launch in
+`a failed rebuild keeps its output in a terminal that waits for Enter, sends a critical notification, exits 1 and starts no app`.

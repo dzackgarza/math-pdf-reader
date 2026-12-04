@@ -25,23 +25,16 @@ The checks MUST establish:
   paper moves there with its session ID intact. A legacy ID with no recorded
   provenance receives no page updates. Opening the paper creates a fresh chat.
 
-## Provisioned validation
+## CI acceptance
 
-Run `just provision` and open the reader on port 8770.
-
-## Acceptance scenarios
-
-1. Open a PDF-only paper. Inspect the session location and confirm that the current
-   PDF is present and readable. If the configured tools cannot read its content,
-   the assistant reports that limitation.
-2. Open an enriched paper. Ask for a passage that requires searching the Markdown.
-   Observe a shell command run from the paper directory and verify the answer
-   against the passage read there.
-3. Display a page whose text layer garbles a formula. Check the reported page number
-   and the label on any snippet. Ask about the formula and compare the answer with
-   the PDF or the structured extraction.
-4. Place an unregistered artifact with unique contents in the directory after the
-   chat opens. Verify that the same conversation reads it and returns those contents.
+`tests/server-ai.test.ts` checks the session directory, failed text hint,
+page report, and artifact discovery. `tests/server-ai-live.ts` checks that an
+assistant reads the PDF with its shell and finds a new artifact in the same chat.
+For enriched Markdown, open the paper, ask for a passage that requires searching
+the Markdown, and compare the answer with the shell read from its directory.
+For a garbled formula, display its page, check the reported page and snippet
+label, then compare the answer with the PDF or structured extraction. These
+answer checks still need automated assertions.
 
 For URL import, run
 `just test-file tests/server-import.test.ts "Import URL stores a PDF URL and follows an abstract page's citation_pdf_url"`.
@@ -59,11 +52,33 @@ behavior changes.
 A failed hint still delivers the recorded page to the chat. Missing and damaged
 PDF failures produce distinct session errors.
 
-## Replacement and enrichment in the installed reader
+## Replacement and enrichment
 
-Use disposable papers with a known arXiv match and distinguishable passages. Start from the final provisioned revision on port 8770 with the configured assistant and an eligible extraction provider available.
+`tests/server-ai.test.ts` checks that an arXiv replacement routes page reports
+to the current edition's chat and leaves the previous chat unchanged.
+`tests/server-sources.test.ts` checks failed downloads, successful replacement and
+repeat selection of the same version. An automated live case still needs to
+compare a replacement-specific answer with the replacement PDF and check an
+answer based on newly published extraction in the existing chat.
 
-1. For the failed-download case, capture a disposable PDF and set its metadata to the withdrawn paper “Erdős Distance Problem in $\mathbb{R}^d$” by Esen Aksoy Yazici. Open its chat, record its session ID, and ask about a passage. Find and select arXiv 2002.01248v3. Verify that discovery returns the version and replacement reports `422 no_pdf_at_url` with HTTP 404 for that version’s PDF URL. Reopen the chat, verify the earlier exchange, and navigate to a different page. Check that the same session receives the displayed page. An arXiv search refusal occurs before the download and leaves this case unverified.
-2. For success, use a separate disposable capture with a downloadable match. Open the captured edition’s chat and complete replacement. Navigate before opening a chat and check that the captured session receives no page update. Open the assistant at the same library address. Verify a new session ID, ask about an arXiv-only passage, and compare the answer with that edition. Navigate again and check both sessions’ reader-view entries for the destination of the page update.
-3. Repeat selection of the same arXiv version. Verify that the session ID and the earlier arXiv answer persist.
-4. With the chat open, run extraction from the app. After success ask for a passage unique to the published extraction without giving its path. Verify the answer, the file read and the unchanged session ID.
+Until that case exists, use disposable captures with distinguishable passages
+and a known arXiv match:
+
+1. For a failed download, set a disposable paper's metadata to the withdrawn
+   paper “Erdős Distance Problem in $\mathbb{R}^d$” by Esen Aksoy Yazici.
+   Open its chat, record the session ID and ask about a passage. Select
+   arXiv 2002.01248v3. Check that replacement reports
+   `422 no_pdf_at_url` with HTTP 404 for its PDF URL. Reopen the chat and
+   verify the earlier exchange. Navigate to another page and check that the
+   same session receives it.
+2. For a successful replacement, open a separate captured paper's chat.
+   Replace its PDF, navigate before opening a new chat and check that the
+   captured session receives no page update. Reopen the assistant at the same
+   library address, verify a new session ID, ask about a passage unique to
+   the arXiv edition and compare the answer with that PDF. Navigate again
+   and inspect both sessions' reader-view entries.
+3. Repeat selection of the same arXiv version. Check that the session ID and
+   earlier arXiv answer remain.
+4. With the chat open, run extraction. Ask for a passage unique to its
+   published file without giving the path. Check the answer, file read and
+   session ID.

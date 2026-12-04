@@ -32,13 +32,15 @@ Expected: each paper becomes its own Zotero item with one "Full Text PDF". Send 
 makes a standalone attachment with no parent. Send to Zotero and Extract stops at the first
 plugin that succeeds and attaches `<ZoteroKey>_extracted.md`.
 
-## Installed app (port 8770)
+## CI acceptance
 
-1. Capture a PDF, read it, file it and extract it. In Zotero, confirm no new item.
-2. Select a collection in Zotero. Press **Send to Zotero** in the inspector. Confirm the item
-   is in that collection with one PDF, and is gone from the bucket.
-3. Quit Zotero and send another paper. Confirm the inspector's alert says "Zotero is not
-   running: start Zotero" and the paper still opens.
-4. Open `/read/<key>` in a browser with the Zotero Connector and save. Confirm the item takes
-   the page's title and the PDF.
-5. Move each test item to Zotero's trash.
+`tests/server-send.test.ts` checks that capture, reading, annotation, extraction
+and filing make no Zotero write. Its selected-collection send case checks the PDF
+attachment and collection. `tests/library-e2e.test.ts` checks the inspector
+send and the unavailable-Zotero alert. The real Zotero suite
+(`just test-zotero-live`) removes its test items.
+
+`scripts/connector_save.py` exercises the unmodified browser Zotero Connector
+and prints the saved item and PDF attachment. Its title and PDF assertions
+still need a CI case. Until then, open `/read/<key>` in a browser with the
+Zotero Connector and save. Confirm the item takes the page's title and PDF.

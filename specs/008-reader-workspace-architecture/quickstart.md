@@ -1,24 +1,24 @@
 # Quickstart: Reader Workspace Validation
 
-Run each check on the provisioned app (`just provision`, port 8770) after the last change
-it covers. The automated forms live in `tests/library-e2e.test.ts`.
+CI runs the following `tests/library-e2e.test.ts` cases through `just test-ci`.
+The case names below identify the automated form of each reader action.
 
-1. **Two papers (US1/AC1, AC2, SC-001, SC-005).** Open paper A at page 3, zoom 150%.
-   Open paper B at page 5, zoom 80%. Switch A, B, Library, A, B. Each shows its own page
-   and zoom. Each switch shows the page in under 2 s.
-2. **Sleep (US1/AC3).** Open six papers. The tab shown longest ago sleeps. Show it. It
-   opens at the same page, place and zoom.
-3. **Active document (US2/AC2, SC-002).** Open A from the library, then show B by its
-   tab. The tab row, the address and the library agree that B is active.
-4. **Close (US2/AC3).** Write a note in A and close its tab. Reopen A: the note is there
-   and the library shows its last viewed page.
-5. **Address (FR-006).** In a reader tab, go to page 7. The window address names the
-   paper and page 7. Open that address in a new window: it shows page 7.
-6. **Save and conflict (US3/AC1, AC2).** Write a note: it saves. Change the PDF from a
-   second view, then write a note in the first: an alert shows the conflict and no bytes
-   are overwritten.
-7. **Reload (US3/AC3, FR-009).** With two tabs open, reload the window. The tabs come
-   back at their pages and zoom, with notes present.
+- **Two papers and switching (US1/AC1, AC2, SC-001, SC-005):**
+  `two open PDFs keep their own page and zoom through switches between them and the Library, and each switch shows its PDF within 2 s`.
+- **Sleep (US1/AC3):**
+  `past five PDF tabs the one shown longest ago sleeps, its PDF closed in the viewer, and wakes at the same place and zoom when shown; Sleep Tab in a tab's menu puts that tab to sleep, showing the tab to its right in place of the one shown`.
+- **Active document (US2/AC2, SC-002):**
+  `a PDF shown from its library row or from its tab is the one tab selected, the one PDF the viewer shows, at its own page, and the library rows show the pages left`.
+- **Close (US2/AC3):**
+  `closing a PDF's tab right after a note is written saves the note into the PDF first`.
+- **Address (FR-006):**
+  `while a PDF's tab shows, the window's address is that PDF's reader at the page shown; the Library tab gives back the library's own address and view`
+  and `a reader address with a page shows that page in under 5 s`.
+  Opening the copied address in a second window still needs an automated case.
+- **Save and conflict (US3/AC1, AC2):**
+  `a note saved over a PDF changed elsewhere shows the conflict, and closing its tab asks first until the copy is saved over it`.
+- **Reload (US3/AC3, FR-009):**
+  `a reload of the library window gives back its tabs in order, the tab shown at its page and zoom, and the Library when it showed`.
 
 ## How the reader tests in tests/library-e2e.test.ts work
 
