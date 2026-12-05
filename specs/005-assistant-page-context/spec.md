@@ -2,8 +2,11 @@
 
 **Feature Branch**: `005-assistant-page-context`
 **Created**: 2026-11-22
-**Status**: Amended by `009-assistant-document-directory`
-**Input**: Existing assistant behavior and the raw-PDF and page-context contract
+**Status**: Amended by `009-assistant-document-directory`; revised 2026-12-05 for page-anchored extractions
+**Input**: Existing assistant behavior and the raw-PDF and page-context contract.
+Revision input (2026-12-05): the provider reports the PDF page of every extracted block, so the
+app writes the extraction Markdown with page annotations and tells the assistant deterministically
+where the displayed page is, instead of hinting how to find it.
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -26,23 +29,34 @@ invalid extractions.
 
 ### User Story 2 - Ask about the current page (Priority: P1)
 
-The user can ask about the page currently displayed in the reader. The assistant can
-use a short search hint to locate the relevant passage in an
-available structured extraction using its own tools.
+The user can ask about the page currently displayed in the reader, for example
+"What is the verbatim extraction for this page?". When the extraction provider
+reports the PDF page of each block, the extraction Markdown carries a page anchor
+before each page, and the reader view names the exact lines of the displayed page.
+The assistant reads those lines; it does not search for the page. When `<key>.md`
+has no anchor for the displayed page, a text-layer search hint helps the assistant
+locate the passage with its own tools.
 
-**Independent Test**: Display a known page and inspect the context sent for a
-page-specific request.
+**Independent Test**: Publish a page-anchored extraction, record a displayed page,
+and inspect the reader view: the named lines are the section of that page. Repeat
+with an extraction that has no page anchors.
 
 **Acceptance Scenarios**:
 1. **Given** the reader displays page 16, **When** the user asks a question, **Then**
    context states page 16 exactly.
 2. **Given** an authoritative extraction file exists, **When** context is built,
    **Then** the assistant works in its document directory and can search and read the
-   file using its own tools without a source-specific pointer.
-3. **Given** a small PDF text snippet, **When** context is built, **Then** the
-   snippet is labeled only as a search hint and is not the paper text.
-4. **Given** a page-specific request, **When** context is built, **Then** the
-   application does not attempt approximate page-to-extraction mapping.
+   file using its own tools.
+3. **Given** `<key>.md` holds the anchor `<!-- page 16 -->`, **When** context is built
+   for page 16, **Then** it holds the sentence of FR-017 with the first and last line
+   of the page-16 section, and it contains no text-layer search hint.
+4. **Given** no `<key>.md`, or a `<key>.md` without the anchor of the displayed page,
+   **When** context is built, **Then** it holds the sentence
+   `No page-anchored extraction holds page 16.` followed by the search hint of
+   FR-005 or the hint failure.
+5. **Given** a page-specific request, **When** context is built, **Then** the
+   application locates the page only from the provider's page indices, never by
+   matching PDF text.
 
 ### User Story 3 - Receive explicit failures (Priority: P1)
 
@@ -60,11 +74,50 @@ extraction.
 3. **Given** unavailable paper context or an assistant execution failure, **When**
    the request is made, **Then** no success-shaped answer is returned.
 
+### User Story 4 - Read an extraction page by page (Priority: P1)
+
+The user, or the assistant with a shell, can open the Markdown of a MinerU precise or
+Mistral OCR extraction and find each PDF page by its anchor, for example with
+`grep -n '<!-- page 15 -->' <key>.md`.
+
+**Independent Test**: Run the MinerU precise plugin against a stand-in for MinerU's
+API that returns a recorded result and check the anchors and the page sections of
+the written Markdown.
+
+**Acceptance Scenarios**:
+1. **Given** the recorded ten-page MinerU result for a ten-page PDF, **When** the
+   plugin writes the Markdown, **Then** the Markdown holds `<!-- page 1 -->` to
+   `<!-- page 10 -->` in order, each followed by the pieces of the body blocks of that
+   page (FR-018).
+2. **Given** the same result, **When** each anchor line and the blank line after it are
+   removed, **Then** the Markdown equals the `full.md` that MinerU returned, after
+   trailing line breaks are removed from both.
+3. **Given** the recorded two-page MinerU result in which page 2 begins inside the last
+   paragraph of page 1, **When** the plugin writes the Markdown, **Then** the line
+   `<!-- page 2 continues the last text paragraph before this anchor -->` directly
+   follows the line `<!-- page 2 -->`, and page 1 has no such line.
+4. **Given** a PDF that the plugin splits into chunks that start at PDF pages 1 and
+   201, **When** it joins the chunk results, **Then** the anchor of the page with
+   `page_idx` i in the chunk that starts at PDF page s is `<!-- page s+i -->`.
+5. **Given** a result with one body block of each type of FR-018, **When** the plugin
+   writes the Markdown, **Then** each block gives the piece that FR-018 states.
+6. **Given** a result with a body block of a type that FR-018 does not name, **When**
+   the plugin runs, **Then** it exits with an error that names the type and writes no
+   Markdown.
+
 ### Edge Cases
 - A page snippet may contain garbled formulas or figure text.
 - The reader page number may be valid while the extraction has no exact page mapping.
-- An extraction may not contain page markers; the assistant must use the exact page
+- An extraction may not contain page anchors (MinerU flash returns Markdown only;
+  authored arXiv LaTeX has no PDF pages). The assistant then uses the exact page
   number and the hint to locate the passage itself.
+- MinerU merges a paragraph that crosses a page break into one block on the page
+  where it begins. The Markdown keeps that block whole under the earlier page; the
+  marker line of FR-016 tells the reader that the later page continues it. MinerU
+  merges across image, table, chart and code blocks, so a page can begin with a
+  figure and then continue the paragraph; FR-016 covers that page too.
+- A page with no body block (a blank page, or a page whose only paragraph continues
+  an earlier one) still has its anchor; its section may be empty.
 - Generic full-document `pdftotext` or PyMuPDF output is not a structured extraction.
 
 ## Requirements *(mandatory)*
@@ -76,13 +129,18 @@ extraction.
 - **FR-003**: Page context MUST include the exact page number supplied by the reader.
 - **FR-004**: When an authoritative extraction exists, the assistant MUST be able to
   discover, search and read it in the paper's document directory without a
-  source-specific context entry.
-- **FR-005**: Page context MAY include only a small naively extracted PDF snippet as
-  a clearly labeled search hint.
+  catalog of the directory's files. The page locator of FR-017 is the only
+  source-specific entry of the page context.
+- **FR-005**: When `<key>.md` has no anchor for the displayed page, the page context
+  holds the first 500 characters of the page's text layer, labeled
+  `PDF text search hint only (not authoritative source text):`, or, when the text
+  layer cannot be read, `Page search hint unavailable:` and the error. When
+  `<key>.md` has the anchor, the page context holds no hint.
 - **FR-006**: The hint MUST NOT be presented as source text or used in place of
   reading the paper.
 - **FR-007**: The application MUST NOT map pages to extraction locations by matching
-  PDF text.
+  PDF text. It maps a page to extraction lines only through the page anchors that
+  the extraction plugin wrote from the provider's page indices.
 - **FR-008**: Extraction absence MUST leave assistant availability unchanged.
 - **FR-009**: Assistant context endpoints MUST NOT return full-document PDF text as
   the paper source.
@@ -100,11 +158,68 @@ extraction.
   extraction. To read a PDF page, the assistant reads the page itself with its tools
   (for example, it renders the page with `pdftoppm` and reads the image or its OCR). The session instructions
   MUST limit text-layer output to locating a passage.
+- **FR-015**: An extraction plugin whose provider reports the PDF page of each block
+  MUST write its Markdown with the anchor line `<!-- page N -->` before the content
+  of each PDF page N (1-based, numbered over the whole PDF), in page order. Mistral
+  OCR already writes these anchors from the index of each OCR page. MinerU precise
+  writes one anchor for each page that its joined `layout.json` lists in `pdf_info`,
+  in that order, with N = `page_idx` + 1; after the chunk join, `page_idx` counts
+  over the whole PDF. Anchor N heads the body blocks whose `content_list.json`
+  `page_idx` is N-1. MinerU precise writes no other heading; the chunk headers
+  `<!-- pages a-b -->` are gone.
+- **FR-016**: MinerU precise writes the line
+  `<!-- page N continues the last text paragraph before this anchor -->` directly
+  after the anchor of page N when, among the `para_blocks` of page N in
+  `layout.json`, the first block whose type is not `image`, `table`, `chart` or
+  `code` carries `lines_deleted: true`. MinerU sets that flag when it moves the lines
+  of the block into a `text`, `ref_text` or `list` block on an earlier page, and it
+  merges across image, table, chart and code blocks only (MinerU 3.4.4,
+  `mineru/backend/utils/para_block_utils.py`: `TEXT_MERGE_TRANSPARENT_TYPES`,
+  `_merge_text_block`, `_merge_ref_text_list_block`).
+- **FR-017**: When `<key>.md` holds the line `<!-- page N -->` for the displayed page
+  N, the page context MUST hold the sentence
+  `Lines A-B of <key>.md are the extraction of page N.`, where A is the 1-based line
+  number of that anchor and B is the line number of the last line before the next
+  line of the form `<!-- page M -->`, or of the last line of the file.
+- **FR-018**: For each page of the joined `layout.json`, the first
+  `len(para_blocks)` entries with that `page_idx` in the joined `content_list.json`
+  are its body blocks, in order; the remaining entries are its discarded blocks
+  (`header`, `footer`, `page_number`, `aside_text`, `page_footnote`), which the
+  Markdown leaves out, as MinerU's `full.md` does. A body block becomes one piece:
+  - `text` with `text_level` L: L `#` characters, a space, then `text`;
+  - `text` without `text_level`, `ref_text`, `phonetic`, `equation`: `text`;
+  - `list`: each entry of `list_items` followed by two spaces and a line break;
+  - `image`: the lines `![](img_path)` (when `img_path` is not empty), `content`
+    (when not empty), each entry of `image_caption`, each entry of `image_footnote`;
+  - `chart`: the same, with `chart_caption` and `chart_footnote`;
+  - `table`: the lines of each entry of `table_caption`, then `table_body` (or
+    `![](img_path)` when `table_body` is missing or empty), then each entry of
+    `table_footnote`;
+  - `code`: the lines of each entry of `code_caption`, then `code_body`.
+
+  The lines of a piece are joined with one line break. A piece is stripped of
+  surrounding whitespace, and an empty piece is left out. The anchor, the marker
+  line of FR-016 and the pieces are joined with one blank line between each two,
+  and the file ends with one line break. A body block of any other type stops the
+  plugin with an error that names the type. For text, title, list, equation,
+  reference and phonetic blocks these pieces are the strings that MinerU's `full.md`
+  holds for the same blocks (MinerU 3.4.4,
+  `mineru/backend/vlm/vlm_middle_json_mkcontent.py`, `mk_blocks_to_markdown` and
+  `make_blocks_to_content_list` render both from `merge_para_with_text`); image,
+  chart, table and code pieces follow the rule above, not MinerU's HTML layout.
+- **FR-019**: The session instructions MUST state that the reader-view entry names the
+  lines of the displayed page when `<key>.md` has its anchor, that the line
+  `<!-- page N -->` begins the extraction of PDF page N, and that the marker line of
+  FR-016 means that the page continues the last text paragraph before its anchor.
 
 ### Key Entities
 - **Assistant Session**: User question, original PDF, optional extraction, and
   context state.
-- **Page Context**: Exact displayed page and optional bounded search hint.
+- **Page Context**: The text of the session's `reader-view` entry and of
+  `GET /api/ai/view/{key}`: the exact displayed page, then either the sentence of
+  FR-017 or the sentence of User Story 2, scenario 4, with the hint of FR-005.
+- **Page anchor**: The line `<!-- page N -->` in an extraction's Markdown; the lines
+  after it, up to the next anchor, are the extraction of PDF page N.
 - **Authoritative Extraction**: A complete extraction that its provider contract marks
   authoritative. It is the assistant's reading source when it exists; the original PDF
   stays beside it as the check. The assistant reads authored LaTeX directly for arXiv source and reads the provider’s Markdown for OCR.
@@ -120,7 +235,12 @@ extraction.
   content.
 - **SC-005**: 100% of assistant execution failures produce a distinct explicit error.
 - **SC-006**: 100% of enrichment tests leave the extraction discoverable in the same
-  document directory without adding an extraction pointer to page context.
+  document directory without adding a file catalog to page context.
+- **SC-007**: For 100% of page-context tests with a page-anchored `<key>.md`, the
+  named lines are exactly the section of the displayed page, and the context holds no
+  search hint.
+- **SC-008**: For 100% of MinerU precise plugin tests, every PDF page has exactly one
+  anchor, in page order, numbered over the whole PDF.
 
 ## Assumptions
 - The reader already knows the exact displayed page number.
@@ -128,3 +248,26 @@ extraction.
   limitation when no usable enrichment exists. A page hint cannot supply the answer.
 - The assistant can search or navigate an available authoritative extraction itself.
 - A page hint is optional and subordinate to the original PDF and any extraction.
+- MinerU flash keeps its Markdown without anchors: its vendor command returns
+  Markdown only, with no page index.
+- An extraction published before this revision keeps its Markdown until its next
+  extraction run; the reader view then reports that no page-anchored extraction
+  holds the page.
+
+## Clarifications
+
+### Session 2026-12-05 (coverage scan, answered from evidence)
+
+- Functional scope: page anchors come from provider page indices (MinerU precise
+  `page_idx`, Mistral OCR page index). Providers without page indices are unchanged.
+- Data model: the anchor format is Mistral OCR's existing `<!-- page N -->`, so one
+  locator serves both providers.
+- Interaction: the reader view is text in the assistant's session instructions and
+  in `GET /api/ai/view/{key}`; this revision adds no screen.
+- Non-functional: no timing, retry or scale requirement.
+- Integration: MinerU's `content_list.json` and `layout.json` stay as artifacts,
+  unchanged; only `<key>.md` changes.
+- Edge cases: cross-page paragraphs (FR-016), pages without body blocks, PDFs in
+  chunks (User Story 4), Markdown without anchors (User Story 2, scenario 4).
+- Terminology: "page" is the 1-based PDF page index that the reader reports, never
+  the number printed on the page.

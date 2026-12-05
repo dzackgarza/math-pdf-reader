@@ -30,9 +30,19 @@ it sends `{ "page": N, "pages": M, "edition": provenance }` to
 the page changed. If that edition has since been replaced, the server returns
 `409 stale_pdf` and preserves the reading position and both chats.
 
-`GET /api/ai/view/{key}` returns the recorded page for the assistant.
-Its optional text-layer snippet is a labeled search hint. The assistant uses the
-hint to locate a passage and reads the paper artifact before answering.
+`GET /api/ai/view/{key}` returns the recorded page for the assistant. The
+session's `reader-view` instruction entry carries the same text.
+
+When `<key>.md` holds the anchor `<!-- page N -->` of the recorded page N, the text
+holds `Lines A-B of <key>.md are the extraction of page N.`: A is the line of that
+anchor and B the last line before the next anchor, or the last line of the file
+(1-based). It then holds no search hint.
+
+Otherwise it holds `No page-anchored extraction holds page N.`, then
+`PDF text search hint only (not authoritative source text):` with the first 500
+characters of the page's text layer, or `Page search hint unavailable:` with the
+error. The assistant uses the hint to locate a passage and reads the paper artifact
+before answering.
 
 If the text layer cannot supply the optional hint for a valid paper, the page
 context still returns the exact reported page. The view and chat identify the hint

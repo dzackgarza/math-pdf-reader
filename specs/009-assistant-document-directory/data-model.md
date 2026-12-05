@@ -41,7 +41,8 @@
   can be reused after deletion, so the key alone cannot identify a conversation.
 - `location.directory` equals the absolute document-directory path.
 - A session bound to the same paper retains its ID when it moves to that directory.
-- `reader-view` supplies exact page and optional search hint, not a catalog of
+- `reader-view` supplies the exact page and either the line range of that page in a
+  page-anchored `<key>.md` or an optional search hint; it is not a catalog of
   extraction or metadata files.
 
 ## Legacy Flat Record

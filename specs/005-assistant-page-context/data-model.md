@@ -7,16 +7,28 @@
 - **PDF path**: `<root>/<key>/<key>.pdf`; the original stored paper with embedded
   provenance.
 - **Markdown path**: `<root>/<key>/<key>.md` when a complete Markdown extraction exists.
+  A provider with page indices writes the anchor `<!-- page N -->` before the
+  content of each PDF page N; MinerU precise also writes
+  `<!-- page N continues the last text paragraph before this anchor -->` after the anchor of a
+  page whose first paragraph it merged into an earlier page.
+- **Page section**: The lines from the anchor of page N to the line before the next
+  anchor (or the end of the file).
 - **Extraction artifacts**: `<root>/<key>/<key>.extraction/` when the plugin wrote
   artifacts. Other paper-specific files can occur anywhere beneath the document
   directory.
 - **Reader page**: The first visible page reported by EmbedPDF; 1-based.
 - **Reader page count**: The count reported by the reader for display context.
 
+## Page locator
+
+When `<key>.md` holds the anchor of the displayed page, the reader view names the
+file and the first and last line of the page section.
+
 ## Page hint
 
-An optional short text-layer snippet belongs to the displayed page number. Its only
-role is to help locate the corresponding passage in an extraction.
+An optional short text-layer snippet belongs to the displayed page number when no
+page locator exists. Its only role is to help locate the corresponding passage in an
+extraction.
 
 ## Extraction Metadata
 
@@ -30,8 +42,7 @@ role is to help locate the corresponding passage in an extraction.
 
 - **Session ID**: OpenCode's stable identifier for the paper's chat.
 - **Location**: The stored paper's document directory for both new and moved sessions.
-- **Reader-view instruction**: Exact reader page
-  and an optional bounded raw-text search hint. An extraction adds no source-specific
-  entry.
+- **Reader-view instruction**: Exact reader page, and either the page locator or an
+  optional bounded raw-text search hint. An extraction adds no other entry.
 - **Discovery**: The assistant's file and shell tools observe the current
   directory contents. A new artifact needs no session restart or source refresh.

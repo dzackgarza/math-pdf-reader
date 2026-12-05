@@ -28,3 +28,12 @@
 
 ## Notes
 All checklist items pass. The plan, contracts and task list record the implementation and its verification.
+
+Revision 2026-12-05 (page-anchored extractions), checked against the revised spec:
+the anchor line, the marker line and the provider fields (`page_idx`, `para_blocks`,
+`lines_deleted`) are named because the user and the assistant read that Markdown
+directly and the plugin reads those fields; they are the contract of User Stories 2
+and 4, not a choice of language or framework. FR-015 to FR-019 each have an
+acceptance scenario (User Story 2, scenarios 3 to 5; User Story 4, scenarios 1 to 4)
+and a measurable outcome (SC-007, SC-008). The edge cases name chunked PDFs,
+cross-page paragraphs, pages without body blocks and Markdown without anchors.

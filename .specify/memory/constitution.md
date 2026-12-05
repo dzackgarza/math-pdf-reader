@@ -1,8 +1,8 @@
-<!-- Sync Impact Report: 7.0.0 to 8.0.0. Modified principles II (Paper sources and
-extraction) and IV (Source fidelity and failures). Available arXiv TeX is preserved
-and read directly; OCR or document-structure conversion applies to non-arXiv papers
-and confirmed source absence. Source failures remain visible. No sections were added
-or removed. Assistant source documents were aligned; no follow-up TODOs. -->
+<!-- Sync Impact Report: 8.0.0 to 8.1.0. Modified principles III (Paper directory and
+reader context) and IV (Source fidelity and failures). A provider that reports page
+indices yields Markdown with page anchors, and the reader context names the lines of
+the displayed page; the text-layer hint applies only when no anchor exists. No
+sections were added or removed. Specs 005 and 009 were aligned; no follow-up TODOs. -->
 # Math PDF Reader Constitution
 
 ## Core Principles
@@ -36,9 +36,13 @@ The app MUST open the assistant in the paper directory. The assistant chooses ho
 discover and inspect files with its own tools, including shell commands. For example,
 it can search a Markdown extraction and use `sed` to read the surrounding passage.
 New files MUST be visible in the same conversation without registration or refresh.
-For a question about the displayed page, supply the exact reader page number. The
-app MAY add a short, labeled snippet from that page as a search hint. The assistant
-locates the corresponding passage and checks it against a paper artifact itself.
+For a question about the displayed page, supply the exact reader page number. An
+extraction whose provider reports the PDF page of each block MUST write its Markdown
+with a page anchor before each page. When the Markdown has the anchor of the
+displayed page, the app MUST name the file and the lines of that page. Otherwise
+the app MAY add a short, labeled snippet from that page as a search hint, and the
+assistant locates the corresponding passage itself. The assistant checks the
+passage against a paper artifact.
 
 ### IV. Source fidelity and failures
 
@@ -51,8 +55,9 @@ session instructions MUST state this order:
 
 Text-layer output from `pdftotext`, PyMuPDF and equivalent tools loses mathematical
 layout and reading order. It is never a reading source, including for a paper that
-has no extraction. Its sole use for assistant context is the page-correlation hint:
-it helps the assistant find the passage of the displayed page in the reading source.
+has no extraction. Its sole use for assistant context is the page-correlation hint
+when the Markdown extraction has no anchor for the displayed page: it helps the
+assistant find the passage of that page in the reading source.
 Answers and quotations MUST be grounded in the most faithful source that holds the
 passage. The PDF remains the check when OCR or document conversion loses information. A
 missing extraction MUST leave the PDF and session available. If the assistant cannot
@@ -95,4 +100,4 @@ added or materially expanded guidance, and PATCH for non-semantic clarification.
 Reviews and implementation plans MUST check compliance with these principles;
 unresolved violations block completion rather than becoming future work.
 
-**Version**: 8.0.0 | **Ratified**: 2026-11-22 (original adoption date unavailable; first verified repository baseline) | **Last Amended**: 2026-12-04
+**Version**: 8.1.0 | **Ratified**: 2026-11-22 (original adoption date unavailable; first verified repository baseline) | **Last Amended**: 2026-12-05

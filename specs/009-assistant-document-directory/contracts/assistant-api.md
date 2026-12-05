@@ -47,7 +47,10 @@ and shell tools to inspect the PDF, Markdown, LaTeX or other files there. A file
 added later is available on the next turn without an instruction update.
 
 The reader supplies the displayed page number through `GET /api/ai/view/{key}`.
-Its optional text-layer snippet is a labeled search hint. The assistant uses the
+When `<key>.md` holds the anchor `<!-- page N -->` of the displayed page N, the view
+names `<key>.md` and the line range of that page's section
+([page-context spec](../../005-assistant-page-context/spec.md), FR-017). Otherwise
+its optional text-layer snippet is a labeled search hint; the assistant uses the
 hint to locate a passage and reads the paper artifact before answering.
 
 ## Extraction lifecycle

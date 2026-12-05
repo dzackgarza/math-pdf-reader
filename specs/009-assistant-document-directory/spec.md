@@ -173,8 +173,11 @@ a successful replacement and a failed download.
 - Existing stored papers retain their contents and identities when their storage is
   reorganized.
 - The assistant chooses the tools it uses in the paper directory, including shell
-  commands. The reader supplies the displayed page number and may supply a short
-  text-layer search hint. The assistant checks the passage in the paper itself.
+  commands. The reader supplies the displayed page number. When the Markdown
+  extraction has the anchor of that page, the reader also supplies the line range
+  of the page ([page-context spec](../005-assistant-page-context/spec.md), FR-017);
+  otherwise it may supply a short text-layer search hint. The assistant checks the
+  passage in the paper itself.
 - With no extraction, the assistant reads the pages of the PDF with its tools.
   Text-layer output is not a reading source
   ([page-context spec](../005-assistant-page-context/spec.md), FR-014).
