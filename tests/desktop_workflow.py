@@ -131,6 +131,7 @@ def open_window(
         "GSETTINGS_BACKEND": "memory",
         "XDG_DATA_HOME": str(data_home),
         "XDG_CACHE_HOME": str(tmp_path / "cache"),
+        "XDG_STATE_HOME": str(tmp_path / "state"),
         "TAURI_WEBVIEW_AUTOMATION": "true",
         "WEBKIT_DEBUG": "SessionHost",
     }
@@ -1626,6 +1627,51 @@ def test_ctrl_c_copies_text_selected_with_the_mouse_beside_an_open_reader(
         message=f"Ctrl+C fired no copy event for the selection {selected!r}",
     )
     assert app.execute_script("return window.__copied") == [selected]
+
+
+def wait_for_logged(driver: webdriver.WebKitGTK, tmp_path: Path, shown: str) -> None:
+    logs = tmp_path / "state/pdf-bucket/logs"
+    WebDriverWait(driver, 10).until(
+        lambda _: any(shown in log.read_text() for log in logs.glob("*.log")),
+        message=f"no log in {logs} holds the shown failure {shown!r}",
+    )
+
+
+def test_an_error_answer_of_the_bucket_is_in_the_app_log(
+    app: webdriver.WebKitGTK, tmp_path: Path
+) -> None:
+    """The reader address of a paper the library does not hold shows the bucket's error, and the
+    run's log holds its message."""
+    app.get(f"{ORIGIN}/read/no-such-paper")
+    body = WebDriverWait(app, 30).until(
+        lambda d: d.find_element(By.TAG_NAME, "body").text
+    )
+    shown = json.loads(body)["error"]["message"]
+    wait_for_logged(app, tmp_path, shown)
+
+
+def test_a_failure_the_reader_shows_is_in_the_app_log(
+    app: webdriver.WebKitGTK, data_home: Path, tmp_path: Path
+) -> None:
+    """A paper whose stored PDF is gone shows why the PDF could not be opened, and the run's log
+    holds that message."""
+    notes = capture(app, "outlined-notes.pdf")
+    close_tab(app, notes)
+    stored = data_home / "pdf-bucket" / notes / f"{notes}.pdf"
+    stored.rename(tmp_path / "moved.pdf")
+    show_library(app)
+    row = f"//tbody/tr[@data-item-id={json.dumps(notes)}]/td[@data-column='title']"
+    WebDriverWait(app, 30).until(lambda d: d.find_element(By.XPATH, row)).click()
+    ActionChains(app).send_keys(Keys.ENTER).perform()
+    alert = WebDriverWait(app, 30).until(
+        lambda d: d.find_element(
+            By.XPATH,
+            "//p[@role='alert'][starts-with(normalize-space(), 'The PDF could not be opened')]",
+        )
+    )
+    shown = alert.text.removeprefix("The PDF could not be opened: ")
+    assert shown != ""
+    wait_for_logged(app, tmp_path, shown)
 
 
 def port_holders(port: int) -> str:
