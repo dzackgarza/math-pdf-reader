@@ -197,6 +197,7 @@ test("the assistant can discover paper artifacts with file and shell tools", asy
   ) as {
     agents: {
       reader: {
+        system: string;
         permissions: Array<{
           action: string;
           resource: string;
@@ -205,6 +206,15 @@ test("the assistant can discover paper artifacts with file and shell tools", asy
       };
     };
   };
+  expect(config.agents.reader.system).toContain(
+    "The line <!-- page N --> begins the extraction of PDF page N.",
+  );
+  expect(config.agents.reader.system).toContain(
+    "<!-- page N continues the last text paragraph before this anchor -->",
+  );
+  expect(config.agents.reader.system).toContain(
+    "the reader-view entry names the lines of the displayed page",
+  );
   expect(config.agents.reader.permissions).toContainEqual({
     action: "external_directory",
     resource: `${root}/*`,
@@ -332,6 +342,7 @@ test("the view reports the exact shown page even without structured extraction",
   expect(response.status).toBe(200);
   const shown = await response.text();
   expect(shown).toContain("page 3 of 200");
+  expect(shown).toContain("No page-anchored extraction holds page 3.");
   expect(shown).toContain("search hint");
   await app.stop();
 });
@@ -346,12 +357,68 @@ test("the view gives a raw-page search hint without an extraction catalog", asyn
 
   expect(shown).toContain("page 3 of 200");
   expect(shown).not.toContain("/api/ai/text/long-notes");
+  expect(shown).toContain("No page-anchored extraction holds page 3.");
   expect(shown).toContain("search hint");
   expect(shown).not.toContain("covers about lines");
   expect(shown).not.toContain("--- page 3 of ");
   await app.stop();
 });
 
+const anchoredExtraction = [
+  "<!-- page 1 -->",
+  "",
+  "# Notes",
+  "",
+  "First page.",
+  "",
+  "<!-- page 2 -->",
+  "",
+  "<!-- page 2 continues the last text paragraph before this anchor -->",
+  "",
+  "Second page.",
+  "",
+  "<!-- page 3 -->",
+  "",
+  "Third page.",
+  "",
+  "<!-- page 4 -->",
+  "",
+  "Fourth page.",
+  "",
+].join("\n");
+
+test("the view names the lines of the displayed page, up to the next page anchor, and gives no hint", async () => {
+  const root = mkdtempSync(join(tmpdir(), "pdf-bucket-ai-"));
+  const app = await storedBucket("true", root);
+  extraction(root, anchoredExtraction);
+  try {
+    expect((await readPage(app, 2)).status).toBe(200);
+    const shown = await view(app);
+    expect(shown).toContain("page 2 of 200");
+    expect(shown).toContain(
+      "Lines 7-12 of long-notes.md are the extraction of page 2.",
+    );
+    expect(shown).not.toContain("search hint");
+  } finally {
+    await app.stop();
+  }
+});
+
+test("the view names the lines of the last page up to the end of the extraction", async () => {
+  const root = mkdtempSync(join(tmpdir(), "pdf-bucket-ai-"));
+  const app = await storedBucket("true", root);
+  extraction(root, anchoredExtraction);
+  try {
+    expect((await readPage(app, 4)).status).toBe(200);
+    const shown = await view(app);
+    expect(shown).toContain(
+      "Lines 17-19 of long-notes.md are the extraction of page 4.",
+    );
+    expect(shown).not.toContain("search hint");
+  } finally {
+    await app.stop();
+  }
+});
 
 test("a different PDF captured under a deleted key gets a new chat", async () => {
   const assistant = fakeAssistant();
