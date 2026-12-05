@@ -1,5 +1,5 @@
-use std::path::Path;
 use std::os::unix::fs::PermissionsExt;
+use std::path::Path;
 use std::process::Stdio;
 use std::time::Duration;
 
