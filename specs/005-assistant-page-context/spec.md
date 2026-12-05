@@ -165,9 +165,7 @@ the written Markdown.
   writes one anchor for each page that its joined `layout.json` lists in `pdf_info`,
   in that order, with N = `page_idx` + 1; after the chunk join, `page_idx` counts
   over the whole PDF. Anchor N heads the body blocks whose `content_list.json`
-  `page_idx` is N-1. A `content_list.json` entry whose `page_idx` is not a page of
-  `pdf_info`, or a page with fewer entries than `para_blocks`, stops the plugin with
-  an error that names the `page_idx`. MinerU precise writes no other heading; the chunk headers
+  `page_idx` is N-1. MinerU precise writes no other heading; the chunk headers
   `<!-- pages a-b -->` are gone.
 - **FR-016**: MinerU precise writes the line
   `<!-- page N continues the last text paragraph before this anchor -->` directly
@@ -175,8 +173,10 @@ the written Markdown.
   `layout.json`, the first block whose type is not `image`, `table`, `chart` or
   `code` carries `lines_deleted: true`. MinerU sets that flag on a block whose lines
   it moves into an earlier `text`, `ref_text` or `list` block, on the same page or an
-  earlier one, and it merges across image, table, chart and code blocks only; the
-  first such block of a page can only have merged into an earlier page (MinerU 3.4.4,
+  earlier one, and it merges across image, table, chart and code blocks only. The
+  first block of a page that is not `image`, `table`, `chart` or `code` has no
+  earlier text block on its own page, so its flag means a merge into an earlier
+  page (MinerU 3.4.4,
   `mineru/backend/utils/para_block_utils.py`: `TEXT_MERGE_TRANSPARENT_TYPES`,
   `_merge_text_block`, `_merge_ref_text_list_block`).
 - **FR-017**: When `<key>.md` holds the line `<!-- page N -->` for the displayed page
@@ -206,7 +206,7 @@ the written Markdown.
   and the file ends with one line break. A body block of any other type stops the
   plugin with an error that names the type. For text, title, equation, reference
   and phonetic blocks, and for list blocks without a blank item (`content_list.json`
-  drops a blank list item; `full.md` keeps it as an empty line), these pieces are
+  drops a blank list item; `full.md` writes it as a line of two spaces), these pieces are
   the strings that MinerU's `full.md`
   holds for the same blocks (MinerU 3.4.4,
   `mineru/backend/vlm/vlm_middle_json_mkcontent.py`, `mk_blocks_to_markdown` and
