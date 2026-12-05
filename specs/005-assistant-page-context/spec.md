@@ -165,15 +165,18 @@ the written Markdown.
   writes one anchor for each page that its joined `layout.json` lists in `pdf_info`,
   in that order, with N = `page_idx` + 1; after the chunk join, `page_idx` counts
   over the whole PDF. Anchor N heads the body blocks whose `content_list.json`
-  `page_idx` is N-1. MinerU precise writes no other heading; the chunk headers
+  `page_idx` is N-1. A `content_list.json` entry whose `page_idx` is not a page of
+  `pdf_info`, or a page with fewer entries than `para_blocks`, stops the plugin with
+  an error that names the `page_idx`. MinerU precise writes no other heading; the chunk headers
   `<!-- pages a-b -->` are gone.
 - **FR-016**: MinerU precise writes the line
   `<!-- page N continues the last text paragraph before this anchor -->` directly
   after the anchor of page N when, among the `para_blocks` of page N in
   `layout.json`, the first block whose type is not `image`, `table`, `chart` or
-  `code` carries `lines_deleted: true`. MinerU sets that flag when it moves the lines
-  of the block into a `text`, `ref_text` or `list` block on an earlier page, and it
-  merges across image, table, chart and code blocks only (MinerU 3.4.4,
+  `code` carries `lines_deleted: true`. MinerU sets that flag on a block whose lines
+  it moves into an earlier `text`, `ref_text` or `list` block, on the same page or an
+  earlier one, and it merges across image, table, chart and code blocks only; the
+  first such block of a page can only have merged into an earlier page (MinerU 3.4.4,
   `mineru/backend/utils/para_block_utils.py`: `TEXT_MERGE_TRANSPARENT_TYPES`,
   `_merge_text_block`, `_merge_ref_text_list_block`).
 - **FR-017**: When `<key>.md` holds the line `<!-- page N -->` for the displayed page
@@ -201,8 +204,10 @@ the written Markdown.
   surrounding whitespace, and an empty piece is left out. The anchor, the marker
   line of FR-016 and the pieces are joined with one blank line between each two,
   and the file ends with one line break. A body block of any other type stops the
-  plugin with an error that names the type. For text, title, list, equation,
-  reference and phonetic blocks these pieces are the strings that MinerU's `full.md`
+  plugin with an error that names the type. For text, title, equation, reference
+  and phonetic blocks, and for list blocks without a blank item (`content_list.json`
+  drops a blank list item; `full.md` keeps it as an empty line), these pieces are
+  the strings that MinerU's `full.md`
   holds for the same blocks (MinerU 3.4.4,
   `mineru/backend/vlm/vlm_middle_json_mkcontent.py`, `mk_blocks_to_markdown` and
   `make_blocks_to_content_list` render both from `merge_para_with_text`); image,
@@ -239,8 +244,9 @@ the written Markdown.
 - **SC-007**: For 100% of page-context tests with a page-anchored `<key>.md`, the
   named lines are exactly the section of the displayed page, and the context holds no
   search hint.
-- **SC-008**: For 100% of MinerU precise plugin tests, every PDF page has exactly one
-  anchor, in page order, numbered over the whole PDF.
+- **SC-008**: For 100% of MinerU precise plugin tests, every page that the joined
+  `layout.json` lists in `pdf_info` has exactly one anchor, in `pdf_info` order,
+  numbered over the whole PDF.
 
 ## Assumptions
 - The reader already knows the exact displayed page number.

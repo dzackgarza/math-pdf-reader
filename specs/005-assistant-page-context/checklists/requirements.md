@@ -33,7 +33,9 @@ Revision 2026-12-05 (page-anchored extractions), checked against the revised spe
 the anchor line, the marker line and the provider fields (`page_idx`, `para_blocks`,
 `lines_deleted`) are named because the user and the assistant read that Markdown
 directly and the plugin reads those fields; they are the contract of User Stories 2
-and 4, not a choice of language or framework. FR-015 to FR-019 each have an
-acceptance scenario (User Story 2, scenarios 3 to 5; User Story 4, scenarios 1 to 4)
-and a measurable outcome (SC-007, SC-008). The edge cases name chunked PDFs,
-cross-page paragraphs, pages without body blocks and Markdown without anchors.
+and 4, not a choice of language or framework. FR-015 and FR-016 have User Story 4,
+scenarios 1 to 4; FR-017 has User Story 2, scenarios 3 to 5; FR-018 has User Story 4,
+scenarios 2, 5 and 6; FR-019 is checked by T102. SC-007 and SC-008 measure them. The
+edge cases name cross-page paragraphs, pages that begin with a figure, pages without
+body blocks and Markdown without anchors; User Story 4, scenario 4 covers chunked
+PDFs.
