@@ -1,4 +1,4 @@
-"""MinerU precise extraction: Markdown plus MinerU's `content_list.json` and `layout.json`.
+"""MinerU precise extraction: page-anchored Markdown plus MinerU's `content_list.json` and `layout.json`.
 
 MinerU's batch API: request an upload URL, PUT the PDF, poll the batch until it is done,
 download the result zip. Longer PDFs go in chunks; the chunk results are joined with their
@@ -12,6 +12,11 @@ answers. A failed chunk does not stop the others; the run then fails naming ever
 chunk, and a rerun on the same PDF reuses the finished chunks, resumes polling the batches
 already submitted, and submits only the chunks that have no batch. The cache for a PDF is
 removed once its extraction is written.
+
+The Markdown is written from the joined `content_list.json` and `layout.json`: the line
+`<!-- page N -->` heads the body blocks of PDF page N, and
+`<!-- page N continues the last text paragraph before this anchor -->` follows the anchor of
+a page whose first paragraph MinerU merged into an earlier page.
 """
 
 from __future__ import annotations
@@ -21,29 +26,25 @@ import os
 import shutil
 import time
 import zipfile
+from collections import defaultdict
 from hashlib import sha256
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from typing import Literal
+from typing import Annotated, Literal
 
 import httpx
 from cyclopts import App
 from platformdirs import user_cache_path
-from pydantic import BaseModel, ConfigDict, TypeAdapter
+from pydantic import BaseModel, ConfigDict, Field, TypeAdapter
 from tenacity import retry, retry_if_exception_type, stop_after_attempt, wait_exponential
 
 from pdfbucket_extractors.pages import page_count, page_ranges, split_pdf
 
 MODEL_VERSION = "vlm"
-# The live API refuses more than 200 pages per file ("number of pages exceeds limit (200
-# pages)"), whatever the vendor CLI's help text says.
 MAX_PAGES = 200
-# Uploads go to presigned object-storage URLs that were measured at about 44 KB/s from this
-# workstation, so upload time follows bytes, not pages: chunks also stay under this budget.
 MAX_UPLOAD_BYTES = 4 * 1024 * 1024
 POLL_INTERVAL_SECONDS = 5
 POLL_TIMEOUT_SECONDS = 600
-# MinerU error codes for a busy service, a timed-out task, or a rate limit.
 RETRYABLE_CODES = frozenset({-10001, -60001, -60007, -60009, -60010, -60018, -60020, -60021, -60022})
 
 app = App(help="MinerU precise extraction plugin")
@@ -120,10 +121,110 @@ class Layout(BaseModel):
 ContentList = TypeAdapter(list[ContentBlock])
 
 
+class ParaBlock(BaseModel):
+    type: str
+    lines_deleted: bool = False
+
+
+class PageBlocks(BaseModel):
+    page_idx: int
+    para_blocks: list[ParaBlock]
+
+
+class TextBlock(BaseModel):
+    type: Literal["text"]
+    text: str
+    text_level: int | None = None
+
+
+class PlainBlock(BaseModel):
+    type: Literal["ref_text", "phonetic", "equation"]
+    text: str
+
+
+class ListBlock(BaseModel):
+    type: Literal["list"]
+    list_items: list[str]
+
+
+class ImageBlock(BaseModel):
+    type: Literal["image"]
+    img_path: str
+    content: str
+    image_caption: list[str]
+    image_footnote: list[str]
+
+
+class ChartBlock(BaseModel):
+    type: Literal["chart"]
+    img_path: str
+    content: str
+    chart_caption: list[str]
+    chart_footnote: list[str]
+
+
+class TableBlock(BaseModel):
+    type: Literal["table"]
+    img_path: str
+    table_caption: list[str]
+    table_body: str = ""
+    table_footnote: list[str]
+
+
+class CodeBlock(BaseModel):
+    type: Literal["code"]
+    code_caption: list[str]
+    code_body: str = ""
+
+
+BodyBlock = TypeAdapter(Annotated[TextBlock | PlainBlock | ListBlock | ImageBlock | ChartBlock | TableBlock | CodeBlock, Field(discriminator="type")])
+TRANSPARENT_TYPES = frozenset({"image", "table", "chart", "code"})
+
+
 class ChunkResult(BaseModel):
-    markdown: str
     content_list: list[ContentBlock]
     layout: Layout
+
+
+def image_line(path: str) -> str:
+    return f"![]({path})" if path else ""
+
+
+def piece(block: TextBlock | PlainBlock | ListBlock | ImageBlock | ChartBlock | TableBlock | CodeBlock) -> str:
+    """The Markdown of one body block, as the page-context spec's FR-018 states it."""
+    match block:
+        case TextBlock(text_level=None) | PlainBlock():
+            lines = [block.text]
+        case TextBlock(text_level=level):
+            lines = [f"{'#' * level} {block.text}"]
+        case ListBlock():
+            lines = ["".join(f"{item}  \n" for item in block.list_items)]
+        case ImageBlock():
+            lines = [image_line(block.img_path), block.content, *block.image_caption, *block.image_footnote]
+        case ChartBlock():
+            lines = [image_line(block.img_path), block.content, *block.chart_caption, *block.chart_footnote]
+        case TableBlock():
+            lines = [*block.table_caption, block.table_body or image_line(block.img_path), *block.table_footnote]
+        case CodeBlock():
+            lines = [*block.code_caption, block.code_body]
+    return "\n".join(line for line in lines if line).strip()
+
+
+def page_markdown(result: ChunkResult) -> str:
+    """Markdown with an anchor before the body blocks of each page that `layout.json` lists."""
+    blocks: defaultdict[int, list[ContentBlock]] = defaultdict(list)
+    for block in result.content_list:
+        blocks[block.page_idx].append(block)
+    parts: list[str] = []
+    for page in (PageBlocks.model_validate(page.model_dump()) for page in result.layout.pdf_info):
+        number = page.page_idx + 1
+        parts.append(f"<!-- page {number} -->")
+        first_text = next((block for block in page.para_blocks if block.type not in TRANSPARENT_TYPES), None)
+        if first_text is not None and first_text.lines_deleted:
+            parts.append(f"<!-- page {number} continues the last text paragraph before this anchor -->")
+        body = blocks[page.page_idx][: len(page.para_blocks)]
+        parts.extend(text for text in (piece(BodyBlock.validate_python(block.model_dump())) for block in body) if text)
+    return "\n\n".join(parts) + "\n"
 
 
 def pages_per_chunk(pdf_bytes: int, total_pages: int) -> int:
@@ -149,7 +250,6 @@ def api_json(response: httpx.Response) -> bytes:
     return response.content
 
 
-# Only calls that repeat without effect are retried: a repeated submission is a new paid job.
 idempotent = retry(
     retry=retry_if_exception_type((RetryableMinerUError, httpx.TransportError)),
     stop=stop_after_attempt(4),
@@ -192,7 +292,6 @@ def zip_member(archive: zipfile.ZipFile, suffix: str) -> bytes:
 def chunk_result(archive_bytes: bytes) -> ChunkResult:
     with zipfile.ZipFile(io.BytesIO(archive_bytes)) as archive:
         return ChunkResult(
-            markdown=zip_member(archive, "full.md").decode("utf-8"),
             content_list=ContentList.validate_json(zip_member(archive, "content_list.json")),
             layout=Layout.model_validate_json(zip_member(archive, "layout.json")),
         )
@@ -235,7 +334,6 @@ def extract_chunk(api: httpx.Client, storage: httpx.Client, api_base: str, pdf: 
 def joined(chunks: list[tuple[int, int, ChunkResult]]) -> ChunkResult:
     """One result for the whole PDF from chunk results that start at the given 0-based pages."""
     return ChunkResult(
-        markdown="\n\n".join(f"<!-- pages {start + 1}-{stop} -->\n\n{result.markdown}" for start, stop, result in chunks),
         content_list=[block.model_copy(update={"page_idx": block.page_idx + start}) for start, _, result in chunks for block in result.content_list],
         layout=chunks[0][2].layout.model_copy(
             update={"pdf_info": [page.model_copy(update={"page_idx": page.page_idx + start}) for start, _, result in chunks for page in result.layout.pdf_info]}
@@ -254,7 +352,6 @@ def extract(pdf: Path, output: Path, api_base: str) -> None:
     timeout = httpx.Timeout(90, write=360)
     results: list[tuple[int, int, ChunkResult]] = []
     failures: list[str] = []
-    # The presigned storage URLs carry their own credentials and must not get the API token.
     with httpx.Client(headers=headers, timeout=timeout) as api, httpx.Client(timeout=timeout) as storage, TemporaryDirectory() as scratch:
         chunks = split_pdf(pdf, ranges, Path(scratch))
         for (start, stop), chunk in zip(ranges, chunks, strict=True):
@@ -266,9 +363,10 @@ def extract(pdf: Path, output: Path, api_base: str) -> None:
     if failures:
         raise MinerUError(f"{len(failures)} of {len(ranges)} chunks failed; the finished chunks are kept in {state} and a rerun extracts only the rest\n" + "\n".join(failures))
     result = joined(results)
+    markdown = page_markdown(result)
     artifacts = output / "artifacts"
     artifacts.mkdir()
     (artifacts / "content_list.json").write_text(ContentList.dump_json(result.content_list).decode("utf-8"), encoding="utf-8")
     (artifacts / "layout.json").write_text(result.layout.model_dump_json(), encoding="utf-8")
-    (output / "extraction.md").write_text(result.markdown, encoding="utf-8")
+    (output / "extraction.md").write_text(markdown, encoding="utf-8")
     shutil.rmtree(state)

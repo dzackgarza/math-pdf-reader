@@ -12,7 +12,6 @@ MINERU = FIXTURES / "mineru-ten-page-notes"
 
 def mineru_result() -> ChunkResult:
     return ChunkResult(
-        markdown=(MINERU / "full.md").read_text(),
         content_list=ContentList.validate_json((MINERU / "content_list.json").read_bytes()),
         layout=Layout.model_validate_json((MINERU / "layout.json").read_bytes()),
     )
@@ -31,11 +30,8 @@ def test_a_long_pdf_splits_into_chunks_of_the_same_pages_in_order(tmp_path: Path
 
 
 def test_chunk_size_is_bounded_by_the_page_limit_and_by_the_upload_byte_budget() -> None:
-    # A text-only 210-page PDF of 116 KB is bounded by MinerU's 200-page limit.
     assert pages_per_chunk(116_176, 210) == 200
-    # A 200-page scan of 16 MB (80 KB a page) is bounded by the 4 MiB upload budget.
     assert pages_per_chunk(16_000_000, 200) == 52
-    # A single page larger than the budget still goes alone.
     assert pages_per_chunk(9_000_000, 1) == 1
 
 
@@ -52,4 +48,3 @@ def test_joined_chunks_shift_page_indexes_back_to_the_whole_document_and_keep_mi
     dumped_layout = json.loads(whole.layout.model_dump_json())
     assert {key: value for key, value in dumped_layout.items() if key != "pdf_info"} == {key: value for key, value in raw_layout.items() if key != "pdf_info"}
     assert dumped_layout["pdf_info"][13] == {**raw_layout["pdf_info"][3], "page_idx": 13}
-    assert whole.markdown == f"<!-- pages 1-10 -->\n\n{chunk.markdown}\n\n<!-- pages 11-20 -->\n\n{chunk.markdown}"
