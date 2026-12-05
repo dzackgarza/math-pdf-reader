@@ -14,3 +14,18 @@ CI runs the server cases and `just test-assistant-live` through `just test-ci`.
    The live case checks the page number, the search-hint label and the flattened
    notation `Z2`. It checks that the answer uses the `Z^2` notation from the
    published extraction.
+4. `tests/server-ai.test.ts` checks the page locator in
+   `the view names the lines of the displayed page, up to the next page anchor, and gives no hint`
+   and `the view names the lines of the last page up to the end of the extraction`:
+   an anchored `long-notes.md` gives `Lines 7-12 of long-notes.md are the extraction of page 2.`
+   (the continuation marker on line 9 is not an anchor) and lines 17-19 for the last
+   page, with no search hint. Without an anchored extraction the view says
+   `No page-anchored extraction holds page 3.` before the hint. The reader agent's
+   instructions explain the anchor and the marker
+   (`the assistant can discover paper artifacts with file and shell tools`).
+5. `tests/test_mineru_precise.py` runs the MinerU precise plugin against a stand-in
+   for MinerU's API: one anchor per `pdf_info` page, numbered over the whole PDF across
+   chunks; the Markdown without anchors equals MinerU's `full.md` for the recorded
+   ten-page result and for the cross-page excerpt `tests/fixtures/mineru-cross-page/`,
+   where page 2 carries the continuation marker; each block type gives its FR-018
+   piece; an unknown block type stops the plugin before it writes Markdown.
