@@ -216,10 +216,7 @@ export function useDocuments(context: Context) {
         .then(() => load(key))
         .then((loaded) => openLoaded(context, key, loading, loaded))
         .catch((error: Error) => {
-          console.info("reader document open failed", {
-            key,
-            message: error.message,
-          });
+          console.error(`The PDF ${key} could not be opened: ${error.message}`);
           const held = host.held.get(key);
           if (held === undefined) {
             return;
@@ -307,7 +304,9 @@ export function useDocuments(context: Context) {
 
   const sleepDrowsy = useCallback(() => {
     for (const key of host.recent.slice(AWAKE_READERS)) {
-      sleepReader(key, true).catch(() => undefined);
+      sleepReader(key, true).catch((error: Error) =>
+        console.error(`Sleep reader ${key}: ${error.message}`),
+      );
     }
   }, [host, sleepReader]);
 

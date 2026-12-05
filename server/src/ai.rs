@@ -252,10 +252,21 @@ impl Ai {
 
     fn spawn(&self, password: &str, log: std::fs::File) -> AppResult<Child> {
         let base = self.opencode_dir();
+        let path = match self.process_env.get("PATH") {
+            Some(Some(path)) => path.clone(),
+            _ => std::env::var("PATH").unwrap_or_default(),
+        };
+        let binary = which::which_in(&self.binary, Some(&path), &self.root).map_err(|error| {
+            unavailable(format!(
+                "{} (ai.binary in pdf-bucket.config.json) is not on the PATH the app gives the \
+                 assistant ({error}): {path}",
+                self.binary
+            ))
+        })?;
         let mut command = Command::new("setpriv");
         command
             .args(["--pdeathsig", "TERM", "--"])
-            .arg(&self.binary)
+            .arg(&binary)
             .args(["serve", "--hostname", "127.0.0.1", "--port"])
             .arg(self.port.to_string())
             .current_dir(&self.root);
@@ -304,8 +315,8 @@ impl Ai {
             if let Some(status) = child.try_wait()? {
                 let log = tokio::fs::read_to_string(self.root.join("opencode.log")).await?;
                 return Err(unavailable(format!(
-                    "{} (ai.binary in pdf-bucket.config.json, found on the app's PATH) exited \
-                     ({status}) before it answered: {}",
+                    "{} (ai.binary in pdf-bucket.config.json) exited ({status}) before it \
+                     answered: {}",
                     self.binary,
                     log.trim()
                 )));

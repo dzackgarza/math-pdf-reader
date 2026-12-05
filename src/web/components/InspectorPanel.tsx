@@ -217,7 +217,10 @@ function Sources({
           setFailure(null);
           sources.addMirror(draft).then(
             () => setDraft(""),
-            (error: Error) => setFailure(error.message),
+            (error: Error) => {
+              console.error(`Add mirror: ${error.message}`);
+              setFailure(error.message);
+            },
           );
         }}
       >
@@ -240,7 +243,10 @@ function Sources({
         onClick={() => {
           setSearching(true);
           setFailure(null);
-          arxiv.search().then(setMatches, (error: Error) => setFailure(error.message)).finally(() => setSearching(false));
+          arxiv.search().then(setMatches, (error: Error) => {
+            console.error(`arXiv search: ${error.message}`);
+            setFailure(error.message);
+          }).finally(() => setSearching(false));
         }}
         disabled={searching}
         className="inline-flex items-center gap-1.5 rounded-md border border-line px-2.5 py-1 text-xs font-medium hover:bg-surface disabled:opacity-60"
@@ -291,11 +297,14 @@ function Sources({
                             setMatches(null);
                             onPromoted(result);
                           },
-                          (error: Error) => setFailure(
-                            error instanceof BucketRequestError && error.kind === "no_pdf_at_url"
-                              ? `The current PDF remains available. ${error.message}`
-                              : `Could not confirm replacement. ${error.message}`,
-                          ),
+                          (error: Error) => {
+                            console.error(`Replace with arXiv PDF: ${error.message}`);
+                            setFailure(
+                              error instanceof BucketRequestError && error.kind === "no_pdf_at_url"
+                                ? `The current PDF remains available. ${error.message}`
+                                : `Could not confirm replacement. ${error.message}`,
+                            );
+                          },
                         ).finally(() => setPromoting(null));
                       }}
                       disabled={promoting !== null}
@@ -377,7 +386,10 @@ function MetadataEditor({
             year: year.trim() === "" ? null : Number(year),
             abstract: abstract.trim() || null,
           })
-          .then(onClose, (error: Error) => setFailure(error.message))
+          .then(onClose, (error: Error) => {
+            console.error(`Save metadata: ${error.message}`);
+            setFailure(error.message);
+          })
           .finally(() => setSaving(false));
       }}
     >
@@ -586,7 +598,10 @@ function Notes({
             .addNote(draft.text)
             .then(
               () => draft.onChange(""),
-              (error: Error) => setFailure(error.message),
+              (error: Error) => {
+                console.error(`Add note: ${error.message}`);
+                setFailure(error.message);
+              },
             )
             .finally(() => setSaving(false));
         }}

@@ -1,7 +1,3 @@
-// The Timeline: what was read and when, newest first, as daisyUI's vertical timeline with the
-// icon snapped to the start. Each entry is one paper's reading (reopenings within half an hour
-// joined), with its title opening the reader in a tab, authors, year, the pages read and the
-// abstract when known. A minimum reading time hides short looks.
 import { BookOpen } from "lucide-react";
 import { useEffect, useState } from "react";
 import { type ReadingSession, ReadingSessionSchema } from "../../contract/library";
@@ -33,8 +29,6 @@ function timeRange(openedAt: string, lastSeenAt: string): string {
 }
 
 type TimelineScreenProps = {
-  // Keys of the PDFs the bucket holds; a title opens the reader for these, links to the PDF URL
-  // for a PDF that has left.
   stored: ReadonlySet<string>;
   onFailure: (failure: ActionFailure) => void;
 };
@@ -46,7 +40,11 @@ export default function TimelineScreen({ stored, onFailure }: TimelineScreenProp
   useEffect(() => {
     request(ReadingSessionSchema.array(), "GET", "/api/reading-sessions").then(
       setSessions,
-      (rejection: ActionRejection) => onFailure(actionFailure(rejection)),
+      (rejection: ActionRejection) => {
+        const failure = actionFailure(rejection);
+        console.error(`Reading sessions: ${failure.message}`);
+        onFailure(failure);
+      },
     );
   }, [onFailure]);
   const entries = sessions === null ? [] : timelineEntries(sessions, minimum);

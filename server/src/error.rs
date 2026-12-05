@@ -1,7 +1,6 @@
-//! What a route answers when it cannot do what was asked. Every error answers the contract's
-//! `{ error: { kind, message } }` body (ApiError in src/contract/library.ts) as JSON, with the
-//! status that fits it.
+use axum::extract::Request;
 use axum::http::StatusCode;
+use axum::middleware::Next;
 use axum::response::{IntoResponse, Response};
 use axum::Json;
 
@@ -14,9 +13,7 @@ pub enum AppError {
         kind: ApiErrorErrorKind,
         message: String,
     },
-    /// Zotero refused a write or did not answer.
     Zotero(String),
-    /// A fault in the bucket itself: an unreadable file, a document that fails its schema.
     Internal(String),
 }
 
@@ -47,7 +44,6 @@ impl AppError {
         )
     }
 
-    /// The store could not write or move a file.
     pub fn store_failed(message: impl std::fmt::Display) -> Self {
         Self::api(
             StatusCode::INTERNAL_SERVER_ERROR,
@@ -60,7 +56,6 @@ impl AppError {
         Self::Internal(error.to_string())
     }
 
-    /// The error's own text, as the error body carries it.
     pub fn message(&self) -> &str {
         match self {
             Self::Api { message, .. } | Self::Zotero(message) | Self::Internal(message) => message,
@@ -109,16 +104,35 @@ impl From<serde_json::Error> for AppError {
 impl IntoResponse for AppError {
     fn into_response(self) -> Response {
         let (status, kind, message) = self.parts();
-        if status.is_server_error() {
-            eprintln!("pdf-bucket: {kind}: {message}");
-        }
+        let failure = Failure(format!("{kind}: {message}"));
         let message = NonEmpty::try_from(message).expect("every error names what failed");
-        (
+        let mut response = (
             status,
             Json(ApiError {
                 error: ApiErrorError { kind, message },
             }),
         )
-            .into_response()
+            .into_response();
+        response.extensions_mut().insert(failure);
+        response
     }
+}
+
+#[derive(Clone)]
+struct Failure(String);
+
+pub async fn log_failures(request: Request, next: Next) -> Response {
+    let method = request.method().clone();
+    let path = request.uri().path().to_string();
+    let response = next.run(request).await;
+    let status = response.status();
+    if status.is_client_error() || status.is_server_error() {
+        match response.extensions().get::<Failure>() {
+            Some(Failure(failure)) => {
+                eprintln!("pdf-bucket: {} {method} {path}: {failure}", status.as_u16());
+            }
+            None => eprintln!("pdf-bucket: {} {method} {path}", status.as_u16()),
+        }
+    }
+    response
 }

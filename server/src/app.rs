@@ -445,5 +445,6 @@ pub fn router(state: Shared) -> Router {
         .fallback_service(web)
         .layer(DefaultBodyLimit::disable())
         .layer(axum::middleware::from_fn(guard::guard))
+        .layer(axum::middleware::from_fn(crate::error::log_failures))
         .with_state(state)
 }

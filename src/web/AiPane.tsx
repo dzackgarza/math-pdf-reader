@@ -1,8 +1,3 @@
-// The assistant pane: the right sidebar of a PDF tab, which shows the PDF's chat, OpenCode's own
-// web UI, in a frame (server/src/ai.rs). It collapses to a slim rail and resizes by its left
-// edge; both are remembered. The frame loads two addresses in turn: the first signs it in to the
-// private OpenCode server, the second is the PDF's chat. The server starts at the first request
-// of an expanded pane, so a collapsed pane costs nothing.
 import {
   AlertTriangle,
   FileText,
@@ -36,7 +31,6 @@ function readPane(): SavedPane {
     : SavedPaneSchema.parse(JSON.parse(raw));
 }
 
-// The pane's remembered state, written at every change.
 export function useAiPane() {
   const [pane, setPane] = useState(readPane);
   const change = useCallback((next: Partial<SavedPane>) => {
@@ -52,22 +46,18 @@ export function useAiPane() {
 type Session =
   | { status: "loading" }
   | { status: "failed"; message: string }
-  // The frame shows ADDRESS; the chat's address follows the sign-in's.
   | { status: "ready"; address: string; chat: string };
 
 type PaneProps = {
-  // The PDF whose chat the pane shows.
   itemKey: string;
   pane: SavedPane;
   onChange: (next: Partial<SavedPane>) => void;
-  // The PDF's extraction and the means to run one; null while the library has not given them.
   extraction: ReturnType<ReaderExtraction>;
 };
 
 function Chat({ itemKey }: { itemKey: string }) {
   const [session, setSession] = useState<Session>({ status: "loading" });
   const [attempt, setAttempt] = useState(0);
-  // The attempt is part of what the effect depends on, so a retry asks again.
   useEffect(() => {
     let current = true;
     setSession({ status: "loading" });
@@ -82,10 +72,12 @@ function Chat({ itemKey }: { itemKey: string }) {
           current &&
           setSession({ status: "ready", address: pairUrl, chat: sessionUrl }),
       )
-      .catch(
-        (error: Error) =>
-          current && setSession({ status: "failed", message: error.message }),
-      );
+      .catch((error: Error) => {
+        console.error(`The assistant is not available: ${error.message}`);
+        if (current) {
+          setSession({ status: "failed", message: error.message });
+        }
+      });
     return () => {
       current = false;
     };
@@ -123,7 +115,6 @@ function Chat({ itemKey }: { itemKey: string }) {
     <iframe
       title="Assistant"
       src={session.address}
-      // The sign-in answers by redirecting to OpenCode's home; the chat follows its load.
       onLoad={() =>
         setSession((current) =>
           current.status === "ready" && current.address !== current.chat
@@ -136,7 +127,6 @@ function Chat({ itemKey }: { itemKey: string }) {
   );
 }
 
-// Whether the assistant reads an extraction of this PDF, and the control to make one.
 function ExtractionStrip({
   extraction,
 }: {
@@ -223,8 +213,6 @@ export function AiPane({ itemKey, pane, onChange, extraction }: PaneProps) {
       style={{ width: pane.width }}
       className="relative flex shrink-0 flex-col border-l border-line bg-panel"
     >
-      {/* The left edge resizes the pane; the frame ignores the pointer meanwhile, or it would
-          take the drag. */}
       <div
         role="separator"
         aria-orientation="vertical"

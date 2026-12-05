@@ -58,7 +58,11 @@ function LibraryFolder({
           onClick={() => {
             reveal(settings.root).then(
               () => undefined,
-              (rejection: ActionRejection) => onFailure(actionFailure(rejection)),
+              (rejection: ActionRejection) => {
+                const failure = actionFailure(rejection);
+                console.error(`Show in folder: ${failure.message}`);
+                onFailure(failure);
+              },
             );
           }}
           className="rounded p-1 text-muted hover:bg-surface hover:text-ink"
@@ -148,7 +152,9 @@ function Keybindings() {
                     setRecording(null);
                     setError("");
                   } catch (failure) {
-                    setError(failure instanceof Error ? failure.message : String(failure));
+                    const message = failure instanceof Error ? failure.message : String(failure);
+                    console.error(`Save shortcut: ${message}`);
+                    setError(message);
                   }
                 }
               }
@@ -176,7 +182,6 @@ export default function SettingsScreen({
   read: StatusRead;
   onFailure: (failure: ActionFailure) => void;
   preferences: Preferences;
-  // Changes the preferences it names; the others stay as the bucket holds them.
   onPreferences: (update: Partial<Preferences>) => void;
 }) {
   return (

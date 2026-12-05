@@ -1,18 +1,3 @@
-//! The app's log: what the window's renderer, its GTK window and the page did, kept on disk.
-//!
-//! [`record`] sends the process's stderr through a pipe that copies every line to the original
-//! stderr (the systemd journal, when systemd started the app) and, with a local timestamp, to a
-//! file in `$XDG_STATE_HOME/pdf-bucket/logs`. WebKit's web and network processes inherit fd 2,
-//! so their own warnings land in the same file. The journal on this machine is size-capped and
-//! shared with everything else; the file keeps one run's lines for as long as [`KEPT_RUNS`]
-//! allows. Pattern: the `dup2(2)` stderr redirection that `nix::unistd::dup2_stderr` documents.
-//!
-//! [`attach`] logs, each as one `diag:` line: WebKit's web-process termination and
-//! responsiveness, failed loads, the webview's and the window's map, unmap, size, scale and
-//! window state, system suspend and resume (logind's `PrepareForSleep`), and frame probes.
-//! A probe evaluates `__bucketDiagnostics.probe` (diagnostics.js) in the page, every
-//! [`PROBE_EVERY`] and after each resume, and logs the page's two answers or their absence.
-
 use std::fs::{self, File};
 use std::io::{self, BufRead, BufReader, Write};
 use std::path::PathBuf;
@@ -26,11 +11,8 @@ use serde::Deserialize;
 use tauri::{Listener, WebviewWindow};
 use webkit2gtk::{SettingsExt, WebViewExt};
 
-/// The number of runs whose log files are kept; older ones are deleted at startup.
 const KEPT_RUNS: usize = 30;
-/// How often a frame probe runs while the app is up.
 const PROBE_EVERY: Duration = Duration::from_secs(300);
-/// How long a probe waits for the page's answers before logging their absence.
 const PROBE_WAIT: Duration = Duration::from_secs(5);
 
 macro_rules! diag {
@@ -47,13 +29,11 @@ fn log_dir() -> io::Result<PathBuf> {
     Ok(state.join("pdf-bucket/logs"))
 }
 
-// Delete all but the newest KEPT_RUNS - 1 run logs, leaving room for this run's.
 fn prune(dir: &PathBuf) -> io::Result<()> {
     let mut runs = fs::read_dir(dir)?
         .map(|entry| entry.map(|entry| entry.path()))
         .collect::<io::Result<Vec<_>>>()?;
     runs.retain(|path| path.extension().is_some_and(|extension| extension == "log"));
-    // Names start with the run's RFC 3339 start time, so name order is time order.
     runs.sort();
     let surplus = runs.len().saturating_sub(KEPT_RUNS - 1);
     for old in &runs[..surplus] {
@@ -66,8 +46,6 @@ fn timestamp() -> String {
     chrono::Local::now().to_rfc3339_opts(chrono::SecondsFormat::Millis, false)
 }
 
-/// Copy the process's stderr, and its children's, to this run's log file. Returns the file's
-/// path. Call before anything else writes to stderr or starts a child process.
 pub fn record() -> io::Result<PathBuf> {
     let dir = log_dir()?;
     fs::create_dir_all(&dir)?;
@@ -77,12 +55,12 @@ pub fn record() -> io::Result<PathBuf> {
     let mut console = File::from(nix::unistd::dup(io::stderr())?);
     let (reader, writer) = io::pipe()?;
     nix::unistd::dup2_stderr(&writer)?;
+    nix::unistd::dup2_stdout(&writer)?;
     drop(writer);
     std::thread::Builder::new()
         .name("log".into())
         .spawn(move || {
             for line in BufReader::new(reader).split(b'\n') {
-                // fd 2 is this pipe: a lost line could be reported nowhere, so it aborts.
                 let line = line.expect("the stderr pipe is readable");
                 console
                     .write_all(&[line.as_slice(), b"\n"].concat())
@@ -112,14 +90,12 @@ pub fn record() -> io::Result<PathBuf> {
     Ok(path)
 }
 
-/// A `diag-page` event from diagnostics.js; only the fields the probe bookkeeping reads.
 #[derive(Deserialize)]
 struct PageReport {
     kind: String,
     id: Option<u64>,
 }
 
-/// The ids of the newest probe asked and the newest one each answer arrived for.
 #[derive(Default)]
 struct Probes {
     asked: AtomicU64,
@@ -168,7 +144,6 @@ fn probe(window: &WebviewWindow, webview: &webkit2gtk::WebView, probes: &Arc<Pro
     });
 }
 
-/// Log the renderer's, the window's and the page's state for the main window.
 pub fn attach(window: &WebviewWindow) -> tauri::Result<()> {
     let probes = Arc::new(Probes::default());
     let listening = Arc::clone(&probes);
@@ -187,13 +162,15 @@ pub fn attach(window: &WebviewWindow) -> tauri::Result<()> {
         }
     });
     let main = window.clone();
-    // Signal handlers run on GTK's main thread, which owns the webview.
     let installed = Mutex::new(Some(probes));
     window.with_webview(move |platform| {
         let Some(probes) = installed.lock().expect("never poisoned").take() else {
             return;
         };
         let webview = platform.inner();
+        WebViewExt::settings(&webview)
+            .expect("a WebKit webview has settings")
+            .set_enable_write_console_messages_to_stdout(true);
         diag!(
             "webkit hardware acceleration policy={:?}",
             WebViewExt::settings(&webview).map(|settings| settings.hardware_acceleration_policy())
@@ -269,8 +246,6 @@ pub fn attach(window: &WebviewWindow) -> tauri::Result<()> {
                 None
             }
         };
-        // The resume subscription lives as long as its connection, which this timer, running
-        // for the life of the process, holds.
         glib::timeout_add_local(PROBE_EVERY, move || {
             let _subscribed = &system;
             probe(&main, &webview, &probes, "periodic");
@@ -279,7 +254,6 @@ pub fn attach(window: &WebviewWindow) -> tauri::Result<()> {
     })
 }
 
-/// One `diag:` line for a window event.
 pub fn window_event(event: &tauri::WindowEvent) {
     diag!("window event {event:?}");
 }

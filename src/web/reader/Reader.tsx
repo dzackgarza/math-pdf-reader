@@ -1,17 +1,5 @@
-// The reader: one EmbedPDF viewer (PDFium compiled to WebAssembly) per window, whose document
-// manager holds every PDF open in it. Each PDF's document id is its item key. The manager owns
-// opening, activating and closing a PDF, and EmbedPDF keeps each open PDF's scroll position,
-// zoom, tools and annotation state; the bucket keeps each one's storage (documentStorage.ts),
-// the PDFs put to sleep (documents.ts), and whether the reader is shown at all. The library's
-// tabs (tabs.tsx) show what the manager holds; the `/read/<key>` page (main.tsx) opens one PDF in
-// its own viewer.
-//
-// The viewer's one toolbar also holds the reader's buttons (commands.ts): Library (only on the
-// `/read/<key>` page), back and forward, night mode and a button that copies the captured PDF
-// link. The save state of the PDF shown shows over its corner.
-
 import { PDFViewer, type PDFViewerRef, type PluginRegistry } from "@embedpdf/react-pdf-viewer";
-import { useCallback, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useReaderCommands } from "./commands";
 import type { DocumentStorage } from "./documentStorage";
 import { useControl, useDocuments, useReadingInput } from "./documents";
@@ -37,13 +25,25 @@ import {
   viewerConfig,
 } from "./viewer";
 
+const COPY_SELECTION = "selection-copy-to-clipboard";
+
+function pageSelectionOutsideViewer(): boolean {
+  const selection = document.getSelection();
+  if (selection === null || selection.isCollapsed || selection.anchorNode === null) {
+    return false;
+  }
+  const anchor =
+    selection.anchorNode instanceof Element
+      ? selection.anchorNode
+      : selection.anchorNode.parentElement;
+  return anchor !== null && anchor.closest("embedpdf-container") === null;
+}
+
 type ReaderProps = {
-  // Whether the reader is the workspace shown (the library's tabs hide it behind the Library).
   shown: boolean;
   inTab: boolean;
   onControl: (control: ReaderControl) => void;
   onProjection?: (projection: ReaderProjection) => void;
-  // Each page the PDF shown shows.
   onPage?: (key: string, page: number) => void;
 };
 
@@ -57,7 +57,6 @@ export function Reader({ shown, inTab, onControl, onProjection, onPage }: Reader
     return root;
   }, []);
   const [nightMode, setNightMode] = useState(false);
-  // Each change of what the reader draws over the viewer (the PDF shown, its status, a conflict).
   const [, setDrawn] = useState(0);
 
   const shownRef = useRef(shown);
@@ -90,14 +89,12 @@ export function Reader({ shown, inTab, onControl, onProjection, onPage }: Reader
     [host],
   );
 
-  // The PDF the viewer shows; the viewer shows none before it is ready.
   const activeDocumentId = useCallback(
     (): string | null => (host.caps === null ? null : host.caps.documents.getActiveDocumentId()),
     [host],
   );
 
   const projection = useCallback((): ReaderProjection => {
-    // Before the viewer is ready it holds no PDF; the reader's own entries are all there is.
     const order = host.caps === null ? [] : host.caps.documents.getDocumentOrder();
     const awake = [
       ...order.filter((key) => host.held.has(key)),
@@ -129,12 +126,6 @@ export function Reader({ shown, inTab, onControl, onProjection, onPage }: Reader
     caps,
   );
 
-  // EmbedPDF answers its keyboard shortcuts on the whole document (plugin-commands' keyboard
-  // utility), for the active PDF, so while the Library is shown the reader disables every
-  // category that holds a shortcut command, and the keys reach the library; with no active PDF no
-  // shortcut runs, and each activation scopes them again. Setting the disabled categories is a
-  // change of EmbedPDF's store, on which EmbedPDF resolves its commands again, so the toolbar's
-  // reader buttons also show the reader's own state (Back, Forward, Night mode) once this runs.
   const scopeShortcuts = useCallback(() => {
     const documentId = activeDocumentId();
     if (host.caps === null || documentId === null) {
@@ -142,7 +133,9 @@ export function Reader({ shown, inTab, onControl, onProjection, onPage }: Reader
     }
     const commands = host.caps.commands;
     if (shownRef.current) {
-      commands.setDisabledCategories(VIEWER_DISABLED);
+      commands.setDisabledCategories(
+        pageSelectionOutsideViewer() ? [...VIEWER_DISABLED, COPY_SELECTION] : VIEWER_DISABLED,
+      );
       return;
     }
     const categories = [...commands.getAllShortcuts().values()].flatMap((id) => {
@@ -154,6 +147,11 @@ export function Reader({ shown, inTab, onControl, onProjection, onPage }: Reader
     });
     commands.setDisabledCategories([...VIEWER_DISABLED, ...categories]);
   }, [host, activeDocumentId]);
+
+  useEffect(() => {
+    document.addEventListener("selectionchange", scopeShortcuts);
+    return () => document.removeEventListener("selectionchange", scopeShortcuts);
+  }, [scopeShortcuts]);
 
   const documentContext = useMemo(
     () => ({ host, caps, changed, projection, storageOf, placeOf, setNightMode }),
@@ -190,7 +188,6 @@ export function Reader({ shown, inTab, onControl, onProjection, onPage }: Reader
       sleepDrowsy: documents.sleepDrowsy,
     });
 
-  // The PDF shown: its storage while it is open.
   const activeStorage = useCallback((): DocumentStorage | null => {
     const key = activeDocumentId();
     return key === null ? null : storageOf(key);
@@ -232,9 +229,10 @@ export function Reader({ shown, inTab, onControl, onProjection, onPage }: Reader
             onClick={() => {
               storage
                 .keepMine()
-                .catch((error: Error) =>
-                  storage.show({ text: `Not saved: ${error.message}`, failed: true }),
-                );
+                .catch((error: Error) => {
+                  console.error(`Not saved: ${error.message}`);
+                  storage.show({ text: `Not saved: ${error.message}`, failed: true });
+                });
             }}
             className="h-7 rounded-md border border-line px-2.5 text-ink hover:bg-surface"
           >
@@ -256,7 +254,6 @@ export function Reader({ shown, inTab, onControl, onProjection, onPage }: Reader
           onReady={onReady}
           className="reader-viewer absolute inset-0"
         />
-        {/* A PDF still loading, or one that could not be opened, covers the viewer. */}
         {focused !== undefined && focused.status !== "open" && (
           <div className="absolute inset-0 bg-surface">
             {focused.status === "failed" && (
@@ -267,7 +264,6 @@ export function Reader({ shown, inTab, onControl, onProjection, onPage }: Reader
           </div>
         )}
       </div>
-      {/* The save state and the reader's failures, over the PDF's bottom left corner. */}
       <span
         role="status"
         data-failed={storage?.status?.failed}

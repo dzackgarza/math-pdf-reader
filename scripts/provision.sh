@@ -4,6 +4,12 @@ repo="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$repo"
 for_launch=0
 [[ "${1:-}" == --for-launch ]] && for_launch=1
+login_path="$(DISABLE_AUTO_UPDATE=true "$SHELL" -ilc 'printf "\n_PDF_BUCKET_PATH_=%s\n" "$PATH"' < /dev/null | sed -n 's/^_PDF_BUCKET_PATH_=//p' | tail -n 1)"
+if [[ -z "$login_path" ]]; then
+    printf 'pdf-bucket: %s -ilc printed no PATH; the app needs the PATH of an interactive login shell\n' "$SHELL" >&2
+    exit 1
+fi
+export PATH="$login_path"
 fingerprint="$(scripts/source-fingerprint)"
 direnv exec "$repo" true
 bun update @embedpdf/core @embedpdf/plugin-viewport @embedpdf/snippet

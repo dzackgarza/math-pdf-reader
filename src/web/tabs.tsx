@@ -178,6 +178,7 @@ export function ReaderTabs({ children }: { children: ReactNode }) {
   const close = useCallback(
     (key: string) => {
       closeReader(key).catch((error: Error) => {
+        console.error(`Close ${key}: ${error.message}`);
         show(key);
         const title = stateRef.current.projection.tabs.find((tab) => tab.key === key)?.title ?? key;
         setCloseRequest({
@@ -195,7 +196,10 @@ export function ReaderTabs({ children }: { children: ReactNode }) {
     (key: string) => {
       reader()
         .sleep(key)
-        .catch(() => show(key));
+        .catch((error: Error) => {
+          console.error(`Sleep ${key}: ${error.message}`);
+          show(key);
+        });
     },
     [reader, show],
   );

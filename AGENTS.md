@@ -74,6 +74,10 @@ What `scripts/provision.sh` must keep:
 - The EmbedPDF packages of the fork `dzackgarza/embed-pdf-viewer` are `overrides` that name a
   `-dist` branch, not a commit. Each provision runs `bun update` on them, which moves `bun.lock`
   to the head of each branch; `bun install` keeps the locked commit.
+- It builds under the PATH of the user's interactive login shell (`$SHELL -ilc`), and stops when
+  that shell prints none. `desktop/src-tauri/build.rs` makes the build's PATH the PATH of every
+  command the app runs (`opencode` for the assistant, `uv`, `direnv`), and a launch at login
+  builds outside any interactive shell.
 - It hashes the source before the build: an edit during the build leaves the stamp stale, so the
   next launch provisions again. It writes the stamp last, when the app and its runtime files are
   complete.

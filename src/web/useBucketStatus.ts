@@ -25,7 +25,10 @@ export function useBucketStatus(): StatusRead {
     const reread = () =>
       readStatus().then(
         (status) => setRead({ kind: "read", status }),
-        (error: Error) => setRead({ kind: "failed", message: error.message }),
+        (error: Error) => {
+          console.error(`Bucket status: ${error.message}`);
+          setRead({ kind: "failed", message: error.message });
+        },
       );
     void reread();
     window.addEventListener("focus", reread);

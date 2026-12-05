@@ -1,7 +1,3 @@
-// The smart collection editor: a name, whether an item must meet all rules or any, and the
-// rules, each a field, an operator and a value; the count of PDFs matching updates as they change.
-// The dialog closes once the server has stored the collection; a refusal shows in the dialog,
-// which keeps what was typed.
 import * as Dialog from "@radix-ui/react-dialog";
 import { Plus, X } from "lucide-react";
 import { useState } from "react";
@@ -96,8 +92,6 @@ function RuleValue({
     case "collection":
     case "source": {
       const offered = choices(payload, rule.field);
-      // A value no item carries any more stays shown; a collection deleted since is named so
-      // until another is chosen.
       const absent = !offered.some(([value]) => value === rule.value);
       return (
         <select
@@ -144,7 +138,6 @@ function RuleValue({
   }
 }
 
-// The field chooser of one rule; a field the library offers no value for cannot be chosen.
 function FieldSelect({
   payload,
   rule,
@@ -211,6 +204,7 @@ export default function SmartCollectionDialog({
               setSaving(true);
               setRefusal(null);
               onSave(draft).then(onClose, (error: Error) => {
+                console.error(`Save smart collection: ${error.message}`);
                 setSaving(false);
                 setRefusal(error.message);
               });

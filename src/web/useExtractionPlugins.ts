@@ -1,5 +1,3 @@
-// The shipped extraction plugins, read once from `/api/plugins/extractions`, and a run of one
-// on an item. A run answers each outcome with its status in EXTRACTION_OUTCOME_STATUS.
 import { useEffect, useState } from "react";
 import {
   EXTRACTION_OUTCOME_STATUS,
@@ -30,7 +28,10 @@ export function useExtractionPlugins(): PluginsState {
   useEffect(() => {
     fetchPlugins().then(
       (plugins) => setState({ status: "ready", plugins }),
-      (error: Error) => setState({ status: "failed", message: error.message }),
+      (error: Error) => {
+        console.error(`Extraction plugins: ${error.message}`);
+        setState({ status: "failed", message: error.message });
+      },
     );
   }, []);
   return state;

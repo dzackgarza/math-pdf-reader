@@ -172,6 +172,7 @@ export class DocumentStorage {
     this.saves = this.saves
       .then(() => this.save())
       .catch((error: Error) => {
+        console.error(`Save ${this.key}: ${error.message}`);
         this.failure = error.message;
         this.show({ text: error.message, failed: true });
       })
@@ -303,12 +304,13 @@ export class DocumentStorage {
             throw await requestError(response);
           }
         })
-        .catch((error: Error) =>
+        .catch((error: Error) => {
+          console.error(`Page and zoom of ${this.key} not recorded: ${error.message}`);
           this.show({
             text: `Page and zoom not recorded: ${error.message}`,
             failed: true,
-          }),
-        );
+          });
+        });
   }
 
   dispose(): void {

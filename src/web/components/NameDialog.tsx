@@ -8,17 +8,11 @@ export type NameRequest = {
   label: string;
   submitLabel: string;
   initialName: string;
-  // Stores the trimmed text; the dialog closes once it resolves and shows why it rejected.
   onSubmit: (name: string) => Promise<void>;
-  // Set where an empty text clears a field (a description).
   allowEmpty?: true;
-  // Fills the field from a chooser (a folder path); absent where there is no chooser.
   browse?: () => Promise<string | null>;
 };
 
-// Asks for one line of text: a name (collection, subcollection, rename, saved search, tag),
-// a description, a URL to import, or a folder path. What was typed stays until the server has
-// accepted it.
 export default function NameDialog({
   request,
   onClose,
@@ -45,8 +39,10 @@ export default function NameDialog({
               setSaving(true);
               setFailure(null);
               request.onSubmit(name.trim()).then(onClose, (rejection: ActionRejection) => {
+                const failure = actionFailure(rejection);
+                console.error(`${request.title}: ${failure.message}`);
                 setSaving(false);
-                setFailure(actionFailure(rejection));
+                setFailure(failure);
               });
             }}
             className="mt-4 space-y-4"
@@ -65,7 +61,11 @@ export default function NameDialog({
                     onClick={() => {
                       request.browse?.().then(
                         (chosen) => chosen !== null && setName(chosen),
-                        (rejection: ActionRejection) => setFailure(actionFailure(rejection)),
+                        (rejection: ActionRejection) => {
+                          const failure = actionFailure(rejection);
+                          console.error(`Browse: ${failure.message}`);
+                          setFailure(failure);
+                        },
                       );
                     }}
                     className="rounded-lg border border-line px-3 py-2 font-medium hover:bg-surface"

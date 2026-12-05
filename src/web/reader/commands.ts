@@ -1,6 +1,3 @@
-// The reader's buttons in EmbedPDF's toolbar (withReaderButtons) and their keys: Library, Back,
-// Forward, Night mode and Copy PDF link. Each acts on the document its command runs for.
-
 import type { Command } from "@embedpdf/react-pdf-viewer";
 import { useCallback, useRef } from "react";
 import { LIBRARY_VIEW_KEY, LibraryPayloadSchema } from "../../contract/library";
@@ -8,7 +5,6 @@ import { request } from "../useLibraryApi";
 import type { DocumentStorage, Position } from "./documentStorage";
 import type { ReaderHost } from "./readerHost";
 
-// What the reader's status says after Copy PDF link, and for how long.
 const COPIED = "PDF link copied";
 const COPIED_SHOWN_MS = 1500;
 
@@ -21,8 +17,6 @@ type Context = {
   setNightMode: (on: boolean) => void;
 };
 
-// EmbedPDF keeps the commands registered at onReady; each runs the current render's action,
-// which the returned reference holds.
 export function useReaderCommands(context: Context) {
   const { host, storageOf, positionOf, restore, scopeShortcuts, setNightMode } = context;
 
@@ -38,7 +32,6 @@ export function useReaderCommands(context: Context) {
     [storageOf, positionOf, restore, scopeShortcuts],
   );
 
-  // Whether KEY's history holds a place STEP away; a PDF still loading has no history yet.
   const canWalk = (key: string, step: -1 | 1) => {
     const storage = storageOf(key);
     return storage !== null && storage.history.canStep(step);
@@ -48,6 +41,7 @@ export function useReaderCommands(context: Context) {
     const library = await request(LibraryPayloadSchema, "PATCH", "/api/preferences", {
       readerNightMode: !host.nightMode,
     }).catch((error: Error) => {
+      console.error(`Night mode: ${error.message}`);
       storageOf(key)?.show({ text: `Night mode: ${error.message}`, failed: true });
       return null;
     });
@@ -66,12 +60,14 @@ export function useReaderCommands(context: Context) {
       id: "bucket:library",
       label: "Library",
       icon: "bucket-library",
-      // Leaving waits until the reading session is reported and every annotation saved.
       action: ({ documentId }) => {
         const storage = storageOf(documentId);
         (storage === null ? Promise.resolve() : storage.settle()).then(
           () => window.location.assign(libraryHref),
-          (error: Error) => storage?.show({ text: error.message, failed: true }),
+          (error: Error) => {
+            console.error(`Back to the library: ${error.message}`);
+            storage?.show({ text: error.message, failed: true });
+          },
         );
       },
     },
@@ -118,8 +114,10 @@ export function useReaderCommands(context: Context) {
               }
             }, COPIED_SHOWN_MS);
           },
-          (error: Error) =>
-            held.storage.show({ text: `Copy link: ${error.message}`, failed: true }),
+          (error: Error) => {
+            console.error(`Copy link: ${error.message}`);
+            held.storage.show({ text: `Copy link: ${error.message}`, failed: true });
+          },
         );
       },
     },

@@ -60,7 +60,11 @@ export type ActionContext = {
 export function run<T>(context: ActionContext, action: Promise<T>): void {
   action.then(
     () => undefined,
-    (rejection: ActionRejection) => context.fail(actionFailure(rejection)),
+    (rejection: ActionRejection) => {
+      const failure = actionFailure(rejection);
+      console.error(failure.message);
+      context.fail(failure);
+    },
   );
 }
 
@@ -81,10 +85,11 @@ export function guessMetadata(context: ActionContext, items: BucketItem[]): void
         .call(GuessMetadataResponseSchema, "POST", `${itemPath(item.id)}/guess-metadata`)
         .then(
           (result) => ({ status: "guessed" as const, result }),
-          (rejection: ActionRejection) => ({
-            status: "failed" as const,
-            failure: actionFailure(rejection),
-          }),
+          (rejection: ActionRejection) => {
+            const failure = actionFailure(rejection);
+            console.error(`Guess metadata for ${item.title}: ${failure.message}`);
+            return { status: "failed" as const, failure };
+          },
         );
       if (outcome.status === "guessed") {
         guessed.push(outcome.result);
@@ -625,6 +630,7 @@ export function sendToZotero(
     .then(
       () => onAttempt(null),
       (error: Error) => {
+        console.error(`Send ${key} to Zotero: ${error.message}`);
         const refused =
           error instanceof BucketRequestError &&
           (error.kind === "already_sent" || error.kind === "pdf_only_refused");
@@ -653,6 +659,9 @@ export function extractWith(
       context.api.refresh();
       onAttempt({ kind: "finished", outcome });
     },
-    (error: Error) => onAttempt({ kind: "error", message: error.message }),
+    (error: Error) => {
+      console.error(`Extract ${key} with ${pluginId}: ${error.message}`);
+      onAttempt({ kind: "error", message: error.message });
+    },
   );
 }

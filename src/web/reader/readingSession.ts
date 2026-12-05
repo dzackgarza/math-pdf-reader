@@ -1,10 +1,3 @@
-// A reading session: how long each page of one PDF was read while its reader was open.
-//
-// A stretch on one page counts once it lasts MIN_PAGE_SECONDS; it ends when the page changes,
-// when the reader is hidden, or IDLE_MINUTES after the last input (pointer, wheel, key), and a
-// new one starts with the next input. The session (opening time, last moment read, seconds per
-// page) goes to /api/reading-sessions every 30 seconds, on each page change, when the reader is
-// hidden, and when it closes; nothing is sent until a page is read.
 import type { z } from "zod";
 import { ReadingSessionReportSchema } from "../../contract/library";
 import { requestError } from "../useLibraryApi";
@@ -48,13 +41,11 @@ export class ReadingSession {
     this.stretch = null;
   }
 
-  // Reading PAGE starts now; SHOWN is false while the reader is hidden, when nothing is read.
   start(page: number, shown: boolean): void {
     this.endStretch();
     this.stretch = shown ? { page, since: Date.now() } : null;
   }
 
-  // An input on the reader; after an idle spell it starts a new stretch on PAGE.
   input(page: number, shown: boolean): void {
     if (Date.now() - this.lastInput > this.idleMs) {
       this.endStretch();
@@ -72,9 +63,10 @@ export class ReadingSession {
 
   hidden(): void {
     this.endStretch();
-    this.send(true).catch((error: Error) =>
-      this.onFailure(`Reading not recorded: ${error.message}`),
-    );
+    this.send(true).catch((error: Error) => {
+      console.error(`Reading not recorded: ${error.message}`);
+      this.onFailure(`Reading not recorded: ${error.message}`);
+    });
   }
 
   private report(): z.infer<typeof ReadingSessionReportSchema> | null {
@@ -97,7 +89,6 @@ export class ReadingSession {
     });
   }
 
-  // Sends the session; KEEPALIVE lets the request outlive a page that is being left.
   async send(keepalive: boolean): Promise<void> {
     const report = this.report();
     if (report === null) {
@@ -115,12 +106,12 @@ export class ReadingSession {
   }
 
   private sendShowingFailure(): void {
-    this.send(false).catch((error: Error) =>
-      this.onFailure(`Reading not recorded: ${error.message}`),
-    );
+    this.send(false).catch((error: Error) => {
+      console.error(`Reading not recorded: ${error.message}`);
+      this.onFailure(`Reading not recorded: ${error.message}`);
+    });
   }
 
-  // Sends the session one last time and stops reporting.
   async close(): Promise<void> {
     clearInterval(this.timer);
     await this.send(true);
