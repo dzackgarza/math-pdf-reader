@@ -1599,7 +1599,11 @@ def test_ctrl_c_copies_text_selected_with_the_mouse_beside_an_open_reader(
     app: webdriver.WebKitGTK,
 ) -> None:
     """With a reader shown, a mouse selection of text in the assistant pane is copied by Ctrl+C:
-    the page's copy event fires and carries that text."""
+    the page's copy event fires and carries that text.
+
+    The listener cancels the clipboard write that follows the event: the headless compositor has
+    no seat (GDK asserts on gdk_seat_get_keyboard), and with that write the WebDriver session
+    ended without a reply."""
     notes = capture(app, "outlined-notes.pdf")
     close_tab(app, notes)
     open_from_library(app, notes)
@@ -1609,7 +1613,8 @@ def test_ctrl_c_copies_text_selected_with_the_mouse_beside_an_open_reader(
     )
     app.execute_script(
         "window.__copied = [];"
-        " document.addEventListener('copy', () => window.__copied.push(getSelection().toString()));"
+        " document.addEventListener('copy', (event) => {"
+        " window.__copied.push(getSelection().toString()); event.preventDefault(); });"
     )
     rect = line.rect
     middle = int(rect["y"] + rect["height"] / 2)

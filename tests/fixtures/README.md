@@ -21,3 +21,11 @@ discovery test serves these bibliographic records as a local Atom feed.
 
 `image-only.pdf` is two pages of drawn shapes with no text and no outline, as a scan
 without OCR is. Write it again with `uv run --with reportlab tests/fixtures/image-only.py`.
+
+`mineru-ten-page-notes/` is the result of a MinerU precise run on `ten-page-notes.pdf`
+(docs/m4.md). `mineru-cross-page/` is PDF pages 14 and 15 of arXiv math/0007048v1 from
+a MinerU precise run (MinerU 3.4.4, backend `hybrid`) on 2026-12-04: the entries of
+`content_list.json` and the `pdf_info` pages of `layout.json` with `page_idx` 13 and 14,
+renumbered to 0 and 1, and the part of that run's `full.md` that holds their body
+blocks. MinerU merged the paragraph that crosses from page 14 to page 15 into the last
+block of page 14, so the first block of page 15 carries `lines_deleted`.
