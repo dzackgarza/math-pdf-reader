@@ -1594,6 +1594,40 @@ def test_keys_reach_the_reader_opened_from_the_library_before_any_click_in_it(
     )
 
 
+def test_ctrl_c_copies_text_selected_with_the_mouse_beside_an_open_reader(
+    app: webdriver.WebKitGTK,
+) -> None:
+    """With a reader shown, a mouse selection of text in the assistant pane is copied by Ctrl+C:
+    the page's copy event fires and carries that text."""
+    notes = capture(app, "outlined-notes.pdf")
+    close_tab(app, notes)
+    open_from_library(app, notes)
+    app.find_element(By.CSS_SELECTOR, "button[aria-label='Open the assistant']").click()
+    line = WebDriverWait(app, 30).until(
+        lambda d: d.find_element(By.CSS_SELECTOR, "section[aria-label='Extraction'] p")
+    )
+    app.execute_script(
+        "window.__copied = [];"
+        " document.addEventListener('copy', () => window.__copied.push(getSelection().toString()));"
+    )
+    rect = line.rect
+    middle = int(rect["y"] + rect["height"] / 2)
+    actions = ActionChains(app)
+    pointer = actions.w3c_actions.pointer_action
+    pointer.move_to_location(int(rect["x"]) + 1, middle).pointer_down()
+    pointer.move_to_location(int(rect["x"] + rect["width"]) - 1, middle)
+    pointer.pointer_up()
+    actions.perform()
+    selected = app.execute_script("return getSelection().toString()")
+    assert selected.strip() != ""
+    ActionChains(app).key_down(Keys.CONTROL).send_keys("c").key_up(Keys.CONTROL).perform()
+    WebDriverWait(app, 5).until(
+        lambda d: d.execute_script("return window.__copied.length") > 0,
+        message=f"Ctrl+C fired no copy event for the selection {selected!r}",
+    )
+    assert app.execute_script("return window.__copied") == [selected]
+
+
 def port_holders(port: int) -> str:
     """Every socket on `port` in the test's network namespace (/proc/net/tcp and tcp6), with its
     TCP state, the processes whose descriptors hold it, whether each is in the test's network

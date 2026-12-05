@@ -275,6 +275,17 @@ describe("provisioning for a launch", () => {
     expect(scratch.recorded("systemctl").filter((call) => call.startsWith("--user start"))).toEqual([]);
   });
 
+  test("builds under the PATH of the user's interactive login shell, which a launch at login does not inherit", () => {
+    const scratch = scratchCheckout();
+    const tools = join(scratch.home, "shell-tools");
+    writeFileSync(join(scratch.home, ".bash_profile"), `PATH="${tools}:$PATH"\n`);
+
+    const run = provision(scratch, { SHELL: "/usr/bin/bash" });
+
+    expect(run.exitCode).toBe(0);
+    expect(scratch.recorded("build-path")[0]?.split(":")).toContain(tools);
+  });
+
   test("a failed build writes no stamp", () => {
     const scratch = scratchCheckout();
 

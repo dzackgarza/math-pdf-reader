@@ -161,6 +161,27 @@ test("an assistant that cannot start is reported as unavailable, with its own ou
   await app.stop();
 });
 
+test("an assistant binary missing from the PATH of the app's commands is reported with the PATH that was searched", async () => {
+  const searched = process.env.PATH;
+  if (searched === undefined) throw new Error("the test process has no PATH");
+  const root = mkdtempSync(join(tmpdir(), "pdf-bucket-ai-"));
+  const app = await storedBucket("opencode-not-installed", root);
+  extraction(root, "# Extracted notes\n");
+
+  const response = await app.request("/api/ai/session", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(AiSessionRequestSchema.parse({ key: "long-notes" })),
+  });
+
+  expect(response.status).toBe(502);
+  const { error } = ApiErrorSchema.parse(await response.json());
+  expect(error.kind).toBe("ai_unavailable");
+  expect(error.message).toContain("opencode-not-installed");
+  expect(error.message).toContain(searched);
+  await app.stop();
+});
+
 test("the assistant can discover paper artifacts with file and shell tools", async () => {
   const root = mkdtempSync(join(tmpdir(), "pdf-bucket-ai-"));
   const app = await storedBucket("false", root);
