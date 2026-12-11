@@ -1,0 +1,791 @@
+// Canonical semantic model; native exports are generated with LikeC4 1.61.1.
+specification {
+  element repository
+  element application
+  element library
+  element subsystem
+  element datastore { style { shape cylinder } }
+  element externalProcess
+  element externalService
+  element actor
+  tag owned
+  tag upstream
+  tag external
+  tag generated
+  tag build
+  tag test
+  tag legacy
+}
+
+model {
+  project = repository "Math PDF Reader" {
+    #owned
+    description "A local PDF capture, reading and filing application. Browser extensions transfer received PDFs into a provenance-bearing document store; a Rust service exposes library, reader, source-recovery, extraction, Zotero and assistant workflows; a React/EmbedPDF interface runs in browsers or the Tauri desktop host. Python commands perform PDF manipulation and provider extraction."
+    technology "Rust/Axum/Tokio; TypeScript/React; Tauri/GTK; Python; PDF"
+    metadata {
+      sourcePaths ["server/src/lib.rs", "server/src/main.rs", "desktop/src-tauri/src/lib.rs", "src/web/main.tsx", "src/extension/entrypoints/background.ts"]
+      ownership "Repository-maintained application and adapters. EmbedPDF/PDFium, Tauri, WXT, pikepdf/MuPDF and provider SDKs are external dependencies; package.json selects maintained EmbedPDF fork distribution branches. Rust API types are generated at build time from tracked Zod schemas and checked against the JSON Schema at runtime. No generated Rust output, installed extension bundle, PDF collection or provider implementation is misrepresented as tracked source."
+      sourceRevision "64851e7c3c2d579b9207734b4d7e274498aae20d"
+    }
+    link https://github.com/dzackgarza/math-pdf-reader/blob/64851e7c3c2d579b9207734b4d7e274498aae20d/server/src/lib.rs "server/src/lib.rs"
+    link https://github.com/dzackgarza/math-pdf-reader/blob/64851e7c3c2d579b9207734b4d7e274498aae20d/server/src/main.rs "server/src/main.rs"
+    link https://github.com/dzackgarza/math-pdf-reader/blob/64851e7c3c2d579b9207734b4d7e274498aae20d/desktop/src-tauri/src/lib.rs "desktop/src-tauri/src/lib.rs"
+    contracts = library "Cross-language contracts" {
+      #owned
+      description "Zod capture/library/config/extraction/store/text/AI schemas define validated transport and persistence documents. The schema exporter normalizes JSON Schema constructs; Cargo build uses typify to generate Rust types and the runtime also validates bounds/patterns before deserialization. Python Pydantic records cover PDF subprocess output."
+      metadata {
+        sourcePaths ["src/contract/library.ts", "scripts/contract-schema.ts", "server/build.rs", "server/src/contract.rs", "src/pdfbucket/models.py"]
+        ownership "Repository-maintained implementation in inspected tree"
+      }
+      link https://github.com/dzackgarza/math-pdf-reader/blob/64851e7c3c2d579b9207734b4d7e274498aae20d/src/contract/library.ts "src/contract/library.ts"
+      link https://github.com/dzackgarza/math-pdf-reader/blob/64851e7c3c2d579b9207734b4d7e274498aae20d/scripts/contract-schema.ts "scripts/contract-schema.ts"
+      link https://github.com/dzackgarza/math-pdf-reader/blob/64851e7c3c2d579b9207734b4d7e274498aae20d/server/build.rs "server/build.rs"
+    }
+    service = application "Local API composition" {
+      #owned
+      description "Axum router and shared state coordinate capture, library, filing, source recovery, metadata, extraction, transfer and reader operations."
+      metadata {
+        sourcePaths ["server/src/app.rs", "server/src/state.rs"]
+        ownership "Repository-maintained implementation in inspected tree"
+      }
+      link https://github.com/dzackgarza/math-pdf-reader/blob/64851e7c3c2d579b9207734b4d7e274498aae20d/server/src/app.rs "server/src/app.rs"
+      link https://github.com/dzackgarza/math-pdf-reader/blob/64851e7c3c2d579b9207734b4d7e274498aae20d/server/src/state.rs "server/src/state.rs"
+      lifecycle = subsystem "Server state and lifecycle" {
+        #owned
+        description "Creates Store, LibraryIndex, OrganizationStore, SessionStore, IndexExporter, Zotero health client, AI manager, keyed send/extraction locks and download/render semaphores. Startup migrates layout and recovers pending replacements before serving. CLI recovery/export commands reuse the same stores."
+        technology "Rust"
+        metadata {
+          sourcePaths ["server/src/lib.rs", "server/src/main.rs", "server/src/state.rs", "server/src/config.rs"]
+          ownership "Repository-maintained implementation in inspected tree"
+        }
+        link https://github.com/dzackgarza/math-pdf-reader/blob/64851e7c3c2d579b9207734b4d7e274498aae20d/server/src/lib.rs "server/src/lib.rs"
+        link https://github.com/dzackgarza/math-pdf-reader/blob/64851e7c3c2d579b9207734b4d7e274498aae20d/server/src/main.rs "server/src/main.rs"
+        link https://github.com/dzackgarza/math-pdf-reader/blob/64851e7c3c2d579b9207734b4d7e274498aae20d/server/src/state.rs "server/src/state.rs"
+      }
+      capture = subsystem "Capture and import API" {
+        #owned
+        description "Stages multipart bytes or a browser download path, validates provenance inputs, captures/deduplicates PDFs, claims filing, launches extraction and metadata enrichment, and publishes reader-open events. URL import follows PDFs or citation_pdf_url HTML metadata; folder import enumerates and reports each file under configured concurrency."
+        technology "Rust"
+        metadata {
+          sourcePaths ["server/src/app.rs", "server/src/imports.rs"]
+          ownership "Repository-maintained implementation in inspected tree"
+        }
+        link https://github.com/dzackgarza/math-pdf-reader/blob/64851e7c3c2d579b9207734b4d7e274498aae20d/server/src/app.rs "server/src/app.rs"
+        link https://github.com/dzackgarza/math-pdf-reader/blob/64851e7c3c2d579b9207734b4d7e274498aae20d/server/src/imports.rs "server/src/imports.rs"
+      }
+      guard = subsystem "Request trust and error boundary" {
+        #owned
+        description "Every route passes a loopback Host check. State-changing browser requests require same-origin/fetch-metadata acceptance or an extension origin scheme, and nonempty bodies must match route media type. Nonbrowser clients without these browser headers are accepted. Error mapping emits typed API failures and logs failed requests."
+        technology "Rust"
+        metadata {
+          sourcePaths ["server/src/guard.rs", "server/src/error.rs"]
+          ownership "Repository-maintained implementation in inspected tree"
+        }
+        link https://github.com/dzackgarza/math-pdf-reader/blob/64851e7c3c2d579b9207734b4d7e274498aae20d/server/src/guard.rs "server/src/guard.rs"
+        link https://github.com/dzackgarza/math-pdf-reader/blob/64851e7c3c2d579b9207734b4d7e274498aae20d/server/src/error.rs "server/src/error.rs"
+      }
+      library = subsystem "Library and reader HTTP projections" {
+        #owned
+        description "Combines indexed PDFs and filing into library payloads, supports collection/tag/note/preference/reading mutations, annotation-PDF replacement, metadata retrieval and text/artifact access. Serves ranged PDFs with content hash ETag and provenance edition header, generated reader HTML with citation metadata and bounded thumbnail renders."
+        technology "Rust"
+        metadata {
+          sourcePaths ["server/src/library.rs", "server/src/reader.rs", "server/src/thumbnails.rs", "server/src/app.rs"]
+          ownership "Repository-maintained implementation in inspected tree"
+        }
+        link https://github.com/dzackgarza/math-pdf-reader/blob/64851e7c3c2d579b9207734b4d7e274498aae20d/server/src/library.rs "server/src/library.rs"
+        link https://github.com/dzackgarza/math-pdf-reader/blob/64851e7c3c2d579b9207734b4d7e274498aae20d/server/src/reader.rs "server/src/reader.rs"
+        link https://github.com/dzackgarza/math-pdf-reader/blob/64851e7c3c2d579b9207734b4d7e274498aae20d/server/src/thumbnails.rs "server/src/thumbnails.rs"
+      }
+      events = subsystem "Window events and status feeds" {
+        #owned
+        description "SSE combines open-reader/metadata broadcasts with latest index-export and Zotero-health watches; keepalives maintain the stream. Separate app-build and installed-extension endpoints expose fingerprints, versions and download assets."
+        technology "Rust"
+        metadata {
+          sourcePaths ["server/src/events.rs", "server/src/extensions.rs", "server/src/app_build.rs"]
+          ownership "Repository-maintained implementation in inspected tree"
+        }
+        link https://github.com/dzackgarza/math-pdf-reader/blob/64851e7c3c2d579b9207734b4d7e274498aae20d/server/src/events.rs "server/src/events.rs"
+        link https://github.com/dzackgarza/math-pdf-reader/blob/64851e7c3c2d579b9207734b4d7e274498aae20d/server/src/extensions.rs "server/src/extensions.rs"
+        link https://github.com/dzackgarza/math-pdf-reader/blob/64851e7c3c2d579b9207734b4d7e274498aae20d/server/src/app_build.rs "server/src/app_build.rs"
+      }
+    }
+    storage = datastore "Document storage and filing" {
+      #owned
+      description "Folder-backed PDFs and sidecar documents are authoritative; in-memory indexes cache PDF observations. Storage operations coordinate item, filing and process boundaries."
+      metadata {
+        sourcePaths ["server/src/store.rs", "server/src/index.rs", "server/src/organization.rs"]
+        ownership "Repository-maintained implementation in inspected tree"
+      }
+      link https://github.com/dzackgarza/math-pdf-reader/blob/64851e7c3c2d579b9207734b4d7e274498aae20d/server/src/store.rs "server/src/store.rs"
+      link https://github.com/dzackgarza/math-pdf-reader/blob/64851e7c3c2d579b9207734b4d7e274498aae20d/server/src/index.rs "server/src/index.rs"
+      link https://github.com/dzackgarza/math-pdf-reader/blob/64851e7c3c2d579b9207734b4d7e274498aae20d/server/src/organization.rs "server/src/organization.rs"
+      capture = subsystem "Staging, provenance and key allocation" {
+        #owned
+        description "Streams uploads to temporary files while hashing; checks PDF signature, deduplicates original hashes, derives sanitized filename/hash keys and embeds capture URL/time/original digest/title hint with Python before durable placement. Keys retained by filing/exports prevent accidental reuse."
+        technology "Rust"
+        metadata {
+          sourcePaths ["server/src/store.rs", "server/src/layout.rs"]
+          ownership "Repository-maintained implementation in inspected tree"
+        }
+        link https://github.com/dzackgarza/math-pdf-reader/blob/64851e7c3c2d579b9207734b4d7e274498aae20d/server/src/store.rs "server/src/store.rs"
+        link https://github.com/dzackgarza/math-pdf-reader/blob/64851e7c3c2d579b9207734b4d7e274498aae20d/server/src/layout.rs "server/src/layout.rs"
+      }
+      editions = subsystem "PDF editions, replacement and promotion" {
+        #owned
+        description "Serializes per-key replacements, checks If-Match base hashes, permits controlled rebasing across recorded metadata-only writes, validates embedded provenance and restores lineage. arXiv replacement tracks original/preferred relationships and recovery artifacts; removal uses trash and held-key/tombstone records."
+        technology "Rust"
+        metadata {
+          sourcePaths ["server/src/store.rs", "server/src/layout.rs"]
+          ownership "Repository-maintained implementation in inspected tree"
+        }
+        link https://github.com/dzackgarza/math-pdf-reader/blob/64851e7c3c2d579b9207734b4d7e274498aae20d/server/src/store.rs "server/src/store.rs"
+        link https://github.com/dzackgarza/math-pdf-reader/blob/64851e7c3c2d579b9207734b4d7e274498aae20d/server/src/layout.rs "server/src/layout.rs"
+      }
+      index = subsystem "PDF inspection and extraction index" {
+        #owned
+        description "Scans visible document directories, batches Python record reads and caches file-signature observations. Builds metadata/page/extraction status, reports unreadable files and reconstructs embedded promotion lineage; LibraryIndex delegates to this store-backed index."
+        technology "Rust"
+        metadata {
+          sourcePaths ["server/src/index.rs"]
+          ownership "Repository-maintained implementation in inspected tree"
+        }
+        link https://github.com/dzackgarza/math-pdf-reader/blob/64851e7c3c2d579b9207734b4d7e274498aae20d/server/src/index.rs "server/src/index.rs"
+      }
+      filing = datastore "Filing, collections, notes and sessions" {
+        #owned
+        description "organization.json stores item filing, nested collections, smart/saved searches, notes, reading position/preferences, mirrors, source checks, activity and Zotero transfer checkpoints. A Tokio mutex plus directory file lock serialize filing writes; removed-key records distinguish intentional deletion. Reading sessions are separately upserted by UUID into reading-sessions.json."
+        technology "Rust"
+        metadata {
+          sourcePaths ["server/src/organization.rs", "server/src/sessions.rs"]
+          ownership "Repository-maintained implementation in inspected tree"
+        }
+        link https://github.com/dzackgarza/math-pdf-reader/blob/64851e7c3c2d579b9207734b4d7e274498aae20d/server/src/organization.rs "server/src/organization.rs"
+        link https://github.com/dzackgarza/math-pdf-reader/blob/64851e7c3c2d579b9207734b4d7e274498aae20d/server/src/sessions.rs "server/src/sessions.rs"
+      }
+      recovery = subsystem "Index export and source recovery" {
+        #owned
+        description "Notify-driven export writes a portable index containing filing, sessions, provenance and extraction records. Export refuses unexplained missing/unreadable documents; import requires compatible local documents. Source checks compare original hashes, mirrors supply recovery alternatives, rebuild restores missing PDFs and forget explicitly removes retained missing-item state."
+        technology "Rust"
+        metadata {
+          sourcePaths ["server/src/export.rs", "server/src/sources.rs", "server/src/source_routes.rs"]
+          ownership "Repository-maintained implementation in inspected tree"
+        }
+        link https://github.com/dzackgarza/math-pdf-reader/blob/64851e7c3c2d579b9207734b4d7e274498aae20d/server/src/export.rs "server/src/export.rs"
+        link https://github.com/dzackgarza/math-pdf-reader/blob/64851e7c3c2d579b9207734b4d7e274498aae20d/server/src/sources.rs "server/src/sources.rs"
+        link https://github.com/dzackgarza/math-pdf-reader/blob/64851e7c3c2d579b9207734b4d7e274498aae20d/server/src/source_routes.rs "server/src/source_routes.rs"
+      }
+      publication = subsystem "Extraction publication journal" {
+        #owned
+        description "Publishes Markdown and artifact directory as a coordinated update under a directory lock, makes hard-linked backups, fsyncs journal/placements, retires displaced data and restores the prior extraction on failure. Startup recovers interrupted publication."
+        technology "Rust"
+        metadata {
+          sourcePaths ["server/src/extraction_publication.rs", "server/src/store.rs"]
+          ownership "Repository-maintained implementation in inspected tree"
+        }
+        link https://github.com/dzackgarza/math-pdf-reader/blob/64851e7c3c2d579b9207734b4d7e274498aae20d/server/src/extraction_publication.rs "server/src/extraction_publication.rs"
+        link https://github.com/dzackgarza/math-pdf-reader/blob/64851e7c3c2d579b9207734b4d7e274498aae20d/server/src/store.rs "server/src/store.rs"
+      }
+    }
+    pdf = application "Python PDF adapter" {
+      #owned
+      description "A Cyclopts command process accepts typed arguments and returns PDF bytes, PNGs, text or validated JSON. pikepdf embeds/reads provenance, title/author/year/abstract and source-lineage in document information/XMP; MuPDF produces thumbnails, text hints and annotation counts."
+      metadata {
+        sourcePaths ["src/pdfbucket/cli.py", "src/pdfbucket/provenance.py", "src/pdfbucket/text.py", "src/pdfbucket/thumbnails.py"]
+        ownership "Repository-maintained implementation in inspected tree"
+      }
+      link https://github.com/dzackgarza/math-pdf-reader/blob/64851e7c3c2d579b9207734b4d7e274498aae20d/src/pdfbucket/cli.py "src/pdfbucket/cli.py"
+      link https://github.com/dzackgarza/math-pdf-reader/blob/64851e7c3c2d579b9207734b4d7e274498aae20d/src/pdfbucket/provenance.py "src/pdfbucket/provenance.py"
+      link https://github.com/dzackgarza/math-pdf-reader/blob/64851e7c3c2d579b9207734b4d7e274498aae20d/src/pdfbucket/text.py "src/pdfbucket/text.py"
+    }
+    workflows = subsystem "Enrichment and transfer workflows" {
+      #owned
+      description "Independent metadata, arXiv, extraction, Zotero and assistant operations compose the same document and filing stores."
+      metadata {
+        sourcePaths ["server/src/extractions.rs", "server/src/send.rs", "server/src/ai.rs"]
+        ownership "Repository-maintained implementation in inspected tree"
+      }
+      link https://github.com/dzackgarza/math-pdf-reader/blob/64851e7c3c2d579b9207734b4d7e274498aae20d/server/src/extractions.rs "server/src/extractions.rs"
+      link https://github.com/dzackgarza/math-pdf-reader/blob/64851e7c3c2d579b9207734b4d7e274498aae20d/server/src/send.rs "server/src/send.rs"
+      link https://github.com/dzackgarza/math-pdf-reader/blob/64851e7c3c2d579b9207734b4d7e274498aae20d/server/src/ai.rs "server/src/ai.rs"
+      metadata_ops = subsystem "Resolved and inferred metadata" {
+        #owned
+        description "Zotero resolve_url obtains CSL metadata without saving an item, and writes the result into the PDF. A separate guess route invokes a structured Python inference command (Gemini PDF/image/text, then Ollama text fallback), records source=guess and preserves abstract; model-generated metadata is a distinct source category."
+        metadata {
+          sourcePaths ["server/src/titles.rs", "server/src/guesses.rs", "src/pdfbucket/metadata_guess.py"]
+          ownership "Repository-maintained implementation in inspected tree"
+        }
+        link https://github.com/dzackgarza/math-pdf-reader/blob/64851e7c3c2d579b9207734b4d7e274498aae20d/server/src/titles.rs "server/src/titles.rs"
+        link https://github.com/dzackgarza/math-pdf-reader/blob/64851e7c3c2d579b9207734b4d7e274498aae20d/server/src/guesses.rs "server/src/guesses.rs"
+        link https://github.com/dzackgarza/math-pdf-reader/blob/64851e7c3c2d579b9207734b4d7e274498aae20d/src/pdfbucket/metadata_guess.py "src/pdfbucket/metadata_guess.py"
+      }
+      processes = subsystem "Python/plugin process boundary" {
+        #owned
+        description "Builds commands using the configured environment and installed Python bin directory, creates process groups, maps refused/crashed/contract failures, and enforces operation timeouts by killing whole process groups. Plugins are native subprocesses with inherited filesystem/network capability, not isolated sandboxes."
+        metadata {
+          sourcePaths ["server/src/python.rs"]
+          ownership "Repository-maintained implementation in inspected tree"
+        }
+        link https://github.com/dzackgarza/math-pdf-reader/blob/64851e7c3c2d579b9207734b4d7e274498aae20d/server/src/python.rs "server/src/python.rs"
+      }
+      arxiv = subsystem "arXiv candidate discovery and promotion" {
+        #owned
+        description "Queries Atom feeds using normalized title/author/abstract evidence and weighted similarity, presents versioned candidates, revalidates the selected candidate and current edition, downloads the PDF and coordinates same-key preferred-source replacement/lineage with filing/chat/send locks. Existing linked editions require reconciliation when they already hold filing or extraction."
+        metadata {
+          sourcePaths ["server/src/arxiv.rs"]
+          ownership "Repository-maintained implementation in inspected tree"
+        }
+        link https://github.com/dzackgarza/math-pdf-reader/blob/64851e7c3c2d579b9207734b4d7e274498aae20d/server/src/arxiv.rs "server/src/arxiv.rs"
+      }
+      extractions = subsystem "Manifest-driven extraction orchestration" {
+        #owned
+        description "Reads plugin command/input/source-kind declarations, checks page/byte/source constraints, substitutes PDF/output paths, executes in a staging directory and validates output/authority/artifact shape before publication. Keyed locks avoid concurrent extraction; automatic enrichment prefers arXiv source then configured providers and records explicit failure."
+        metadata {
+          sourcePaths ["server/src/extractions.rs", "plugins/manifests/extractions.json"]
+          ownership "Repository-maintained implementation in inspected tree"
+        }
+        link https://github.com/dzackgarza/math-pdf-reader/blob/64851e7c3c2d579b9207734b4d7e274498aae20d/server/src/extractions.rs "server/src/extractions.rs"
+        link https://github.com/dzackgarza/math-pdf-reader/blob/64851e7c3c2d579b9207734b4d7e274498aae20d/plugins/manifests/extractions.json "plugins/manifests/extractions.json"
+      }
+      providers = library "Structured extraction adapters" {
+        #owned
+        description "arXiv adapter safely unpacks TeX source and preserves source.eprint. MinerU Precise chunks by page/size, submits once per recorded batch, retries idempotent transport, resumes digest-keyed batch/result caches and joins page-indexed layout/content into anchored Markdown. Mistral uploads chunks, runs OCR on signed URLs and deletes uploads in finally. Shared pikepdf helpers split pages. MinerU Flash is an external bunx CLI declared in the manifest."
+        metadata {
+          sourcePaths ["src/pdfbucket_extractors/arxiv_source.py", "src/pdfbucket_extractors/mineru_precise.py", "src/pdfbucket_extractors/mistral_ocr.py", "src/pdfbucket_extractors/pages.py"]
+          ownership "Repository-maintained implementation in inspected tree"
+        }
+        link https://github.com/dzackgarza/math-pdf-reader/blob/64851e7c3c2d579b9207734b4d7e274498aae20d/src/pdfbucket_extractors/arxiv_source.py "src/pdfbucket_extractors/arxiv_source.py"
+        link https://github.com/dzackgarza/math-pdf-reader/blob/64851e7c3c2d579b9207734b4d7e274498aae20d/src/pdfbucket_extractors/mineru_precise.py "src/pdfbucket_extractors/mineru_precise.py"
+        link https://github.com/dzackgarza/math-pdf-reader/blob/64851e7c3c2d579b9207734b4d7e274498aae20d/src/pdfbucket_extractors/mistral_ocr.py "src/pdfbucket_extractors/mistral_ocr.py"
+      }
+      transfer = subsystem "Resumable Zotero transfer" {
+        #owned
+        description "Locks one send per item, finds/creates a destination and stores each completed step in filing. Transfers source fields, a PDF copy, extracted Markdown/source and notes; avoids replacing annotated attachments. Send-and-extract runs provider chain before additional steps; PDF-only uses a standalone attachment route. Successful send removes the local item unless marked keep-offline."
+        metadata {
+          sourcePaths ["server/src/send.rs"]
+          ownership "Repository-maintained implementation in inspected tree"
+        }
+        link https://github.com/dzackgarza/math-pdf-reader/blob/64851e7c3c2d579b9207734b4d7e274498aae20d/server/src/send.rs "server/src/send.rs"
+      }
+      zotero = library "Zotero local API client" {
+        #owned
+        description "Polls addon version/capabilities into a watch stream and exposes typed operations for resolve/import, selected collection, metadata updates, attachment bytes/notes and annotations. HTTP responses are validated and failures translated into workflow errors."
+        metadata {
+          sourcePaths ["server/src/zotero.rs"]
+          ownership "Repository-maintained implementation in inspected tree"
+        }
+        link https://github.com/dzackgarza/math-pdf-reader/blob/64851e7c3c2d579b9207734b4d7e274498aae20d/server/src/zotero.rs "server/src/zotero.rs"
+      }
+      assistant = subsystem "Per-document assistant process and sessions" {
+        #owned
+        description "Starts/reuses a configured OpenCode server on loopback with Basic authentication, private data directory, generated reader config and parent-death process handling. Reuses/symlinks provider login files, tracks chats by key plus provenance, moves sessions to document directories and issues pairing/session URLs. Current-page context comes from anchored extraction or bounded PDF text hints."
+        metadata {
+          sourcePaths ["server/src/ai.rs"]
+          ownership "Repository-maintained implementation in inspected tree"
+        }
+        link https://github.com/dzackgarza/math-pdf-reader/blob/64851e7c3c2d579b9207734b4d7e274498aae20d/server/src/ai.rs "server/src/ai.rs"
+      }
+    }
+    web = application "React library and PDF workspace" {
+      #owned
+      description "The main entry mounts Wouter, reader tabs and error boundary; the standalone reader entry serves the same reader capabilities."
+      metadata {
+        sourcePaths ["src/web/main.tsx", "src/web/App.tsx", "src/web/reader/main.tsx"]
+        ownership "Repository-maintained implementation in inspected tree"
+      }
+      link https://github.com/dzackgarza/math-pdf-reader/blob/64851e7c3c2d579b9207734b4d7e274498aae20d/src/web/main.tsx "src/web/main.tsx"
+      link https://github.com/dzackgarza/math-pdf-reader/blob/64851e7c3c2d579b9207734b4d7e274498aae20d/src/web/App.tsx "src/web/App.tsx"
+      link https://github.com/dzackgarza/math-pdf-reader/blob/64851e7c3c2d579b9207734b4d7e274498aae20d/src/web/reader/main.tsx "src/web/reader/main.tsx"
+      library = subsystem "Library feature state and actions" {
+        #owned
+        description "Workspace holds selection, search, dialogs, inspector and operation feedback. Table/grid, hierarchical collections/tags/topics, saved searches, missing-items, settings and reading timeline use typed API actions. Mutations and refreshes serialize through a mutex; one window SSE connection distributes cached status events and refresh triggers."
+        metadata {
+          sourcePaths ["src/web/Workspace.tsx", "src/web/libraryActions.ts", "src/web/useLibraryApi.ts", "src/web/bucketEvents.ts"]
+          ownership "Repository-maintained implementation in inspected tree"
+        }
+        link https://github.com/dzackgarza/math-pdf-reader/blob/64851e7c3c2d579b9207734b4d7e274498aae20d/src/web/Workspace.tsx "src/web/Workspace.tsx"
+        link https://github.com/dzackgarza/math-pdf-reader/blob/64851e7c3c2d579b9207734b4d7e274498aae20d/src/web/libraryActions.ts "src/web/libraryActions.ts"
+        link https://github.com/dzackgarza/math-pdf-reader/blob/64851e7c3c2d579b9207734b4d7e274498aae20d/src/web/useLibraryApi.ts "src/web/useLibraryApi.ts"
+      }
+      query = subsystem "Library projection, search and persisted layout" {
+        #owned
+        description "Selectors implement fixed views, collection descendants, status/reading filters and all/any smart rules. Fzf searches selected fields; table hooks manage ordering/selection/columns, and typed localStorage records preserve column and list/grid layout. Routes and window address helpers synchronize location."
+        metadata {
+          sourcePaths ["src/web/librarySelectors.ts", "src/web/search.ts", "src/web/smartRules.ts", "src/web/useLibraryTable.ts", "src/web/columnModel.ts"]
+          ownership "Repository-maintained implementation in inspected tree"
+        }
+        link https://github.com/dzackgarza/math-pdf-reader/blob/64851e7c3c2d579b9207734b4d7e274498aae20d/src/web/librarySelectors.ts "src/web/librarySelectors.ts"
+        link https://github.com/dzackgarza/math-pdf-reader/blob/64851e7c3c2d579b9207734b4d7e274498aae20d/src/web/search.ts "src/web/search.ts"
+        link https://github.com/dzackgarza/math-pdf-reader/blob/64851e7c3c2d579b9207734b4d7e274498aae20d/src/web/smartRules.ts "src/web/smartRules.ts"
+      }
+      tabs = subsystem "Reader tabs and document lifecycle" {
+        #owned
+        description "ReaderTabs owns projection, active library/reader tab, restoration and close/sleep/quit coordination. Documents loads bytes with ETag/edition, commits annotations before settling/closing, parks positions and sleeps readers beyond the five most-recent awake entries; bookmarks restore those documents."
+        metadata {
+          sourcePaths ["src/web/tabs.tsx", "src/web/readerTabs.ts", "src/web/windowTabs.ts", "src/web/reader/documents.ts", "src/web/reader/readerHost.ts"]
+          ownership "Repository-maintained implementation in inspected tree"
+        }
+        link https://github.com/dzackgarza/math-pdf-reader/blob/64851e7c3c2d579b9207734b4d7e274498aae20d/src/web/tabs.tsx "src/web/tabs.tsx"
+        link https://github.com/dzackgarza/math-pdf-reader/blob/64851e7c3c2d579b9207734b4d7e274498aae20d/src/web/readerTabs.ts "src/web/readerTabs.ts"
+        link https://github.com/dzackgarza/math-pdf-reader/blob/64851e7c3c2d579b9207734b4d7e274498aae20d/src/web/windowTabs.ts "src/web/windowTabs.ts"
+      }
+      viewer = subsystem "EmbedPDF capability integration" {
+        #owned
+        description "Reader component wires document/export/annotation/scroll/zoom/search/command capabilities, scoped shortcuts, viewport-aware position restoration, night mode and local fallback-font URLs. Substrate renders PDF pages and exposes annotation tools; this repository owns lifecycle and synchronization adapters."
+        metadata {
+          sourcePaths ["src/web/reader/Reader.tsx", "src/web/reader/viewer.ts", "src/web/reader/positions.ts", "src/web/reader/commands.ts", "src/web/reader/fallbackFonts.ts"]
+          ownership "Repository-maintained implementation in inspected tree"
+        }
+        link https://github.com/dzackgarza/math-pdf-reader/blob/64851e7c3c2d579b9207734b4d7e274498aae20d/src/web/reader/Reader.tsx "src/web/reader/Reader.tsx"
+        link https://github.com/dzackgarza/math-pdf-reader/blob/64851e7c3c2d579b9207734b4d7e274498aae20d/src/web/reader/viewer.ts "src/web/reader/viewer.ts"
+        link https://github.com/dzackgarza/math-pdf-reader/blob/64851e7c3c2d579b9207734b4d7e274498aae20d/src/web/reader/positions.ts "src/web/reader/positions.ts"
+      }
+      saving = subsystem "Annotation saves, edition conflicts and reading sessions" {
+        #owned
+        description "DocumentStorage debounces edits, serializes exported PDF PUTs with If-Match, retains failures/conflicts and supports explicit keep-mine/reload decisions. Position/zoom reports carry edition context. ReadingSession accumulates visible, active page dwell time, excludes idle/short stretches and sends cumulative UUID reports periodically and on hide/close."
+        metadata {
+          sourcePaths ["src/web/reader/documentStorage.ts", "src/web/reader/readingSession.ts"]
+          ownership "Repository-maintained implementation in inspected tree"
+        }
+        link https://github.com/dzackgarza/math-pdf-reader/blob/64851e7c3c2d579b9207734b4d7e274498aae20d/src/web/reader/documentStorage.ts "src/web/reader/documentStorage.ts"
+        link https://github.com/dzackgarza/math-pdf-reader/blob/64851e7c3c2d579b9207734b4d7e274498aae20d/src/web/reader/readingSession.ts "src/web/reader/readingSession.ts"
+      }
+      input = subsystem "Pointer, pen and eraser adaptation" {
+        #owned
+        description "Scopes secondary-button hand/selection behavior and annotation-delete shortcuts. Reports viewer mode to native host, temporarily selects highlighter for pen in View, translates eraser motion through page geometry to annotation-hit deletion and restores tools after strokes."
+        metadata {
+          sourcePaths ["src/web/reader/pointerInput.ts"]
+          ownership "Repository-maintained implementation in inspected tree"
+        }
+        link https://github.com/dzackgarza/math-pdf-reader/blob/64851e7c3c2d579b9207734b4d7e274498aae20d/src/web/reader/pointerInput.ts "src/web/reader/pointerInput.ts"
+      }
+      assistant = subsystem "Assistant pane and extraction context" {
+        #owned
+        description "Owns persisted pane size/open state, obtains pairing/session URLs for the selected document and embeds its external assistant UI beside the reader; extraction controls and status remain connected to library actions."
+        metadata {
+          sourcePaths ["src/web/AiPane.tsx"]
+          ownership "Repository-maintained implementation in inspected tree"
+        }
+        link https://github.com/dzackgarza/math-pdf-reader/blob/64851e7c3c2d579b9207734b4d7e274498aae20d/src/web/AiPane.tsx "src/web/AiPane.tsx"
+      }
+    }
+    capture = application "Browser capture extension" {
+      #owned
+      description "Browser-specific interception supplies received PDF bytes/downloads to shared capture/posting and user-feedback modules."
+      metadata {
+        sourcePaths ["src/extension/entrypoints/background.ts"]
+        ownership "Repository-maintained implementation in inspected tree"
+      }
+      link https://github.com/dzackgarza/math-pdf-reader/blob/64851e7c3c2d579b9207734b4d7e274498aae20d/src/extension/entrypoints/background.ts "src/extension/entrypoints/background.ts"
+      lifecycle = subsystem "Background orchestration and status" {
+        #owned
+        description "Registers validated runtime messages with sender checks, coordinates link origin, captures and download outcomes, removes successful temporary downloads, exempts small frames, responds to toggle/tab removal and checks bucket/build version by toolbar and alarms. Popup/capture pages expose outcomes and recovery controls."
+        metadata {
+          sourcePaths ["src/extension/entrypoints/background.ts", "src/extension/bucket-status.ts", "src/extension/messages.ts"]
+          ownership "Repository-maintained implementation in inspected tree"
+        }
+        link https://github.com/dzackgarza/math-pdf-reader/blob/64851e7c3c2d579b9207734b4d7e274498aae20d/src/extension/entrypoints/background.ts "src/extension/entrypoints/background.ts"
+        link https://github.com/dzackgarza/math-pdf-reader/blob/64851e7c3c2d579b9207734b4d7e274498aae20d/src/extension/bucket-status.ts "src/extension/bucket-status.ts"
+        link https://github.com/dzackgarza/math-pdf-reader/blob/64851e7c3c2d579b9207734b4d7e274498aae20d/src/extension/messages.ts "src/extension/messages.ts"
+      }
+      interception = subsystem "Chromium/Firefox response capture" {
+        #owned
+        description "Shared response predicates recognize PDF MIME, generic-type PDF paths and disposition. Chromium DNR changes matching navigation responses into downloads with per-tab exemptions; download tracking persists pending outcomes across background restarts. Firefox StreamFilter retains original navigation bytes while replacing the frame response with a capture transition page."
+        metadata {
+          sourcePaths ["src/extension/interception.ts", "src/extension/exemptions.ts", "src/extension/firefox-interception.ts", "src/extension/downloads.ts"]
+          ownership "Repository-maintained implementation in inspected tree"
+        }
+        link https://github.com/dzackgarza/math-pdf-reader/blob/64851e7c3c2d579b9207734b4d7e274498aae20d/src/extension/interception.ts "src/extension/interception.ts"
+        link https://github.com/dzackgarza/math-pdf-reader/blob/64851e7c3c2d579b9207734b4d7e274498aae20d/src/extension/exemptions.ts "src/extension/exemptions.ts"
+        link https://github.com/dzackgarza/math-pdf-reader/blob/64851e7c3c2d579b9207734b4d7e274498aae20d/src/extension/firefox-interception.ts "src/extension/firefox-interception.ts"
+      }
+      transport = subsystem "Capture posting and origin lineage" {
+        #owned
+        description "Derives filename/title hint from disposition, URL and remembered link context, posts multipart bytes or an absolute completed-download path and validates API responses. Link-origin storage follows redirects with expiry; send-tabs imports open URLs through the bucket."
+        metadata {
+          sourcePaths ["src/extension/capture.ts", "src/extension/link-origin.ts", "src/extension/send-tabs.ts"]
+          ownership "Repository-maintained implementation in inspected tree"
+        }
+        link https://github.com/dzackgarza/math-pdf-reader/blob/64851e7c3c2d579b9207734b4d7e274498aae20d/src/extension/capture.ts "src/extension/capture.ts"
+        link https://github.com/dzackgarza/math-pdf-reader/blob/64851e7c3c2d579b9207734b4d7e274498aae20d/src/extension/link-origin.ts "src/extension/link-origin.ts"
+        link https://github.com/dzackgarza/math-pdf-reader/blob/64851e7c3c2d579b9207734b4d7e274498aae20d/src/extension/send-tabs.ts "src/extension/send-tabs.ts"
+      }
+    }
+    desktop = application "Tauri host" {
+      #owned
+      description "Owns single-instance, local service, window/tray, IPC and operating-system integrations."
+      metadata {
+        sourcePaths ["desktop/src-tauri/src/lib.rs"]
+        ownership "Repository-maintained implementation in inspected tree"
+      }
+      link https://github.com/dzackgarza/math-pdf-reader/blob/64851e7c3c2d579b9207734b4d7e274498aae20d/desktop/src-tauri/src/lib.rs "desktop/src-tauri/src/lib.rs"
+      lifecycle = subsystem "Window/service lifecycle and quit handshake" {
+        #owned
+        description "Loads direnv changes with the build PATH, starts shared Rust service, grants capabilities to the configured bucket origin and navigates from a bundled failure page. Window close hides; tray Quit asks all readers to settle saves, waits with a timeout and presents failure choices. New windows open through OS opener."
+        metadata {
+          sourcePaths ["desktop/src-tauri/src/lib.rs", "desktop/src-tauri/src/process_config.rs", "desktop/src-tauri/src/follow-open-events.js"]
+          ownership "Repository-maintained implementation in inspected tree"
+        }
+        link https://github.com/dzackgarza/math-pdf-reader/blob/64851e7c3c2d579b9207734b4d7e274498aae20d/desktop/src-tauri/src/lib.rs "desktop/src-tauri/src/lib.rs"
+        link https://github.com/dzackgarza/math-pdf-reader/blob/64851e7c3c2d579b9207734b4d7e274498aae20d/desktop/src-tauri/src/process_config.rs "desktop/src-tauri/src/process_config.rs"
+        link https://github.com/dzackgarza/math-pdf-reader/blob/64851e7c3c2d579b9207734b4d7e274498aae20d/desktop/src-tauri/src/follow-open-events.js "desktop/src-tauri/src/follow-open-events.js"
+      }
+      stylus = subsystem "Native tablet bridge and diagnostics" {
+        #owned
+        description "Linux GTK/GDK identifies pen versus eraser and fixes each stroke routing path, emits stylus-pointer IPC and cursor state, while page bridge emits synthetic pointer events. Diagnostics records process/window/webview state, responsive/load/resize events and page reports."
+        metadata {
+          sourcePaths ["desktop/src-tauri/src/stylus.rs", "desktop/src-tauri/src/pen-bridge.js", "desktop/src-tauri/src/diagnostics.rs", "desktop/src-tauri/src/diagnostics.js"]
+          ownership "Repository-maintained implementation in inspected tree"
+        }
+        link https://github.com/dzackgarza/math-pdf-reader/blob/64851e7c3c2d579b9207734b4d7e274498aae20d/desktop/src-tauri/src/stylus.rs "desktop/src-tauri/src/stylus.rs"
+        link https://github.com/dzackgarza/math-pdf-reader/blob/64851e7c3c2d579b9207734b4d7e274498aae20d/desktop/src-tauri/src/pen-bridge.js "desktop/src-tauri/src/pen-bridge.js"
+        link https://github.com/dzackgarza/math-pdf-reader/blob/64851e7c3c2d579b9207734b4d7e274498aae20d/desktop/src-tauri/src/diagnostics.rs "desktop/src-tauri/src/diagnostics.rs"
+      }
+    }
+    engineering = subsystem "Build, installation and validation" {
+      #owned, #build, #test
+      description "Cargo/Bun/uv manifests and lockfiles configure cross-language builds. Vite copies fallback font packages; WXT embeds origin/config and commit-count extension version. Launch fingerprints build inputs, provisions installed binary/web/Python environment when changed, and uses a file lock; separate extension provisioning signs/installs browser packages. Tests include typed contract, browser/desktop, recovery, provider and source fixtures plus focused-runtime scripts."
+      metadata {
+        sourcePaths ["scripts/launch", "scripts/provision.sh", "scripts/provision-extensions.sh", "scripts/source-fingerprint", "src/web/vite.config.ts", "wxt.config.ts", "justfile"]
+        ownership "Repository-maintained implementation in inspected tree"
+      }
+      link https://github.com/dzackgarza/math-pdf-reader/blob/64851e7c3c2d579b9207734b4d7e274498aae20d/scripts/launch "scripts/launch"
+      link https://github.com/dzackgarza/math-pdf-reader/blob/64851e7c3c2d579b9207734b4d7e274498aae20d/scripts/provision.sh "scripts/provision.sh"
+      link https://github.com/dzackgarza/math-pdf-reader/blob/64851e7c3c2d579b9207734b4d7e274498aae20d/scripts/provision-extensions.sh "scripts/provision-extensions.sh"
+      scaffolding = subsystem "Feature scaffold tooling" {
+        #owned
+        description "Spec Kit scripts inspect prerequisites, branch/template locations and feature/task scaffolds. Planning prose is excluded and was not used as implementation evidence."
+        metadata {
+          sourcePaths [".specify/scripts/bash/common.sh"]
+          ownership "Repository-maintained implementation in inspected tree"
+        }
+        link https://github.com/dzackgarza/math-pdf-reader/blob/64851e7c3c2d579b9207734b4d7e274498aae20d/.specify/scripts/bash/common.sh ".specify/scripts/bash/common.sh"
+      }
+    }
+  }
+  embedpdf = externalService "EmbedPDF and PDFium" {
+    #external
+    description "External PDF rendering, editing and plugin-capability substrate; distribution branches are selected by package overrides."
+    technology "React API; WASM; plugin registry"
+    metadata {
+      ownership "External dependency; implementation is outside this repository"
+    }
+  }
+  zotero = externalService "Zotero local addon" {
+    #external
+    description "External local citation store and identification/import/attachment API."
+    technology "HTTP JSON/binary"
+    metadata {
+      ownership "External dependency; implementation is outside this repository"
+    }
+  }
+  providers = externalService "Extraction and metadata providers" {
+    #external
+    description "arXiv source/feed/PDF endpoints, MinerU API/external Flash CLI, Mistral OCR, Gemini and local Ollama execute outside repository-owned adapters."
+    technology "HTTPS; SDK; bunx; local HTTP"
+    metadata {
+      ownership "External dependency; implementation is outside this repository"
+    }
+  }
+  opencode = externalProcess "OpenCode assistant" {
+    #external
+    description "Configured external executable manages models/tools/chat UI and provider authentication. Generated reader permissions allow read, shell, glob, grep and bucket webfetch; these are tool policy, not an OS sandbox."
+    technology "Child process; Basic-auth HTTP; browser session UI"
+    metadata {
+      ownership "External dependency; implementation is outside this repository"
+    }
+  }
+  filesystem = externalService "Document and installation filesystem" {
+    #external
+    description "Per-key PDF/Markdown/artifact directories, filing/sessions/index export, assistant state, caches and installed app/extension bundles."
+    technology "Local files"
+    metadata {
+      ownership "External dependency; implementation is outside this repository"
+    }
+  }
+  browser_runtime = externalService "Browser and desktop substrates" {
+    #external
+    description "Chrome/Firefox extension APIs and Tauri/GTK/WebKit provide navigation/download, native window, stylus and IPC capabilities."
+    technology "WebExtensions; Tauri IPC; GTK"
+    metadata {
+      ownership "External dependency; implementation is outside this repository"
+    }
+  }
+  project.desktop.lifecycle -> project.service.lifecycle "starts the shared Axum service in process" {
+    metadata { evidence ["desktop/src-tauri/src/lib.rs:start"] }
+    link https://github.com/dzackgarza/math-pdf-reader/blob/64851e7c3c2d579b9207734b4d7e274498aae20d/desktop/src-tauri/src/lib.rs "desktop/src-tauri/src/lib.rs:start"
+  }
+  project.service.capture -> project.storage.capture "stages, deduplicates and embeds captured PDF" {
+    metadata { evidence ["server/src/app.rs:store and capture"] }
+    link https://github.com/dzackgarza/math-pdf-reader/blob/64851e7c3c2d579b9207734b4d7e274498aae20d/server/src/app.rs "server/src/app.rs:store and capture"
+  }
+  project.service.capture -> project.storage.filing "claims filing for new item" {
+    metadata { evidence ["server/src/app.rs:store"] }
+    link https://github.com/dzackgarza/math-pdf-reader/blob/64851e7c3c2d579b9207734b4d7e274498aae20d/server/src/app.rs "server/src/app.rs:store"
+  }
+  project.service.capture -> project.workflows.extractions "starts new-item enrichment" {
+    metadata { evidence ["server/src/app.rs:store"] }
+    link https://github.com/dzackgarza/math-pdf-reader/blob/64851e7c3c2d579b9207734b4d7e274498aae20d/server/src/app.rs "server/src/app.rs:store"
+  }
+  project.service.capture -> project.workflows.metadata_ops "resolves metadata asynchronously" {
+    metadata { evidence ["server/src/app.rs:store"] }
+    link https://github.com/dzackgarza/math-pdf-reader/blob/64851e7c3c2d579b9207734b4d7e274498aae20d/server/src/app.rs "server/src/app.rs:store"
+  }
+  project.service.capture -> project.service.events "publishes reader-open and metadata outcomes" {
+    metadata { evidence ["server/src/app.rs:capture and store"] }
+    link https://github.com/dzackgarza/math-pdf-reader/blob/64851e7c3c2d579b9207734b4d7e274498aae20d/server/src/app.rs "server/src/app.rs:capture and store"
+  }
+  project.service.guard -> project.service.capture "checks request host/origin/body before routes" {
+    metadata { evidence ["server/src/app.rs:router"] }
+    link https://github.com/dzackgarza/math-pdf-reader/blob/64851e7c3c2d579b9207734b4d7e274498aae20d/server/src/app.rs "server/src/app.rs:router"
+  }
+  project.service.library -> project.storage.index "projects indexed metadata and extraction state" {
+    metadata { evidence ["server/src/library.rs"] }
+    link https://github.com/dzackgarza/math-pdf-reader/blob/64851e7c3c2d579b9207734b4d7e274498aae20d/server/src/library.rs "server/src/library.rs"
+  }
+  project.service.library -> project.storage.filing "applies filing/preferences/reading mutations" {
+    metadata { evidence ["server/src/library.rs"] }
+    link https://github.com/dzackgarza/math-pdf-reader/blob/64851e7c3c2d579b9207734b4d7e274498aae20d/server/src/library.rs "server/src/library.rs"
+  }
+  project.service.library -> project.storage.editions "enforces annotation-save edition contract" {
+    metadata { evidence ["server/src/library.rs"] }
+    link https://github.com/dzackgarza/math-pdf-reader/blob/64851e7c3c2d579b9207734b4d7e274498aae20d/server/src/library.rs "server/src/library.rs"
+  }
+  project.storage.capture -> project.workflows.processes "embeds provenance using configured Python command" {
+    metadata { evidence ["server/src/store.rs:embedded"] }
+    link https://github.com/dzackgarza/math-pdf-reader/blob/64851e7c3c2d579b9207734b4d7e274498aae20d/server/src/store.rs "server/src/store.rs:embedded"
+  }
+  project.storage.editions -> project.workflows.processes "reads/rewrites PDF metadata and lineage" {
+    metadata { evidence ["server/src/store.rs:replace and embed_lineage"] }
+    link https://github.com/dzackgarza/math-pdf-reader/blob/64851e7c3c2d579b9207734b4d7e274498aae20d/server/src/store.rs "server/src/store.rs:replace and embed_lineage"
+  }
+  project.storage.index -> project.workflows.processes "batches PDF metadata record reads" {
+    metadata { evidence ["server/src/index.rs:reads_of"] }
+    link https://github.com/dzackgarza/math-pdf-reader/blob/64851e7c3c2d579b9207734b4d7e274498aae20d/server/src/index.rs "server/src/index.rs:reads_of"
+  }
+  project.workflows.processes -> project.pdf "runs pdfbucket CLI with bounded process group" {
+    metadata { evidence ["server/src/python.rs"] }
+    link https://github.com/dzackgarza/math-pdf-reader/blob/64851e7c3c2d579b9207734b4d7e274498aae20d/server/src/python.rs "server/src/python.rs"
+  }
+  project.storage.recovery -> project.storage.index "snapshots current PDFs and checks missing items" {
+    metadata { evidence ["server/src/export.rs:export_index"] }
+    link https://github.com/dzackgarza/math-pdf-reader/blob/64851e7c3c2d579b9207734b4d7e274498aae20d/server/src/export.rs "server/src/export.rs:export_index"
+  }
+  project.storage.recovery -> project.storage.filing "exports/imports filing and sessions under lock" {
+    metadata { evidence ["server/src/export.rs:export_index and import_index"] }
+    link https://github.com/dzackgarza/math-pdf-reader/blob/64851e7c3c2d579b9207734b4d7e274498aae20d/server/src/export.rs "server/src/export.rs:export_index and import_index"
+  }
+  project.storage.recovery -> project.storage.capture "restores hash-matching source bytes" {
+    metadata { evidence ["server/src/sources.rs:restore"] }
+    link https://github.com/dzackgarza/math-pdf-reader/blob/64851e7c3c2d579b9207734b4d7e274498aae20d/server/src/sources.rs "server/src/sources.rs:restore"
+  }
+  project.storage.recovery -> providers "checks/downloads original or mirror URLs" {
+    metadata { evidence ["server/src/sources.rs:download"] }
+    link https://github.com/dzackgarza/math-pdf-reader/blob/64851e7c3c2d579b9207734b4d7e274498aae20d/server/src/sources.rs "server/src/sources.rs:download"
+  }
+  project.workflows.metadata_ops -> project.workflows.zotero "resolves URL to CSL without saving" {
+    metadata { evidence ["server/src/titles.rs:retrieve"] }
+    link https://github.com/dzackgarza/math-pdf-reader/blob/64851e7c3c2d579b9207734b4d7e274498aae20d/server/src/titles.rs "server/src/titles.rs:retrieve"
+  }
+  project.workflows.metadata_ops -> project.workflows.processes "runs structured metadata inference" {
+    metadata { evidence ["server/src/guesses.rs:guess"] }
+    link https://github.com/dzackgarza/math-pdf-reader/blob/64851e7c3c2d579b9207734b4d7e274498aae20d/server/src/guesses.rs "server/src/guesses.rs:guess"
+  }
+  project.workflows.metadata_ops -> providers "calls Gemini then Ollama fallback" {
+    metadata { evidence ["src/pdfbucket/metadata_guess.py:guess_metadata"] }
+    link https://github.com/dzackgarza/math-pdf-reader/blob/64851e7c3c2d579b9207734b4d7e274498aae20d/src/pdfbucket/metadata_guess.py "src/pdfbucket/metadata_guess.py:guess_metadata"
+  }
+  project.workflows.arxiv -> providers "queries Atom and downloads selected PDF" {
+    metadata { evidence ["server/src/arxiv.rs:search_candidates and promote"] }
+    link https://github.com/dzackgarza/math-pdf-reader/blob/64851e7c3c2d579b9207734b4d7e274498aae20d/server/src/arxiv.rs "server/src/arxiv.rs:search_candidates and promote"
+  }
+  project.workflows.arxiv -> project.storage.editions "coordinates preferred-source replacement and lineage" {
+    metadata { evidence ["server/src/arxiv.rs:promote"] }
+    link https://github.com/dzackgarza/math-pdf-reader/blob/64851e7c3c2d579b9207734b4d7e274498aae20d/server/src/arxiv.rs "server/src/arxiv.rs:promote"
+  }
+  project.workflows.arxiv -> project.workflows.extractions "starts enrichment for promoted edition" {
+    metadata { evidence ["server/src/arxiv.rs:promote"] }
+    link https://github.com/dzackgarza/math-pdf-reader/blob/64851e7c3c2d579b9207734b4d7e274498aae20d/server/src/arxiv.rs "server/src/arxiv.rs:promote"
+  }
+  project.workflows.extractions -> project.workflows.processes "spawns manifest command with timeout" {
+    metadata { evidence ["server/src/extractions.rs:run"] }
+    link https://github.com/dzackgarza/math-pdf-reader/blob/64851e7c3c2d579b9207734b4d7e274498aae20d/server/src/extractions.rs "server/src/extractions.rs:run"
+  }
+  project.workflows.extractions -> project.workflows.providers "runs configured local extraction adapter" {
+    metadata { evidence ["plugins/manifests/extractions.json"] }
+    link https://github.com/dzackgarza/math-pdf-reader/blob/64851e7c3c2d579b9207734b4d7e274498aae20d/plugins/manifests/extractions.json "plugins/manifests/extractions.json"
+  }
+  project.workflows.extractions -> project.storage.publication "validates and places extraction output" {
+    metadata { evidence ["server/src/extractions.rs:run", "server/src/store.rs:place_extraction"] }
+    link https://github.com/dzackgarza/math-pdf-reader/blob/64851e7c3c2d579b9207734b4d7e274498aae20d/server/src/extractions.rs "server/src/extractions.rs:run"
+  }
+  project.workflows.providers -> providers "uploads/chunks/polls/downloads provider output" {
+    metadata { evidence ["src/pdfbucket_extractors/mineru_precise.py:extract", "src/pdfbucket_extractors/mistral_ocr.py:extract", "src/pdfbucket_extractors/arxiv_source.py:extract"] }
+    link https://github.com/dzackgarza/math-pdf-reader/blob/64851e7c3c2d579b9207734b4d7e274498aae20d/src/pdfbucket_extractors/mineru_precise.py "src/pdfbucket_extractors/mineru_precise.py:extract"
+  }
+  project.workflows.transfer -> project.workflows.zotero "imports and attaches PDF/Markdown/source/notes" {
+    metadata { evidence ["server/src/send.rs:send_steps and perform"] }
+    link https://github.com/dzackgarza/math-pdf-reader/blob/64851e7c3c2d579b9207734b4d7e274498aae20d/server/src/send.rs "server/src/send.rs:send_steps and perform"
+  }
+  project.workflows.transfer -> project.storage.filing "persists completed transfer steps and keep-offline policy" {
+    metadata { evidence ["server/src/send.rs:save and leave"] }
+    link https://github.com/dzackgarza/math-pdf-reader/blob/64851e7c3c2d579b9207734b4d7e274498aae20d/server/src/send.rs "server/src/send.rs:save and leave"
+  }
+  project.workflows.transfer -> project.workflows.extractions "runs extraction chain for send-and-extract" {
+    metadata { evidence ["server/src/send.rs:send_and_extract_item"] }
+    link https://github.com/dzackgarza/math-pdf-reader/blob/64851e7c3c2d579b9207734b4d7e274498aae20d/server/src/send.rs "server/src/send.rs:send_and_extract_item"
+  }
+  project.workflows.zotero -> zotero "calls local addon and watches capabilities" {
+    metadata { evidence ["server/src/zotero.rs"] }
+    link https://github.com/dzackgarza/math-pdf-reader/blob/64851e7c3c2d579b9207734b4d7e274498aae20d/server/src/zotero.rs "server/src/zotero.rs"
+  }
+  project.workflows.assistant -> opencode "spawns/reuses server, pairs and creates document sessions" {
+    metadata { evidence ["server/src/ai.rs:running, session, open_session"] }
+    link https://github.com/dzackgarza/math-pdf-reader/blob/64851e7c3c2d579b9207734b4d7e274498aae20d/server/src/ai.rs "server/src/ai.rs:running, session, open_session"
+  }
+  project.workflows.assistant -> project.storage.index "binds chat and current-page context to PDF edition" {
+    metadata { evidence ["server/src/ai.rs:shown and announce_view"] }
+    link https://github.com/dzackgarza/math-pdf-reader/blob/64851e7c3c2d579b9207734b4d7e274498aae20d/server/src/ai.rs "server/src/ai.rs:shown and announce_view"
+  }
+  project.web.library -> project.service.library "requests and mutates typed library payload" {
+    metadata { evidence ["src/web/useLibraryApi.ts"] }
+    link https://github.com/dzackgarza/math-pdf-reader/blob/64851e7c3c2d579b9207734b4d7e274498aae20d/src/web/useLibraryApi.ts "src/web/useLibraryApi.ts"
+  }
+  project.web.library -> project.web.query "filters/renders library and tracks table selection" {
+    metadata { evidence ["src/web/Workspace.tsx"] }
+    link https://github.com/dzackgarza/math-pdf-reader/blob/64851e7c3c2d579b9207734b4d7e274498aae20d/src/web/Workspace.tsx "src/web/Workspace.tsx"
+  }
+  project.web.library -> project.service.events "shares SSE and refreshes after export/metadata events" {
+    metadata { evidence ["src/web/bucketEvents.ts", "src/web/useLibraryApi.ts"] }
+    link https://github.com/dzackgarza/math-pdf-reader/blob/64851e7c3c2d579b9207734b4d7e274498aae20d/src/web/bucketEvents.ts "src/web/bucketEvents.ts"
+  }
+  project.web.library -> project.workflows.transfer "sends chosen PDFs to Zotero" {
+    metadata { evidence ["src/web/libraryActions.ts"] }
+    link https://github.com/dzackgarza/math-pdf-reader/blob/64851e7c3c2d579b9207734b4d7e274498aae20d/src/web/libraryActions.ts "src/web/libraryActions.ts"
+  }
+  project.web.library -> project.workflows.arxiv "searches and promotes source candidates" {
+    metadata { evidence ["src/web/libraryActions.ts"] }
+    link https://github.com/dzackgarza/math-pdf-reader/blob/64851e7c3c2d579b9207734b4d7e274498aae20d/src/web/libraryActions.ts "src/web/libraryActions.ts"
+  }
+  project.web.library -> project.workflows.extractions "discovers/runs extraction providers" {
+    metadata { evidence ["src/web/useExtractionPlugins.ts", "src/web/libraryActions.ts"] }
+    link https://github.com/dzackgarza/math-pdf-reader/blob/64851e7c3c2d579b9207734b4d7e274498aae20d/src/web/useExtractionPlugins.ts "src/web/useExtractionPlugins.ts"
+  }
+  project.web.tabs -> project.web.viewer "opens/closes/parks substrate documents" {
+    metadata { evidence ["src/web/reader/documents.ts"] }
+    link https://github.com/dzackgarza/math-pdf-reader/blob/64851e7c3c2d579b9207734b4d7e274498aae20d/src/web/reader/documents.ts "src/web/reader/documents.ts"
+  }
+  project.web.tabs -> project.web.saving "settles pending annotations before close/sleep/quit" {
+    metadata { evidence ["src/web/reader/documents.ts", "src/web/tabs.tsx"] }
+    link https://github.com/dzackgarza/math-pdf-reader/blob/64851e7c3c2d579b9207734b4d7e274498aae20d/src/web/reader/documents.ts "src/web/reader/documents.ts"
+  }
+  project.web.viewer -> embedpdf "wires document, annotation, export and viewport APIs" {
+    metadata { evidence ["src/web/reader/viewer.ts", "src/web/reader/Reader.tsx"] }
+    link https://github.com/dzackgarza/math-pdf-reader/blob/64851e7c3c2d579b9207734b4d7e274498aae20d/src/web/reader/viewer.ts "src/web/reader/viewer.ts"
+  }
+  project.web.viewer -> project.web.saving "reports committed edits and page/zoom changes" {
+    metadata { evidence ["src/web/reader/viewer.ts"] }
+    link https://github.com/dzackgarza/math-pdf-reader/blob/64851e7c3c2d579b9207734b4d7e274498aae20d/src/web/reader/viewer.ts "src/web/reader/viewer.ts"
+  }
+  project.web.saving -> project.service.library "PUTs PDF with If-Match and records position" {
+    metadata { evidence ["src/web/reader/documentStorage.ts"] }
+    link https://github.com/dzackgarza/math-pdf-reader/blob/64851e7c3c2d579b9207734b4d7e274498aae20d/src/web/reader/documentStorage.ts "src/web/reader/documentStorage.ts"
+  }
+  project.web.saving -> project.storage.filing "posts cumulative reading-session reports" {
+    metadata { evidence ["src/web/reader/readingSession.ts", "server/src/sessions.rs"] }
+    link https://github.com/dzackgarza/math-pdf-reader/blob/64851e7c3c2d579b9207734b4d7e274498aae20d/src/web/reader/readingSession.ts "src/web/reader/readingSession.ts"
+  }
+  project.web.input -> project.web.viewer "switches tools and deletes hit annotations" {
+    metadata { evidence ["src/web/reader/pointerInput.ts"] }
+    link https://github.com/dzackgarza/math-pdf-reader/blob/64851e7c3c2d579b9207734b4d7e274498aae20d/src/web/reader/pointerInput.ts "src/web/reader/pointerInput.ts"
+  }
+  project.web.assistant -> project.workflows.assistant "requests document pairing/session URLs" {
+    metadata { evidence ["src/web/AiPane.tsx"] }
+    link https://github.com/dzackgarza/math-pdf-reader/blob/64851e7c3c2d579b9207734b4d7e274498aae20d/src/web/AiPane.tsx "src/web/AiPane.tsx"
+  }
+  project.web.assistant -> opencode "embeds paired chat session UI" {
+    metadata { evidence ["src/web/AiPane.tsx"] }
+    link https://github.com/dzackgarza/math-pdf-reader/blob/64851e7c3c2d579b9207734b4d7e274498aae20d/src/web/AiPane.tsx "src/web/AiPane.tsx"
+  }
+  project.capture.lifecycle -> project.capture.interception "captures navigation/download bytes and applies exemptions" {
+    metadata { evidence ["src/extension/entrypoints/background.ts"] }
+    link https://github.com/dzackgarza/math-pdf-reader/blob/64851e7c3c2d579b9207734b4d7e274498aae20d/src/extension/entrypoints/background.ts "src/extension/entrypoints/background.ts"
+  }
+  project.capture.lifecycle -> project.capture.transport "posts capture and records outcome" {
+    metadata { evidence ["src/extension/entrypoints/background.ts"] }
+    link https://github.com/dzackgarza/math-pdf-reader/blob/64851e7c3c2d579b9207734b4d7e274498aae20d/src/extension/entrypoints/background.ts "src/extension/entrypoints/background.ts"
+  }
+  project.capture.transport -> project.service.capture "posts received bytes or saved download path" {
+    metadata { evidence ["src/extension/capture.ts"] }
+    link https://github.com/dzackgarza/math-pdf-reader/blob/64851e7c3c2d579b9207734b4d7e274498aae20d/src/extension/capture.ts "src/extension/capture.ts"
+  }
+  project.capture.interception -> browser_runtime "uses DNR, downloads and Firefox StreamFilter" {
+    metadata { evidence ["src/extension/firefox-interception.ts", "src/extension/exemptions.ts", "src/extension/downloads.ts"] }
+    link https://github.com/dzackgarza/math-pdf-reader/blob/64851e7c3c2d579b9207734b4d7e274498aae20d/src/extension/firefox-interception.ts "src/extension/firefox-interception.ts"
+  }
+  project.desktop.stylus -> project.web.input "bridges pen/eraser pointer sequences and mode events" {
+    metadata { evidence ["desktop/src-tauri/src/stylus.rs", "desktop/src-tauri/src/pen-bridge.js"] }
+    link https://github.com/dzackgarza/math-pdf-reader/blob/64851e7c3c2d579b9207734b4d7e274498aae20d/desktop/src-tauri/src/stylus.rs "desktop/src-tauri/src/stylus.rs"
+  }
+  project.desktop.lifecycle -> project.web.tabs "requests and awaits quit save settlement" {
+    metadata { evidence ["desktop/src-tauri/src/follow-open-events.js", "src/web/tabs.tsx"] }
+    link https://github.com/dzackgarza/math-pdf-reader/blob/64851e7c3c2d579b9207734b4d7e274498aae20d/desktop/src-tauri/src/follow-open-events.js "desktop/src-tauri/src/follow-open-events.js"
+  }
+  project.desktop.lifecycle -> browser_runtime "hosts window/tray and origin-specific IPC capabilities" {
+    metadata { evidence ["desktop/src-tauri/src/lib.rs"] }
+    link https://github.com/dzackgarza/math-pdf-reader/blob/64851e7c3c2d579b9207734b4d7e274498aae20d/desktop/src-tauri/src/lib.rs "desktop/src-tauri/src/lib.rs"
+  }
+  project.storage.capture -> filesystem "persists document PDF and provenance" {
+    metadata { evidence ["server/src/store.rs"] }
+    link https://github.com/dzackgarza/math-pdf-reader/blob/64851e7c3c2d579b9207734b4d7e274498aae20d/server/src/store.rs "server/src/store.rs"
+  }
+  project.storage.filing -> filesystem "atomically writes filing and session JSON" {
+    metadata { evidence ["server/src/organization.rs:write_json", "server/src/sessions.rs"] }
+    link https://github.com/dzackgarza/math-pdf-reader/blob/64851e7c3c2d579b9207734b4d7e274498aae20d/server/src/organization.rs "server/src/organization.rs:write_json"
+  }
+  project.storage.publication -> filesystem "journals, renames and recovers extraction pairs" {
+    metadata { evidence ["server/src/extraction_publication.rs"] }
+    link https://github.com/dzackgarza/math-pdf-reader/blob/64851e7c3c2d579b9207734b4d7e274498aae20d/server/src/extraction_publication.rs "server/src/extraction_publication.rs"
+  }
+  project.engineering -> project.contracts "generates Rust types/validation schema during Cargo build" {
+    metadata { evidence ["server/build.rs"] }
+    link https://github.com/dzackgarza/math-pdf-reader/blob/64851e7c3c2d579b9207734b4d7e274498aae20d/server/build.rs "server/build.rs"
+  }
+}
+
+views {
+  view index {
+    title "Repository and external boundaries"
+    include project, embedpdf, zotero, providers, opencode, filesystem, browser_runtime
+    autoLayout TopBottom
+  }
+  view subsystems of project {
+    title "Major subsystems"
+    include project.contracts, project.service, project.storage, project.pdf, project.workflows, project.web, project.capture, project.desktop, project.engineering
+    autoLayout TopBottom
+  }
+  view capture_flow {
+    title "Capture, storage and library"
+    include project.capture.lifecycle, project.capture.interception, project.capture.transport, project.service.capture, project.service.events, project.storage.capture, project.storage.index, project.web.library
+    autoLayout TopBottom
+  }
+  view reader_flow {
+    title "Reader saves and native host"
+    include project.web.tabs, project.web.viewer, project.web.saving, project.web.input, project.desktop.lifecycle, project.desktop.stylus, project.service.library, project.storage.editions, embedpdf
+    autoLayout TopBottom
+  }
+  view enrichment_flow {
+    title "Metadata, extraction and transfer"
+    include project.workflows.metadata_ops, project.workflows.arxiv, project.workflows.extractions, project.workflows.providers, project.workflows.transfer, project.workflows.zotero, project.storage.publication, providers, zotero
+    autoLayout TopBottom
+  }
+  view recovery_flow {
+    title "Persistent state and recovery"
+    include project.storage.capture, project.storage.editions, project.storage.index, project.storage.filing, project.storage.recovery, project.storage.publication, filesystem
+    autoLayout TopBottom
+  }
+  view assistant_flow {
+    title "Assistant lifecycle"
+    include project.web.assistant, project.workflows.assistant, opencode, project.storage.index, project.desktop.lifecycle
+    autoLayout TopBottom
+  }
+}
