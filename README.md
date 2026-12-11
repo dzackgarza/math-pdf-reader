@@ -1,9 +1,10 @@
 # Math PDF Reader
 
-[Architecture map](ARCHITECTURE.md) — implemented subsystems, source references, diagrams and machine-readable model.
+Math PDF Reader is a reading inbox for mathematics PDFs, before Zotero. Open a link and read, annotate, or extract the PDF without first creating a citation. Lecture notes, informal manuscripts, and circulating monographs often lack usable citation metadata, and many PDFs you open aren't ones you'll read again or cite. Only **Send to Zotero** adds a document to your citation library.
 
-A standalone desktop app that replaces reading PDFs in the browser.
-Browser extensions intercept PDF navigations in Chrome and Firefox and hand the PDF to the bucket, which stores it with embedded provenance, opens it in an EmbedPDF reader, and lets you file it, extract it, and send it to Zotero when it matters.
+Chrome and Firefox hand PDFs to the local reading bucket, which embeds provenance and opens them in the desktop EmbedPDF reader. The bucket holds your reading material independently of Zotero. It is not a second bibliography, and using it does not imply automatic expiration.
+
+[Architecture map](ARCHITECTURE.md) — implemented subsystems, source references, diagrams and machine-readable model.
 
 ## Layout
 

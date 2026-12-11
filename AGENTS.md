@@ -1,3 +1,13 @@
+# Math PDF Reader
+
+The bucket is a pre-Zotero reading inbox, not a second bibliography. It must open
+and keep PDFs independently of usable citation metadata so lecture notes,
+informal manuscripts, monographs and one-off reading never have to enter Zotero.
+Opening, reading, organizing or extracting a PDF is not consent to create a
+citation record. Only an explicit **Send to Zotero** crosses that boundary.
+Preserve this flow when simplifying storage or capture. Background metadata
+lookup may enrich the local copy but must not block reading or write a Zotero item.
+
 > **Planning migration — Spec Kit and itree**
 >
 > Select the work-unit issue with itree. Use Spec Kit to plan and execute the work.
@@ -49,15 +59,6 @@ Move reusable lessons during maintenance with:
 agent-memory maintain move <key> --to global/advice
 ```
 <!-- agent-memory:end -->
-
-# Math PDF Reader
-
-A standalone desktop app that replaces reading PDFs in the browser. Browser extensions
-intercept every PDF navigation in Chrome and Firefox and hand the PDF to the bucket, which
-stores a copy with its provenance embedded (PDF URL, capture time, hash),
-opens it in an EmbedPDF reader inside the app window, and lets the user file it into
-collections and tags, run extraction plugins on it, and send it to Zotero when it matters.
-Zotero stays the citation store; the bucket is the reading store.
 
 ## Provisioning
 

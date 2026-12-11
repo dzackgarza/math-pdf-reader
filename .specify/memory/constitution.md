@@ -1,8 +1,8 @@
-<!-- Sync Impact Report: 8.0.0 to 8.1.0. Modified principles III (Paper directory and
-reader context) and IV (Source fidelity and failures). A provider that reports page
-indices yields Markdown with page anchors, and the reader context names the lines of
-the displayed page; the text-layer hint applies only when no anchor exists. No
-sections were added or removed. Specs 005 and 009 were aligned; no follow-up TODOs. -->
+<!-- Sync Impact Report: 8.1.0 to 8.1.1 (PATCH, clarification only).
+Architecture Constraints now explain the existing pre-Zotero reading inbox and
+deliberate citation-store handoff. No principles, requirements, or runtime
+behavior changed. Specs 001 (capture) and 006 (transfer) already describe these
+behaviors and need no changes. README.md and AGENTS.md are aligned. No TODOs. -->
 # Math PDF Reader Constitution
 
 ## Core Principles
@@ -75,6 +75,14 @@ copied from the hint cannot establish source fidelity.
 
 ## Architecture Constraints
 
+The bucket is the reading inbox before Zotero. It accepts PDFs without usable
+bibliographic metadata, including lecture notes and informal monographs. Reading
+a PDF does not make it a reference worth keeping. Capturing, reading, filing and
+extracting PDFs create no Zotero record; only a deliberate transfer adds a document
+to the citation store. Optional, non-writing metadata lookup may enrich a local
+copy without making Zotero a prerequisite for opening it. The distinction concerns
+who decides what enters the bibliography, not how long a PDF stays in the bucket.
+
 The application owns wiring only. EmbedPDF renders PDFs; extraction plugins are
 external commands described by JSON manifests; Zotero remains the citation store;
 the bucket remains the reading store. Every PDF and reader page MUST remain reachable
@@ -100,4 +108,4 @@ added or materially expanded guidance, and PATCH for non-semantic clarification.
 Reviews and implementation plans MUST check compliance with these principles;
 unresolved violations block completion rather than becoming future work.
 
-**Version**: 8.1.0 | **Ratified**: 2026-11-22 (original adoption date unavailable; first verified repository baseline) | **Last Amended**: 2026-12-05
+**Version**: 8.1.1 | **Ratified**: 2026-11-22 (original adoption date unavailable; first verified repository baseline) | **Last Amended**: 2026-12-11
