@@ -16,6 +16,7 @@ bun update @embedpdf/core @embedpdf/plugin-viewport @embedpdf/snippet
 uv sync --locked
 bunx vite build --config src/web/vite.config.ts
 (cd desktop && bunx @tauri-apps/cli build --no-bundle)
+just -f "$HOME/ai-review-ci/justfiles/rust.just" -d . _rust-sweep
 
 config="${XDG_CONFIG_HOME:-$HOME/.config}"
 data="${XDG_DATA_HOME:-$HOME/.local/share}"

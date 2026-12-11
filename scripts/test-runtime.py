@@ -166,6 +166,8 @@ def visit(name: str, prepare: bool, requested: str) -> None:
             "UV_PROJECT_ENVIRONMENT": str(ROOT / ".venv"),
         },
     )
+    if name in {"server", "desktop"}:
+        subprocess.run(["just", "-f", str(Path.home() / "ai-review-ci/justfiles/rust.just"), "-d", ".", "_rust-sweep"], cwd=ROOT, check=True)
     prepared = snapshot(target)
     if prepared is None or not prepared.startswith(before + "\n"):
         raise SystemExit(

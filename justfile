@@ -47,6 +47,7 @@ test-prepare target="server":
 build:
     @bun run build
     @cd desktop && NO_STRIP=true bunx @tauri-apps/cli build
+    @just -f ~/ai-review-ci/justfiles/rust.just -d . _rust-sweep
 
 [doc("Build the web bundle and the release app; install the app with its launcher, login autostart entry (pdf-bucket-desktop.desktop) and icons, and start it. The app is the bucket server and runs against its own copy of the runtime files ($XDG_DATA_HOME/pdf-bucket-app), so later changes to the checkout reach it only through the next provision.")]
 [private]
@@ -191,6 +192,7 @@ extraction-evidence plugin fixture="tests/fixtures/ten-page-notes.pdf":
     set -euo pipefail
     uv sync --locked --quiet
     cargo build --quiet --package pdf-bucket --bin pdf-bucket
+    just -f ~/ai-review-ci/justfiles/rust.just -d . _rust-sweep
     root=$(mktemp -d --suffix=-pdf-bucket-evidence)
     key=$(basename "{{fixture}}" .pdf)
     coproc server { target/debug/pdf-bucket serve "$root" "$(jq -r .zotero.url pdf-bucket.config.json)" plugins/manifests/extractions.json --index-export "$root-export/index.json" --config pdf-bucket.config.json; }
