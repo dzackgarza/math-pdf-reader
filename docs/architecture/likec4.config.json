@@ -1,0 +1,8 @@
+{
+  "$schema": "https://likec4.dev/schemas/config.json",
+  "name": "math-pdf-reader",
+  "title": "Math PDF Reader architecture",
+  "metadata": {
+    "description": "Source-derived semantic architecture at 64851e7c3c2d579b9207734b4d7e274498aae20d"
+  }
+}

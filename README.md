@@ -1,5 +1,7 @@
 # Math PDF Reader
 
+[Architecture map](ARCHITECTURE.md) — implemented subsystems, source references, diagrams and machine-readable model.
+
 A standalone desktop app that replaces reading PDFs in the browser.
 Browser extensions intercept PDF navigations in Chrome and Firefox and hand the PDF to the bucket, which stores it with embedded provenance, opens it in an EmbedPDF reader, and lets you file it, extract it, and send it to Zotero when it matters.
 
