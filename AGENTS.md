@@ -124,6 +124,7 @@ predicates need neither Python packages nor Cargo.
 Checkpoint commits build the server. Required typechecks, release builds, complete suites and
 desktop acceptance stay in `just test-ci`; select relevant real application cases
 for milestone proof. Tests and preparation never replace the installed app.
+The recipes, hooks, CI tier and bounds are listed in `specs/000-feedback-loop/spec.md`.
 
 ## Where the plan is
 

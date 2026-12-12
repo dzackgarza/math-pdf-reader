@@ -1,0 +1,52 @@
+# Feature Specification: Feedback loop of work on math-pdf-reader
+
+**Feature Branch**: `000-feedback-loop`
+**Created**: 2026-12-12
+**Status**: Draft
+**Input**: The shared constitution defaults require one specification per Spec Kit setup for the feedback loop of work on the repository: what the focused loop runs, its process bound, how each run records its timing, and the triage of a loop that gets slow. This repository's constitution ("Development Workflow") states that the agent runs one focused test in the edit loop and that the hooks and CI run every other check; `AGENTS.md` ("Focused test feedback") states the bound and the preparation rule. This specification records the recipes that carry them.
+
+## Current state (measured at 4c1a506)
+
+| Recipe | What it runs | Bound |
+|---|---|---|
+| `just test-file FILE [TEST_NAME]` | `ai-test-focus` with `--runner bun`, or `--runner pytest` for a `.py` file after `scripts/test-runtime.py check python`; `tests/connector_workflow.py` and `tests/desktop_workflow.py` run in a private network namespace | 60 s (ai-test-focus default) |
+| `just test-commit` (pre-commit) | `ai-review-ci local-check --scope staged`, then `just test-prepare web` (prepares the server and web assets, reusing unchanged outputs) | none stated |
+| `just test-push` (pre-push) | `ai-review-ci local-check --scope push` | none stated |
+| `just test-ci` | web and desktop preparation, two runtime-freshness cases, `bun run typecheck`, prior-name check, shared `bun-python.just test-ci`, Rust fmt/clippy/test, two connector cases, `test-assistant-live` (240 s, needs the configured provider), the desktop workflow | none stated |
+| CI (`.github/workflows/qc-push.yml`) | shared `_qc.yml` with `tier: test-ci` on every push to main | GitHub job limits |
+| `just test-zotero-live` (private) | `ZOTERO_LIVE=1 bun test tests/server-send-live.ts --timeout 180000` against the real local Zotero write API | 180 s per test; not run by CI |
+
+## User Scenarios & Testing
+
+### User Story 1 - One focused test in the edit loop (Priority: P1)
+
+**Acceptance Scenarios**:
+
+1. **Given** prepared server and web assets, **When** the agent runs `just test-file tests/<name>.test.ts [TEST_NAME]`, **Then** the run ends inside 60 s or is killed at 60 s, its complete output is saved, and a name that matches nothing fails.
+2. **Given** stale inputs or outputs, **When** a focused test runs, **Then** it rejects them; no test preload installs or builds (`AGENTS.md`).
+
+### User Story 2 - The hooks and CI run every other check (Priority: P1)
+
+**Acceptance Scenarios**:
+
+1. **Given** a push to main, **When** CI runs, **Then** `just test-ci` runs on the pushed revision and owns acceptance of user-visible behaviour (constitution, "Development Workflow").
+
+## Requirements
+
+### Functional Requirements
+
+- **FR-001**: The focused command MUST be `just test-file FILE [TEST_NAME]`, bounded at 60 s. *Current state: met.*
+- **FR-002**: Focused tests MUST NOT install or build, and MUST reject stale inputs and outputs. *Current state: met as stated in `AGENTS.md`; preparation runs in the commit hook instead.*
+- **FR-003**: The commit hook prepares the server and web assets (`AGENTS.md`: "Each commit prepares the server and web assets used by focused tests"; "Checkpoint commits build the server"). *Current state: met. This is a deliberate repository rule that departs from the shared default that checkpoint hooks build nothing; the repository rule governs here.*
+- **FR-004**: CI MUST run `just test-ci` on every push to main. *Current state: met.*
+- **FR-005**: Each test run MUST record its timing durably (shared default; the constitution has no timing article). *Current state: `ai-test-focus` keeps command, budget, exit and elapsed seconds under `<git-common-dir>/ai-review-ci/test-focus/`, outside Git; the hooks and `test-ci` keep no repository record. Where records are kept is open ([ai#84](https://github.com/dzackgarza/ai/issues/84)).*
+- **FR-006**: A slow loop is triaged from recorded timings before it is optimised (shared default).
+
+## Success Criteria
+
+- **SC-001**: Every focused run ends inside 60 s.
+- **SC-002**: Every push to main has a `test-ci` result for that revision.
+
+## Assumptions
+
+- `test-assistant-live` in CI depends on the configured assistant provider being reachable; `test-zotero-live` stays out of CI because it writes to a real local Zotero library.

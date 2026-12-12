@@ -1,8 +1,8 @@
-<!-- Sync Impact Report: 8.1.0 to 8.1.1 (PATCH, clarification only).
-Architecture Constraints now explain the existing pre-Zotero reading inbox and
-deliberate citation-store handoff. No principles, requirements, or runtime
-behavior changed. Specs 001 (capture) and 006 (transfer) already describe these
-behaviors and need no changes. README.md and AGENTS.md are aligned. No TODOs. -->
+<!-- Sync Impact Report: 8.1.1 to 8.1.2 (PATCH, clarification only).
+Development Workflow now names specs/000-feedback-loop/spec.md, the feedback-loop
+specification that the shared constitution defaults require. No principles,
+requirements, or runtime behavior changed. AGENTS.md "Focused test feedback"
+points to the same specification. No TODOs. -->
 # Math PDF Reader Constitution
 
 ## Core Principles
@@ -97,6 +97,8 @@ Every check is automated; no check is a manual step. The agent runs one focused
 test in the edit loop. The commit hook, the push hook and CI run every other check,
 and CI owns acceptance of user-visible behavior. The normal launcher installs a new
 build at the next start of the app.
+The recipes that carry the edit loop, the hooks and CI, their bounds and their timing
+records are in [`specs/000-feedback-loop/spec.md`](../../specs/000-feedback-loop/spec.md).
 
 ## Governance
 
@@ -108,4 +110,4 @@ added or materially expanded guidance, and PATCH for non-semantic clarification.
 Reviews and implementation plans MUST check compliance with these principles;
 unresolved violations block completion rather than becoming future work.
 
-**Version**: 8.1.1 | **Ratified**: 2026-11-22 (original adoption date unavailable; first verified repository baseline) | **Last Amended**: 2026-12-11
+**Version**: 8.1.2 | **Ratified**: 2026-11-22 (original adoption date unavailable; first verified repository baseline) | **Last Amended**: 2026-12-12
