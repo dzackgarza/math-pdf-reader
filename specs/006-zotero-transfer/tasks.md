@@ -59,14 +59,17 @@ inspect the Zotero item.
   Evidence: `server/src/zotero.rs:370-403` (`import_from_url` with `collection_keys`,
   `selected_collection`), `server/src/send.rs:151-160`; `tests/server-send.test.ts:618` (new
   item), `:631` (held item gains the collection), `:654` (library root).
-- [X] T007 [US1] Send to Zotero and Extract attaches the paper's existing Markdown, in
-  `server/src/send.rs`. Per FR-003 and US1/AC3.
+- [X] T007 [US1] Send to Zotero and Extract attaches the paper's existing arXiv source archive or
+  Markdown, in `server/src/send.rs`. The Attachment table in `data-model.md` defines each file and
+  its step, and Citation Transfer `steps` there records it. Per FR-003 and US1/AC3.
   Evidence: `server/src/send.rs:242-253`, `:395-397`; `tests/server-send.test.ts:764` (no
   plugin runs, `extractions` is empty, one `/attach` carries the bytes of `<key>.md` as
   `<ZoteroKey>_extracted.md`).
 - [X] T008 [US1] Send to Zotero and Extract with no extraction sends the PDF first, then runs
-  the configured chain up to the first success and attaches that Markdown to the same item, in
-  `server/src/send.rs` and `server/src/extractions.rs`. Per FR-003, SC-002 and US1/AC5.
+  the configured chain up to the first success and attaches that source archive or Markdown to the
+  same item, in `server/src/send.rs` and `server/src/extractions.rs`. The Attachment table in
+  `data-model.md` defines each file and its step, and Citation Transfer `steps` there records it.
+  Per FR-003, SC-002 and US1/AC5. T040 proves the source archive.
   Evidence: `server/src/send.rs:395-407`, `server/src/extractions.rs:380-391`. Live
   `tests/server-send-live.ts:226` asserts the chain order, `performed`, the Markdown child and
   one PDF child on the same item (`:279`); it passed against Zotero 8 with addon 3.11.2.
@@ -216,7 +219,8 @@ last.
   the T020 stub, to `tests/server-send.test.ts`. Assert no plugin runs, `extractions` is empty,
   and one `/attach` carries the bytes of `<root>/<key>/<key>.md` as `<ZoteroKey>_extracted.md`.
   Per FR-003, US1/AC3 and T007 (missing).
-  Evidence: `tests/server-send.test.ts:764` (see T007).
+  Evidence: `tests/server-send.test.ts:764` (see T007). The case "Send to Zotero and Extract attaches
+  the downloaded arXiv source archive" does the same for the Attachment row of the source archive.
 - [X] T027 Assert the local paper after each failure in the send tests in
   `tests/server-send.test.ts`. After `zotero_unavailable`, `zotero_failed`, `already_sent` and
   `pdf_only_refused`, the SHA-256 of `/pdf/<key>.pdf` and of `<root>/<key>/<key>.pdf` is
@@ -281,4 +285,25 @@ last.
   `tests/library-e2e.test.ts`.
   Evidence: red in a50d682 (the wait at the palette retry timed out); the send e2e test
   passes; `send-earlier-send-named.png` shows the message.
-- [X] T035 [US2] Preserve the local paper and standalone attachment key if collection lookup fails after attachment. Retry the collection read without sending another attachment, then apply Keep offline. Exercise the failed and recovered sends through the HTTP API per FR-006 and SC-003.
+- [X] T035 [US2] Preserve the local paper and standalone attachment key if collection lookup fails after attachment. Retry the collection read without sending another attachment, then apply Keep offline. Exercise the failed and recovered sends through the HTTP API per FR-006 and SC-003. The saved values are Citation Transfer `itemKey`, `steps` (with `pdf`) and `pendingCollectionKey` in `data-model.md`.
+  Evidence: red in 9f72e7d, fixed in 2511b7a; `finish_standalone` in `server/src/send.rs`. T039
+  completes the assertions.
+
+## Phase 7: Convergence of the send with a partial replacement and its proofs
+
+[Issue #60](https://github.com/dzackgarza/math-pdf-reader/issues/60) owns these tasks. The
+regression of commit ae00541 comes first: it fails because the second send is refused.
+
+### Unit 1: T037, T038
+
+Paths: `src/contract/library.ts`, `server/src/send.rs`, `tests/server-send.test.ts`, `specs/006-zotero-transfer/tasks.md`
+
+- [ ] T037 [US2] Finish a replacement whose trash Zotero refused, in `server/src/send.rs`. Save Citation Transfer `pendingReplacement` (`data-model.md`; `ZoteroRecordSchema` in `src/contract/library.ts`) after the attach and before the trash. A `pdf` step of a record that has it follows plan.md "Send to Zotero". Per US2/AC2, US2/AC4 and FR-006. The case "a send whose old Zotero PDF cannot be trashed keeps the paper, and the next send trashes only that PDF" of ae00541 passes unchanged.
+- [ ] T038 [US2] Prove the rest of US2/AC4 through the HTTP API in `tests/server-send.test.ts`: highlights added to the paper between the two sends reach Zotero; the old Zotero PDF stays when it has more annotations; and a third PDF from another client is refused and stays, as is an item that held several PDFs before the first send (edge case "A citation may hold several PDFs").
+
+### Unit 2: T039, T040
+
+Paths: `tests/server-send.test.ts`, `tests/fixtures/plugins/extractor.sh`, `specs/006-zotero-transfer/tasks.md`
+
+- [ ] T039 [US2] In `tests/server-send.test.ts`, extend the case "Send PDF Only retains the paper until the target collection can be named": the paper is intact after the failed read, the record holds `itemKey`, the `pdf` step and `pendingCollectionKey` (Citation Transfer in `data-model.md`), and the recovered send answers `created: false` and `performed: []` and removes the paper. Add the case of a paper that Keep offline holds: it stays, `pendingCollectionKey` is gone, and Zotero has one attachment. Per FR-006, SC-003, T035 and `contracts/send-api.md`.
+- [ ] T040 [US1] Prove US1/AC5 for the source archive (the Attachment table and Citation Transfer `steps` in `data-model.md`) in `tests/server-send.test.ts`, with a `source` mode in `tests/fixtures/plugins/extractor.sh`: a paper without an extraction, a source plugin that succeeds after the PDF is in Zotero, `source.eprint` with the same bytes on the same item, one PDF, and `source`, not `markdown`, in `performed` and in the saved `steps`. Per FR-003 and SC-002.

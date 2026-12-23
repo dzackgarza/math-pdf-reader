@@ -44,6 +44,11 @@ The user can see why a transfer failed and continue using the local paper.
 3. **Given** the PDF transfer succeeded, **When** every plugin in the extraction
    chain fails, **Then** the user sees that extraction failed. The Zotero citation
    retains its PDF and has no generated Markdown attachment.
+4. **Given** a send attached the paper's PDF beside an older PDF of the same citation, and
+   Zotero refused to move the older one to its trash, **When** the user sends again after
+   Zotero accepts writes, **Then** the citation has exactly one PDF, the copy with more
+   annotations, and no duplicate citation. The paper stayed readable in the library until
+   then.
 
 ### User Story 3 - Use the user's connector (Priority: P2)
 
@@ -62,6 +67,8 @@ own connector action.
 - A selected collection may be unavailable.
 - The citation store may reject a duplicate or incomplete record.
 - Attachment transfer may fail after citation creation.
+- A citation may hold several PDFs that no send of the app left there. The send refuses it
+  and changes none of them.
 - A user may choose the reader URL and their browser connector instead of the
   in-app send action.
 

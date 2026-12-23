@@ -39,3 +39,21 @@
 - **Status**: FR-003 does not forbid this. US1 says "with or without extraction output".
   It is intended: the roadmap Decision Log records the user's decision of 2026-10-07 that
   Send PDF Only refuses an item with notes or Markdown. No task changes this behaviour.
+
+## A refused trash in a replacement (US2/AC4)
+
+- **Finding**: When Zotero refuses to trash the replaced PDF, the item holds two PDFs and the
+  record names neither. The next send refuses the item because it holds several PDFs, also when
+  Zotero accepts writes again. Reproduced against the loopback stub in ae00541.
+- **Decision**: Attach first, save both keys, then trash. The next send trashes the one of these
+  two PDFs that has fewer annotations, then does the `pdf` step as for any record.
+- **Rationale**: Only the bucket knows which PDFs are its own remainder. `dpkg` does the same: it
+  records a package whose configuration "has been started, but not yet completed for some
+  reason" as half-configured, and `dpkg --configure --pending` completes it
+  ([dpkg(1)](https://man7.org/linux/man-pages/man1/dpkg.1.html)). The bucket already saves the
+  collection key that Send PDF Only still owes. A trashed PDF stays restorable in Zotero
+  ([Trash](https://www.zotero.org/support/collections_and_tags#trash)).
+- **Alternatives considered**: Trash first: a refused attach leaves the item without a PDF.
+  Choose among the PDFs of the item by their contents: a PDF that the user put there looks the
+  same as the bucket's remainder. Repeat the refused trash automatically: the user decides when
+  to send.
