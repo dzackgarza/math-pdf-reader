@@ -9,18 +9,26 @@ for a page on another site with `403 cross_origin_request`.
 | --- | --- | --- |
 | `POST /api/items/<key>/zotero` | none | `200 SendResponse` |
 | `POST /api/items/<key>/zotero/extracted` | none | `200 SendAndExtractResponse` |
-| `POST /api/items/<key>/zotero/pdf-only` | none | `200 SendResponse`, `performed: ["pdf"]` |
+| `POST /api/items/<key>/zotero/pdf-only` | none | `200 SendResponse`: `created: true`, `performed: ["pdf"]`; for a record with `pendingCollectionKey`, `created: false`, `performed: []` |
 
 | Error | When | Zotero contacted |
 | --- | --- | --- |
-| `409 already_sent` | A record exists with no step owed. For `/extracted`, the record is a standalone attachment. For `/pdf-only`, any record exists. | No |
+| `409 already_sent` | A record exists with no step owed. For `/extracted`, the record is a standalone attachment. For `/pdf-only`, a record without `pendingCollectionKey` exists. | No |
 | `409 pdf_only_refused` | `/pdf-only` on an item with notes or an extraction | No |
-| `503 zotero_unavailable` | The health check (`GET /version`) fails: not running, no addon, or the addon lacks `import_store_attachments` | Health check only |
-| `502 zotero_failed` | Zotero refused or did not answer a write or read after the health check, or answered JSON that does not match the documentation | Yes |
-| `404` | No stored item has the key | No |
+| `503 zotero_unavailable` | In a send that writes to Zotero, the health check (`GET /version`) fails: not running, no addon, or the addon lacks `import_store_attachments` | Health check only |
+| `502 zotero_failed` | After the health check, Zotero refused or did not answer a write or read, or answered JSON that does not match the documentation. The item holds several PDFs after an unfinished replacement is finished. For `/pdf-only` on a record with `pendingCollectionKey`, which runs no health check, the read of the collection's name failed. | Yes |
+| `404 unknown_item` | No stored item has the key | No |
+| `422 unreadable_pdf` | The store cannot read the PDF of the item | No |
+| `404 unknown_plugin` | `/extracted`: the configured chain names a plugin that the manifest does not have. The PDF is in Zotero. | Yes |
+| `502 plugin_contract_broken` | `/extracted`: a plugin exited 0 without the files that its contract names. The PDF is in Zotero. | Yes |
 
 On every error the item stays in the library with its PDF. A `zotero_failed` error after
-`import_from_url` leaves `zotero.status = "sent"` with the remaining steps in `pending`.
+`import_from_url` leaves `zotero.status = "sent"` with the remaining steps in `pending`. When
+Zotero attached the new PDF but refused to trash the one it replaces, `pdf` is in `pending`
+and the record has `pendingReplacement`. After the attach of a standalone PDF, a `zotero_failed`
+error leaves `pending` empty and the record has `pendingCollectionKey`. The next Send to
+Zotero, with or without Extract, finishes a Zotero item. The next Send PDF Only finishes a
+standalone attachment ([data-model.md](../data-model.md), *What a record owes*).
 
 ## Write API calls (Zotero side)
 
@@ -80,7 +88,8 @@ The stub is a loopback Zotero for tests that must not write to the user's librar
 answers in the shapes that the write API documents (the addon's `openapi.yaml`, 3.11.2) and
 that Zotero's local API serves. It keeps the items and children that the requests make, and
 it records each request (method, path with query, JSON body of a POST), so a test can read
-what Zotero would hold and what the bucket asked for.
+what Zotero would hold and what the bucket asked for. It stores the bytes of each attachment,
+and `GET /api/users/0/items/<key>/file/view/url` answers the `file://` URL of the stored file.
 
 - `selection` is the row selected in Zotero's pane: a collection (key and name), a row that
   is not a collection (the library root or a saved search), or no row because no Zotero

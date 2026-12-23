@@ -135,6 +135,7 @@ Each browser needs one setup step after running the private extension recipe:
 | `just test-prepare desktop` | prepare the Python environment, web bundle and release desktop binary |
 | `just test-desktop TEST_NAME` | one named desktop scenario using prepared release assets in a private network namespace |
 | `just check-reader-tabs CONFIG [EXPECTED]` | model-check one configuration of the reader-tab machine with TLC |
+| `just check-zotero-send CONFIG [EXPECTED]` | model-check one configuration of the Zotero send machine with TLC |
 | `just test-commit` | check staged syntax and rebuild changed server and web assets |
 | `just test-push` | check changed-file syntax |
 | `just test-ci` | full acceptance: suites, typechecks, web build, Rust checks and desktop scenarios |

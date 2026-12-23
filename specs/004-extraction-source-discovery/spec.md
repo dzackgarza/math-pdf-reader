@@ -249,7 +249,13 @@ action. Inspect each paper directory when enrichment ends.
   first failed chunk, a new job in the same run after a job that failed for a passing
   reason, the refusal of a result without text, and the total time limits of an
   upload and of a MinerU batch. The providers of the reader accept a complete result without
-  text and do not choose a new job in the same run.
+  text and do not choose a new job in the same run. The steps of a chunk that the receiver
+  gets MUST include those at the service. For MinerU these are a batch created, which precedes
+  its upload, the upload finished, each answer about the state of the batch, and the result
+  downloaded. For Mistral OCR these are the upload started and finished. A step names the
+  provider and the page range. It has the batch or file ID when the service has given one, the
+  size of a Mistral upload, and the state of a batch with the time since its first query.
+  It MUST NOT contain a credential or a signed URL.
 - **FR-032**: A program MUST be able to run MinerU Flash through the package without the
   reader, for one PDF within the limits of Flash. The calling program splits a longer PDF and
   joins the text. The Flash provider of the reader does not change.

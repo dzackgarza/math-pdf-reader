@@ -258,12 +258,16 @@ export const SendMethodSchema = z.enum([
 
 export const ZoteroRecordSchema = z.strictObject({
   pendingCollectionKey: z.string().optional(),
+  pendingReplacement: z.strictObject({
+    attachmentKey: NonEmptySchema,
+    replacedKey: NonEmptySchema,
+  }).optional(),
   itemKey: NonEmptySchema,
   sentAt: z.iso.datetime({ offset: true }),
   method: SendMethodSchema,
   steps: z.array(SendStepSchema),
 }).describe(
-  "The Zotero item a send goes to (for a standalone attachment, the attachment), and the steps done on it so far.",
+  "The Zotero item a send goes to (for a standalone attachment, the attachment), and the steps done on it so far. `pendingReplacement`: the PDF a send attached, and the PDF it replaces, which Zotero has not moved to its trash.",
 );
 
 export const ZoteroStatusSchema = z.discriminatedUnion("status", [

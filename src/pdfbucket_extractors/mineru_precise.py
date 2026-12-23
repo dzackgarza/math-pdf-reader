@@ -223,6 +223,7 @@ def upload(client: MinerU, chunk: Chunk, upload_seconds: float) -> None:
             client.upload_file(str(chunk.pdf), stored_receipt(chunk).upload_url)
 
     chunk.retried(send)
+    chunk.progress("uploaded", job=stored_receipt(chunk).batch_id)
 
 
 def submit(client: MinerU, chunk: Chunk, upload_seconds: float) -> None:
@@ -245,6 +246,7 @@ def submit(client: MinerU, chunk: Chunk, upload_seconds: float) -> None:
     unfinished = receipt_file(chunk).with_suffix(".partial")
     unfinished.write_text(receipt.model_dump_json(), encoding="utf-8")
     unfinished.replace(receipt_file(chunk))
+    chunk.progress("submitted", job=receipt.batch_id)
     upload(client, chunk, upload_seconds)
 
 
@@ -263,10 +265,11 @@ def finished(client: MinerU, chunk: Chunk, upload_seconds: float, poll_seconds: 
     uploaded = not receipt_file(chunk).exists()
     if uploaded:
         submit(client, chunk, upload_seconds)
-    end = time.monotonic() + poll_seconds
-    while time.monotonic() < end:
+    start = time.monotonic()
+    while time.monotonic() < start + poll_seconds:
         batch_id = stored_receipt(chunk).batch_id
         task = chunk.retried(partial(client.get_batch, batch_id))[0]
+        chunk.progress("polled", job=batch_id, state=task.state, elapsed_seconds=time.monotonic() - start)
         if task.state == "done":
             return task
         if task.state == "failed":
@@ -283,6 +286,7 @@ def finished(client: MinerU, chunk: Chunk, upload_seconds: float, poll_seconds: 
 
 def fetch(client: MinerU, upload_seconds: float, poll_seconds: float, chunk: Chunk, directory: Path) -> None:
     finished(client, chunk, upload_seconds, poll_seconds).save_all(str(directory))
+    chunk.progress("downloaded", job=stored_receipt(chunk).batch_id)
 
 
 def result_file(result: Path, suffix: str) -> Path:

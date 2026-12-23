@@ -17,6 +17,10 @@ record)
 markdown)
 	printf '# Extracted by the markdown mode\n' >"$output/extraction.md"
 	;;
+source)
+	mkdir "$output/artifacts"
+	printf 'Native TeX source\n' >"$output/artifacts/source.eprint"
+	;;
 misnamed)
 	printf '# Extracted\n' >"$output/$(basename "$pdf" .pdf).md"
 	;;

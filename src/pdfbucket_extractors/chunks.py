@@ -28,7 +28,7 @@ from tenacity import RetryCallState, Retrying, retry_if_exception
 from pdfbucket_extractors.pages import split_pdf
 
 type Kind = Literal["rate_limit", "transient", "empty", "auth", "fatal", "unknown"]
-type Event = Literal["started", "reused", "retrying", "finished", "failed"]
+type Event = Literal["started", "reused", "submitted", "uploading", "uploaded", "polled", "downloaded", "retrying", "finished", "failed"]
 
 WAITS: dict[Kind, tuple[int, ...]] = {"rate_limit": (15, 20, 25), "transient": (2, 5, 10), "empty": (5, 15)}
 TOTAL_WAIT_SECONDS = 60
@@ -128,7 +128,12 @@ def with_retries[T](call: Callable[[], T], classify: Classify, waiting: Callable
 
 @dataclass(frozen=True)
 class Progress:
-    """One step of one chunk; pages and chunks count from 1."""
+    """One step of one chunk; pages and chunks count from 1.
+
+    JOB is the ID that the service gave to the batch or the uploaded file, and STATE the service's
+    word for the state of the batch, ELAPSED_SECONDS after its first query in this run. No step
+    holds a credential or a signed URL.
+    """
 
     event: Event
     provider: str
@@ -138,6 +143,10 @@ class Progress:
     chunks: int
     error: ExtractionError | None = None
     wait_seconds: float | None = None
+    job: str | None = None
+    state: str | None = None
+    elapsed_seconds: float | None = None
+    size_bytes: int | None = None
 
 
 type Report = Callable[[Progress], None]
@@ -170,12 +179,37 @@ class Chunk:
     def page_total(self) -> int:
         return self.stop - self.start
 
-    def progress(self, event: Event, error: ExtractionError | None = None, wait_seconds: float | None = None) -> None:
-        self.report(Progress(event, self.provider, self.start + 1, self.stop, self.number, self.count, error, wait_seconds))
+    def progress(
+        self,
+        event: Event,
+        *,
+        error: ExtractionError | None = None,
+        wait_seconds: float | None = None,
+        job: str | None = None,
+        state: str | None = None,
+        elapsed_seconds: float | None = None,
+        size_bytes: int | None = None,
+    ) -> None:
+        self.report(
+            Progress(
+                event,
+                self.provider,
+                self.start + 1,
+                self.stop,
+                self.number,
+                self.count,
+                error=error,
+                wait_seconds=wait_seconds,
+                job=job,
+                state=state,
+                elapsed_seconds=elapsed_seconds,
+                size_bytes=size_bytes,
+            )
+        )
 
     def retried[T](self, call: Callable[[], T], *, new_job: bool = False) -> T:
         """The answer of CALL, which is repeated as `with_retries` states."""
-        return with_retries(call, self.classify, lambda error, seconds: self.progress("retrying", error, seconds), new_job=new_job)
+        return with_retries(call, self.classify, lambda error, seconds: self.progress("retrying", error=error, wait_seconds=seconds), new_job=new_job)
 
 
 @dataclass(frozen=True)
@@ -259,7 +293,7 @@ def chunk_results(
                 else:
                     attempt()
             except ExtractionError as error:
-                chunk.progress("failed", error)
+                chunk.progress("failed", error=error)
                 kind = error.kind
                 failures.append(f"pages {start + 1}-{stop}: {error}" + (" (authentication failure)" if kind == "auth" else ""))
                 if stop_at_failure or kind == "auth":

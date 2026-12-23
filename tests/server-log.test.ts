@@ -117,6 +117,38 @@ test("the log holds why Retrieve metadata failed after a capture", async () => {
   await app.stop();
 });
 
+test("the log holds why a paper could not be read after its Retrieve metadata", async () => {
+  const asked = Promise.withResolvers<void>();
+  const release = Promise.withResolvers<void>();
+  const zotero = Bun.serve({
+    hostname: "127.0.0.1",
+    port: 0,
+    async fetch(request) {
+      if (new URL(request.url).pathname === "/version") {
+        return new Response(zoteroVersion, { headers: { "Content-Type": "application/json" } });
+      }
+      asked.resolve();
+      await release.promise;
+      return new Response("the translators are still loading", { status: 503 });
+    },
+  });
+  const root = mkdtempSync(join(tmpdir(), "pdf-bucket-logged-"));
+  const { app, holds } = await loggedBucket({ root, zoteroUrl: zotero.url.origin });
+  await captureLattices(app);
+  await asked.promise;
+  const folder = join(root, "lattices");
+  chmodSync(folder, 0o000);
+  release.resolve();
+
+  try {
+    await holds("lattices", "Retrieve metadata", "os error 13");
+  } finally {
+    chmodSync(folder, 0o755);
+    await app.stop();
+    await zotero.stop(true);
+  }
+});
+
 test("the log holds why Add Folder could not store a file", async () => {
   const { app, holds } = await loggedBucket({});
   const folder = mkdtempSync(join(tmpdir(), "pdf-bucket-log-folder-"));

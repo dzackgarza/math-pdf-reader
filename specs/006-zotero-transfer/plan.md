@@ -138,20 +138,31 @@ loopback stub of the write API in the Bun tests, the same method that
 A failure in step 4 leaves the record with the remaining steps owed. The next send uses the
 same Zotero item and performs only those steps. That is the US2/AC2 retry path.
 
+The `pdf` step can hold two writes: `/attach` of the paper's PDF, then `trash_item` of the PDF
+that it replaces. Between them the send saves both keys as `pendingReplacement`. A `pdf` step
+of a record that has it first reads the PDFs of the item. When both keys are there, it trashes
+the PDF with fewer annotations; with equally many, the replaced one. It clears `pendingReplacement` and then does the step as for
+any record: one PDF is compared with the paper, no PDF gets the paper, and several are refused.
+That is the US2/AC4 path. [ZoteroSend.tla](ZoteroSend.tla) is the checked model.
+
 ### Send to Zotero and Extract (`POST /api/items/<key>/zotero/extracted`)
 
-Run the send steps first (`send.rs:395`). If the paper has no Markdown, run
-`plugins.send_extraction_chain` up to the first success (`extractions.rs:380-391`). Then
-perform the `markdown` step (`send.rs:400-407`). The answer lists each plugin outcome.
+Run the send steps first (`send_steps`). If the paper has no extraction, run
+`plugins.send_extraction_chain` up to the first success (`extract_by_chain` in
+`extractions.rs`). Then perform the `source` step for an arXiv source archive, or the
+`markdown` step for Markdown. The answer lists each plugin outcome.
 `reportChain` (`libraryActions.ts:611-623`) shows a notice for a success and an error report
 when every plugin fails.
 
 ### Send PDF Only (`POST /api/items/<key>/zotero/pdf-only`)
 
-Refuse when a record exists (`already_sent`) or when the item has notes or Markdown
-(`pdf_only_refused`). Otherwise call `/attach` without `item_key`. The addon puts the
+For a record with `pendingCollectionKey`, read only the collection's name, then finish as below
+(`finish_standalone`). Refuse when any other record exists (`already_sent`) or when the item has
+notes or an extraction (`pdf_only_refused`). Otherwise call `/attach` without `item_key`. The addon puts the
 standalone attachment in the collection selected in Zotero, or in the library root when the
-selected row is not a collection (addon `src/attach.ts`, `placeStandalone`).
+selected row is not a collection (addon `src/attach.ts`, `placeStandalone`). Save the
+attachment key and the collection key, read the collection's name, and then remove the item
+from the bucket unless a Keep offline collection holds it.
 
 ### Required change: selected collection for Send to Zotero (FR-005)
 
@@ -174,6 +185,15 @@ that collection.
   second import.
 - **All plugins fail**: Use a fixture chain where every plugin fails. Assert a PDF
   attachment, no Markdown attachment, the failed outcomes and the UI report.
+- **Failure inside the `pdf` step**: With an older PDF on the Zotero item, let `/attach` succeed
+  and refuse `trash_item`. Assert the intact local paper, then send again: one PDF, the same
+  item, no further `/attach`. Cases beside it: highlights added to the paper or to the old
+  Zotero PDF between the two sends, and a third PDF from another client, which the send refuses.
+- **Send PDF Only after a failed read of the collection**: Assert the intact paper, the saved
+  attachment key and collection key, `created: false`, `performed: []` and one attachment, for a
+  paper that leaves the bucket and for one that Keep offline holds.
+- **Fresh arXiv source**: A source plugin that succeeds after the send of the PDF. Assert the
+  bytes of `source.eprint` on the same item, one PDF, and `source` in `performed` and `steps`.
 - **UI visibility**: Click the inspector's send against a closed Zotero port and a refusing
   stub. Assert the `role="alert"` message, then open the paper.
 
@@ -192,6 +212,9 @@ that collection.
 - Decision: For Send to Zotero, use the library root when no collection is selected, as the
   addon does for standalone attachments. Rationale: both sends then behave the same way.
   The send's answer names the target. Date: 2026-11-25.
+- Decision: Save the two attachment keys of a replacement between its two writes, in
+  `pendingReplacement`. Rationale and alternatives: [research.md](research.md), *A refused trash
+  in a replacement*. Date: 2026-12-24.
 
 ## Complexity Tracking
 
