@@ -2385,7 +2385,9 @@ test("the status bar shows Zotero's state; a capture's reader opened before Retr
 test("a failure that a notice of the library shows is an error on the page's console", async () => {
   const errors: string[] = [];
   page.on("console", (message) => {
-    if (message.type() === "error") errors.push(message.text());
+    if (message.type() === "error") {
+      errors.push(message.text());
+    }
   });
   await openRoot();
   const form = new FormData();
