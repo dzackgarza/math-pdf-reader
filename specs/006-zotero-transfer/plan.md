@@ -29,7 +29,7 @@ and tests)
 `src/contract/library.ts`, the Zotero local write API addon (with the
 `import_store_attachments` capability)
 
-**Storage**: The records database `bucket.sqlite` holds each item's `ZoteroRecord`. The
+**Storage**: The filing document `organization.json` holds each item's `ZoteroRecord`. The
 paper directory `<root>/<key>/` holds the PDF and the Markdown the send reads. Zotero holds
 the citation record and its attachments.
 

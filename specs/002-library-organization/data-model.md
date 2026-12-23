@@ -1,8 +1,7 @@
 # Data Model: Library Organization
 
 All schemas are in `src/contract/library.ts`. The Rust types are generated from them. The
-filing is stored in the database `bucket.sqlite` at the store root
-([data model](../010-transactional-store/data-model.md)). The index is derivable from the
+filing is stored in `organization.json` at the store root. The index is derivable from the
 PDFs; the filing is not, and losing it leaves every PDF and its provenance intact
 (`tests/library-api.test.ts:319`).
 
@@ -15,7 +14,7 @@ PDFs; the filing is not, and losing it leaves every PDF and its provenance intac
 | `authors`, `year`, `abstract` | bibliographic fields; `year` and `abstract` may be null | PDF metadata |
 | `provenance` | PDF URL, capture time, original SHA-256 | embedded in the PDF |
 | `file` | `path`, `sizeBytes` | store |
-| `tags`, `collections`, `notes`, `reading`, `mirrors`, `sourceCheck` | filing state | `bucket.sqlite` |
+| `tags`, `collections`, `notes`, `reading`, `mirrors`, `sourceCheck` | filing state | `organization.json` |
 | `dateAdded` | the capture time | provenance |
 | `extraction`, `zotero` | read-only for this feature | store, send |
 

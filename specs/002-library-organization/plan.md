@@ -15,7 +15,7 @@ built in M2 before the spec existed. This plan records the architecture in the s
 the gaps between the source and the spec. The gaps are in `tasks.md`, Phase 7 (Convergence).
 
 The filing (collections, saved searches, per-item tags, collections, notes, reading state
-and activity) is in the database `bucket.sqlite` at the store root. The Rust server
+and activity) is one JSON document, `organization.json`, at the store root. The Rust server
 owns all writes to it. The React library UI reads one payload (`GET /api/library`) and
 derives every view from it on the client. A view is never stored, so a view always agrees
 with the current payload.
@@ -28,7 +28,7 @@ with the current payload.
 (contracts in `src/contract/library.ts`, Rust types generated from them)
 
 **Storage**: the store directory: one PDF per key with embedded provenance, and
-`bucket.sqlite` for the filing
+`organization.json` for the filing
 
 **Testing**: `bun test` with the real server: `tests/library-api.test.ts` (HTTP API) and
 `tests/library-e2e.test.ts` (Puppeteer against the built library UI). Each e2e test starts its
@@ -78,7 +78,7 @@ specs/002-library-organization/
 ```text
 src/contract/library.ts          # BucketItem, Collection, Rule, SavedSearch, Activity, payload
 server/src/library.rs            # /api/library, filing, collection and saved-search routes
-server/src/organization.rs       # record changes: filing, subtree, delete repair, activity
+server/src/organization.rs       # organization.json edits: filing, subtree, delete repair, activity
 server/src/send.rs               # Keep offline: an item stays after a send (`leave`)
 src/web/librarySelectors.ts      # views, quick filters, rule evaluation, availability
 src/web/smartRules.ts            # rule editor helpers

@@ -6,7 +6,7 @@ generated from them. This file maps the spec's entities onto them.
 ## Citation Transfer
 
 The request is one of three HTTP routes (see [contracts/send-api.md](contracts/send-api.md)).
-The durable result is the item's `ZoteroRecord` in the records database:
+The durable result is the item's `ZoteroRecord` in `organization.json`:
 
 | Field | Meaning |
 | --- | --- |
