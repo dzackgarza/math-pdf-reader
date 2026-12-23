@@ -1,46 +1,33 @@
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::io::{ErrorKind, Write};
-use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, LazyLock};
-use std::time::Duration;
 
 use axum::body::Bytes;
 use axum::http::StatusCode;
 use clearurls::UrlCleaner;
 use futures::{Stream, StreamExt};
-use nix::fcntl::{renameat2, RenameFlags};
 use sha2::{Digest, Sha256};
-use tempfile::{NamedTempFile, TempPath};
+use tempfile::{NamedTempFile, TempDir, TempPath};
 use tokio::io::{AsyncReadExt, AsyncSeekExt, AsyncWriteExt};
 use tokio::sync::{Mutex, OwnedMutexGuard};
 use tokio_util::io::ReaderStream;
 
 use crate::catalog::{self, FileRead, Signature};
-use crate::config::{BucketConfig, PAGE_OUT_OF_RANGE_EXIT, PDF_HEADER_WINDOW};
+use crate::config::{PAGE_OUT_OF_RANGE_EXIT, PDF_HEADER_WINDOW};
 use crate::contract::{
     ApiErrorErrorKind, NonEmpty, Provenance, SourceLineage, StoredItem, Timestamp, TitleSource,
 };
 use crate::database::{Database, Publishing};
 use crate::error::{AppError, AppResult};
-use crate::index::stored_item;
+use crate::index::{stored_item, unreadable, UnreadableFile};
 use crate::layout::{self, candidate_keys, is_pdf, Key};
-use crate::organization::{add_removed, remove_item, stored_filing, unfiled};
-use crate::publication::{self, Removal};
+use crate::publication::{self, Linked};
 use crate::python::{PdfFailure, Python};
 use crate::sources::{digest, sha256};
 
 static URL_CLEANER: LazyLock<UrlCleaner> =
     LazyLock::new(|| UrlCleaner::from_embedded_rules().expect("the embedded rules parse"));
-
-pub(crate) fn transaction_token(key: &str) -> String {
-    let encoded = hex::encode(key);
-    if ".promotion-".len() + encoded.len() + 1 + 36 <= crate::config::NAME_MAX {
-        encoded
-    } else {
-        sha256(key.as_bytes())
-    }
-}
 
 pub struct Upload {
     pub pdf: Staged,
@@ -76,6 +63,7 @@ pub enum Restoration {
 pub struct OpenedPdf {
     pub file: tokio::fs::File,
     pub sha256: String,
+    pub provenance: Provenance,
 }
 
 pub(crate) struct Inner {
@@ -158,10 +146,10 @@ pub(crate) fn test_gate(variable: &str) -> std::io::Result<()> {
     let release = base.with_extension("release");
     let start = std::time::Instant::now();
     while !release.try_exists()? {
-        if start.elapsed() > Duration::from_secs(30) {
+        if start.elapsed() > std::time::Duration::from_secs(30) {
             return Err(std::io::Error::other(format!("{variable} timed out")));
         }
-        std::thread::sleep(Duration::from_millis(10));
+        std::thread::sleep(std::time::Duration::from_millis(10));
     }
     Ok(())
 }
@@ -242,44 +230,6 @@ fn commit(staged: TempPath, path: &Path, placement: Placement) -> std::io::Resul
     std::fs::File::open(directory)?.sync_all()
 }
 
-fn transfer_paper_artifacts(root: &Path, retired: &Path, key: &Key) -> std::io::Result<()> {
-    transfer_paper_artifacts_to(root, retired, key, key)
-}
-
-fn transfer_paper_artifacts_to(
-    root: &Path,
-    retired: &Path,
-    retired_key: &Key,
-    current_key: &Key,
-) -> std::io::Result<()> {
-    let current = layout::document_dir(root, current_key);
-    let old_dir = std::fs::File::open(retired)?;
-    let current_dir = std::fs::File::open(&current)?;
-    let pdf_name = format!("{retired_key}.pdf");
-    let markdown_name = format!("{retired_key}.md");
-    let extraction_name = format!("{retired_key}.extraction");
-    for entry in std::fs::read_dir(retired)? {
-        let entry = entry?;
-        let name = entry.file_name();
-        if name == pdf_name.as_str()
-            || name == markdown_name.as_str()
-            || name == extraction_name.as_str()
-        {
-            continue;
-        }
-        renameat2(
-            &old_dir,
-            &entry.path(),
-            &current_dir,
-            &current.join(name),
-            RenameFlags::RENAME_NOREPLACE,
-        )
-        .map_err(std::io::Error::from)?;
-    }
-    old_dir.sync_all()?;
-    current_dir.sync_all()
-}
-
 pub async fn blocking<T: Send + 'static>(
     work: impl FnOnce() -> std::io::Result<T> + Send + 'static,
 ) -> AppResult<T> {
@@ -292,13 +242,6 @@ pub async fn blocking<T: Send + 'static>(
 pub(crate) fn trash_all(paths: Vec<PathBuf>) -> AppResult<()> {
     tokio::task::block_in_place(|| trash::delete_all(paths))
         .map_err(|error| AppError::store_failed(format!("cannot move to the trash: {error}")))
-}
-
-pub(crate) fn remove_empty_directory(path: &Path) -> std::io::Result<()> {
-    match std::fs::remove_dir(path) {
-        Err(error) if error.kind() == ErrorKind::NotFound => Ok(()),
-        result => result,
-    }
 }
 
 fn not_a_pdf(message: &str) -> AppError {
@@ -327,18 +270,6 @@ impl Store {
                 metadata_writes: std::sync::Mutex::new(HashMap::new()),
             }),
         }
-    }
-
-    pub fn configured(config: &BucketConfig, records: Arc<Database>) -> Self {
-        let timeout = Duration::from_secs(config.app.store.command_timeout_seconds.get());
-        Self::new(
-            records,
-            Python::new(
-                config.python_bin.clone(),
-                config.process_env.clone(),
-                timeout,
-            ),
-        )
     }
 
     pub fn root(&self) -> &Path {
@@ -529,6 +460,7 @@ impl Store {
 
     pub async fn replace_from_arxiv(
         &self,
+        held: &Publishing<'_>,
         upload: &Upload,
         metadata: &ResolvedMetadata,
         original_key: &NonEmpty,
@@ -592,144 +524,26 @@ impl Store {
             Some(FileRead::Unreadable(message)) => return Err(AppError::store_failed(message)),
             None => return Err(AppError::store_failed("the staged PDF returned no record")),
         };
+        let replacement = publication::Replacement {
+            directory: publication::replacement_directory(&key),
+            sha256: stored_sha256.clone(),
+            signature: Signature::of(&std::fs::metadata(&output)?),
+            record: record.clone(),
+            linked: linked_preferred.map(|preferred| Linked {
+                key: preferred.to_string(),
+                directory: format!(".linked-retired-{}", uuid::Uuid::new_v4()),
+                sha256: upload.pdf.sha256.clone(),
+            }),
+        };
+        publication::replace(
+            self.records(),
+            held,
+            &key,
+            output,
+            expected_sha256,
+            &replacement,
+        )?;
         let item = stored_item(&key, *record);
-        let root = self.root().to_path_buf();
-        let key_for_swap = key.clone();
-        let expected_sha256 = expected_sha256.to_string();
-        let linked_for_metadata = linked_preferred.and_then(Key::parse);
-        let linked_preferred = linked_preferred.map(str::to_string);
-        let linked_sha256 = upload.pdf.sha256.clone();
-        let (retired, transferred, linked_retired) = blocking(move || {
-            let document = layout::document_dir(&root, &key_for_swap);
-            let anchor_dir = root.join(format!(
-                ".promotion-{}-{}",
-                transaction_token(key_for_swap.as_str()),
-                uuid::Uuid::new_v4()
-            ));
-            std::fs::create_dir(&anchor_dir)?;
-            let pending = anchor_dir.join("pending.pdf");
-            let anchor = anchor_dir.join("source.pdf");
-            std::fs::hard_link(&output, &pending)?;
-            std::fs::hard_link(&output, &anchor)?;
-            std::fs::File::open(&anchor_dir)?.sync_all()?;
-            std::fs::File::open(&root)?.sync_all()?;
-            let staging = tempfile::Builder::new()
-                .prefix(&format!(".replacement-{}-", transaction_token(key_for_swap.as_str())))
-                .tempdir_in(&root)?;
-            #[cfg(feature = "arxiv-fixtures")]
-            test_gate("PDF_BUCKET_TEST_PROMOTION_CREATED")?;
-            output.persist(staging.path().join(format!("{key_for_swap}.pdf")))
-                .map_err(|failed| failed.error)?;
-            std::fs::File::open(staging.path())?.sync_all()?;
-            #[cfg(feature = "arxiv-fixtures")]
-            test_gate("PDF_BUCKET_TEST_PROMOTION_PENDING")?;
-            #[cfg(feature = "arxiv-fixtures")]
-            test_gate("PDF_BUCKET_TEST_PROMOTION_BEFORE")?;
-            let current_sha256 = sha256(&std::fs::read(layout::pdf_path(&root, &key_for_swap))?);
-            if current_sha256 != expected_sha256 {
-                return Err(std::io::Error::other(
-                    "the original PDF changed during arXiv discovery",
-                ));
-            }
-            if let Some(preferred) = linked_preferred.as_ref() {
-                let preferred_key = Key::parse(preferred).expect("a linked item has a valid key");
-                let current_linked = sha256(&std::fs::read(layout::pdf_path(&root, &preferred_key))?);
-                if current_linked != linked_sha256 {
-                    return Err(std::io::Error::other("the linked arXiv PDF changed during replacement"));
-                }
-                let preferred_dir = layout::document_dir(&root, &preferred_key);
-                for entry in std::fs::read_dir(preferred_dir)? {
-                    let entry = entry?;
-                    let name = entry.file_name();
-                    if name == format!("{preferred_key}.pdf").as_str()
-                        || name == format!("{preferred_key}.md").as_str()
-                        || name == format!("{preferred_key}.extraction").as_str()
-                    {
-                        continue;
-                    }
-                    if document.join(name).try_exists()? {
-                        return Err(std::io::Error::new(std::io::ErrorKind::AlreadyExists, "the linked arXiv item has an attachment with the same name as the original item"));
-                    }
-                }
-            }
-            let root_file = std::fs::File::open(&root)?;
-            let linked_retired = if let Some(preferred) = linked_preferred.as_ref() {
-                let key = Key::parse(preferred).expect("a linked item has a valid key");
-                let old = layout::document_dir(&root, &key);
-                let hidden = root.join(format!(".linked-retired-{}", uuid::Uuid::new_v4()));
-                renameat2(&root_file, &old, &root_file, &hidden, RenameFlags::RENAME_NOREPLACE)
-                    .map_err(std::io::Error::from)?;
-                Some((hidden, old, key))
-            } else {
-                None
-            };
-            if let Err(error) = renameat2(&root_file, staging.path(), &root_file, &document, RenameFlags::RENAME_EXCHANGE) {
-                if let Some((hidden, old, _)) = linked_retired.as_ref() {
-                    renameat2(&root_file, hidden, &root_file, old, RenameFlags::RENAME_NOREPLACE)
-                        .map_err(std::io::Error::from)?;
-                }
-                return Err(std::io::Error::from(error));
-            }
-            let retired = staging.keep();
-            if let Err(error) = root_file.sync_all() {
-                eprintln!("pdf-bucket: arXiv replacement committed but root sync failed: {error}");
-            }
-            if let Err(error) = std::fs::remove_file(&pending)
-                .and_then(|()| std::fs::File::open(&anchor_dir)?.sync_all())
-            {
-                eprintln!("pdf-bucket: arXiv replacement committed but recovery anchor remains pending: {error}");
-            }
-            #[cfg(feature = "arxiv-fixtures")]
-            if let Err(error) = test_gate("PDF_BUCKET_TEST_PROMOTION_AFTER") {
-                eprintln!("pdf-bucket: arXiv replacement committed but test gate failed: {error}");
-            }
-            let transferred = match transfer_paper_artifacts(&root, &retired, &key_for_swap) {
-                Ok(()) => true,
-                Err(error) => {
-                    eprintln!("pdf-bucket: arXiv replacement committed; paper artifacts remain in {}: {error}", retired.display());
-                    false
-                }
-            };
-            let linked_retired = linked_retired.map(|(hidden, _, key)| {
-                let moved = match transfer_paper_artifacts_to(&root, &hidden, &key, &key_for_swap) {
-                    Ok(()) => true,
-                    Err(error) => {
-                        eprintln!("pdf-bucket: linked arXiv artifacts remain in {}: {error}", hidden.display());
-                        false
-                    }
-                };
-                (hidden, moved)
-            });
-            Ok((retired, transferred, linked_retired))
-        }).await?;
-        if transferred {
-            if let Err(error) = trash_all(vec![retired]) {
-                eprintln!("pdf-bucket: arXiv replacement committed but retiring the old directory failed: {error}");
-            }
-        }
-        if let Some((hidden, moved)) = linked_retired {
-            let preferred_key =
-                linked_for_metadata.expect("a linked retirement has a preferred key");
-            let preferred_pdf = hidden.join(format!("{preferred_key}.pdf"));
-            let metadata = match self.read_records(&[preferred_pdf]).await?.pop() {
-                Some(FileRead::Read(record)) => {
-                    self.retire_linked_metadata(&preferred_key, &record.provenance)
-                }
-                _ => Err(AppError::store_failed(
-                    "the retired linked PDF cannot be read",
-                )),
-            };
-            if let Err(error) = metadata {
-                eprintln!(
-                    "pdf-bucket: linked arXiv metadata cleanup remains in {}: {error:?}",
-                    hidden.display()
-                );
-            } else if moved {
-                if let Err(error) = trash_all(vec![hidden]) {
-                    eprintln!("pdf-bucket: linked arXiv directory remains hidden after replacement: {error}");
-                }
-            }
-        }
         Ok((
             Captured {
                 item,
@@ -803,29 +617,48 @@ impl Store {
         let Some(key) = Key::parse(key) else {
             return Ok(None);
         };
-        let mut file = match tokio::fs::File::open(layout::pdf_path(self.root(), &key)).await {
-            Ok(file) => file,
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
-            Err(error) => return Err(error.into()),
-        };
-        let signature = Signature::of(&file.metadata().await?);
-        let catalogued = self
-            .records()
-            .read(|connection| catalog::edition(connection, &key, &signature))?;
-        let sha256 = match catalogued {
-            Some(sha256) => sha256,
-            None => {
-                let mut bytes = Vec::new();
-                file.read_to_end(&mut bytes).await?;
-                file.rewind().await?;
-                let sha256 = sha256(&bytes);
-                self.records().derive(|transaction| {
-                    catalog::record_edition(transaction, &key, &signature, &sha256)
-                })?;
-                sha256
-            }
-        };
-        Ok(Some(OpenedPdf { file, sha256 }))
+        loop {
+            let mut file = match tokio::fs::File::open(layout::pdf_path(self.root(), &key)).await {
+                Ok(file) => file,
+                Err(error) if error.kind() == ErrorKind::NotFound => return Ok(None),
+                Err(error) => return Err(error.into()),
+            };
+            let signature = Signature::of(&file.metadata().await?);
+            self.lookup(key.as_str()).await?;
+            let (entry, catalogued) = self.records().read(|connection| {
+                Ok((
+                    catalog::entry(connection, &key)?,
+                    catalog::edition(connection, &key, &signature)?,
+                ))
+            })?;
+            let Some(entry) = entry.filter(|entry| entry.signature == signature) else {
+                continue;
+            };
+            let provenance = match entry.read {
+                FileRead::Read(record) => record.provenance,
+                FileRead::Unreadable(message) => {
+                    return Err(unreadable(&UnreadableFile::of(&key, message)))
+                }
+            };
+            let sha256 = match catalogued {
+                Some(sha256) => sha256,
+                None => {
+                    let mut bytes = Vec::new();
+                    file.read_to_end(&mut bytes).await?;
+                    file.rewind().await?;
+                    let sha256 = sha256(&bytes);
+                    self.records().derive(|transaction| {
+                        catalog::record_edition(transaction, &key, &signature, &sha256)
+                    })?;
+                    sha256
+                }
+            };
+            return Ok(Some(OpenedPdf {
+                file,
+                sha256,
+                provenance,
+            }));
+        }
     }
 
     fn only_metadata_since(&self, key: &Key, stored_sha256: &str, base_sha256: &str) -> bool {
@@ -1015,383 +848,32 @@ impl Store {
     pub async fn remove(&self, held: &Publishing<'_>, key: &str) -> AppResult<()> {
         let key = self.existing_key(key)?;
         let _key = self.lock(&key).await;
-        let root = self.root();
-        let mut paths = vec![layout::document_dir(root, &key)];
-        let expected = self.item(key.as_str()).await?.and_then(|item| {
-            item.source_lineage
-                .filter(|lineage| lineage.preferred_key.as_str() == key.as_str())
-        });
-        let (anchors, directories) = self
-            .promotion_anchors(key.as_str(), expected.as_ref())
-            .await?;
-        paths.extend(anchors);
-        let recovery_root = root.to_path_buf();
-        blocking(move || crate::extraction_publication::recover_held(&recovery_root)).await?;
-        publication::remove(self.records(), held, &key, &Removal { paths, directories })
-    }
-
-    async fn promotion_anchors(
-        &self,
-        key: &str,
-        expected: Option<&SourceLineage>,
-    ) -> AppResult<(Vec<PathBuf>, Vec<PathBuf>)> {
-        let root = self.root();
-        let prefix = format!(".promotion-{}-", transaction_token(key));
-        let mut anchors = Vec::new();
-        let mut directories = Vec::new();
-        for entry in std::fs::read_dir(root)? {
-            let entry = entry?;
-            let name = entry.file_name().to_string_lossy().into_owned();
-            let Some(id) = name.strip_prefix(&prefix) else {
-                continue;
-            };
-            if uuid::Uuid::parse_str(id).is_err() || !entry.file_type()?.is_dir() {
-                continue;
-            }
-            let directory = entry.path();
-            if directory.join("pending.pdf").try_exists()? {
-                continue;
-            }
-            let anchor = directory.join("source.pdf");
-            let entries: Vec<_> = std::fs::read_dir(&directory)?.collect::<Result<_, _>>()?;
-            if entries.len() != 1
-                || !entries[0].file_type()?.is_file()
-                || entries[0].path() != anchor
-            {
-                return Err(AppError::store_failed(format!(
-                    "{} contains unexpected files",
-                    directory.display()
-                )));
-            }
-            let read = self
-                .read_records(std::slice::from_ref(&anchor))
-                .await?
-                .pop();
-            match read {
-                Some(FileRead::Read(record))
-                    if record.source_lineage.as_ref() == expected && expected.is_some() => {}
-                _ => {
-                    return Err(AppError::store_failed(format!(
-                        "{} does not belong to {key}",
-                        anchor.display()
-                    )))
-                }
-            }
-            anchors.push(anchor);
-            directories.push(directory);
-        }
-        Ok((anchors, directories))
-    }
-
-    pub async fn promotion_removal(
-        &self,
-        key: &str,
-        expected: Option<&SourceLineage>,
-    ) -> AppResult<Removal> {
-        let (paths, directories) = self.promotion_anchors(key, expected).await?;
-        Ok(Removal { paths, directories })
-    }
-
-    fn retire_linked_metadata(
-        &self,
-        preferred_key: &Key,
-        provenance: &Provenance,
-    ) -> AppResult<()> {
-        self.records().write(|transaction| {
-            if let Some(filing) = stored_filing(transaction, preferred_key.as_str())? {
-                let mut empty = unfiled(&provenance.captured_at);
-                empty.modified_at = filing.modified_at.clone();
-                empty.source_lineage = filing.source_lineage.clone();
-                if filing != empty {
-                    return Err(AppError::store_failed(
-                        "the retired linked item has filing that requires reconciliation",
-                    ));
-                }
-            }
-            remove_item(transaction, preferred_key.as_str())?;
-            add_removed(transaction, preferred_key.as_str())
-        })
-    }
-
-    async fn clean_pending_linked_retirements(&self) -> AppResult<()> {
-        let root = self.root();
-        for entry in std::fs::read_dir(root)? {
-            let entry = entry?;
-            let name = entry.file_name().to_string_lossy().into_owned();
-            let Some(transaction) = name.strip_prefix(".linked-retired-") else {
-                continue;
-            };
-            if uuid::Uuid::parse_str(transaction).is_err() || !entry.file_type()?.is_dir() {
-                continue;
-            }
-            let hidden = entry.path();
-            let pdfs: Vec<_> = std::fs::read_dir(&hidden)?
-                .collect::<Result<Vec<_>, _>>()?
-                .into_iter()
-                .filter(|child| child.file_name().to_string_lossy().ends_with(".pdf"))
-                .map(|child| child.path())
-                .collect();
-            let reads = self.read_records(&pdfs).await?;
-            let linked: Vec<_> = pdfs
-                .into_iter()
-                .zip(reads)
-                .filter_map(|(path, read)| {
-                    let FileRead::Read(record) = read else {
-                        return None;
-                    };
-                    let lineage = record.source_lineage.as_ref()?;
-                    let preferred = Key::parse(lineage.preferred_key.as_str())?;
-                    let original = Key::parse(lineage.original_key.as_str())?;
-                    (original != preferred
-                        && path.file_name()?.to_str()? == format!("{preferred}.pdf"))
-                    .then_some((record, original, preferred))
-                })
-                .collect();
-            let [(preferred_record, original_key, preferred_key)] = linked.as_slice() else {
-                continue;
-            };
-            let current_pdf = layout::pdf_path(root, original_key);
-            if !current_pdf.try_exists()? {
-                continue;
-            }
-            let Some(FileRead::Read(current_record)) =
-                self.read_records(&[current_pdf]).await?.pop()
-            else {
-                continue;
-            };
-            let Some(old_lineage) = preferred_record.source_lineage.as_ref() else {
-                continue;
-            };
-            if old_lineage.original_key.as_str() != original_key.as_str()
-                || old_lineage.preferred_key.as_str() != preferred_key.as_str()
-            {
-                continue;
-            }
-            if current_record.provenance == old_lineage.original_provenance {
-                let restored = layout::document_dir(root, preferred_key);
-                if !restored.try_exists()? {
-                    std::fs::rename(&hidden, restored)?;
-                    std::fs::File::open(root)?.sync_all()?;
-                }
-                continue;
-            }
-            let committed = current_record
-                .source_lineage
-                .as_ref()
-                .is_some_and(|lineage| {
-                    lineage.original_key.as_str() == original_key.as_str()
-                        && lineage.preferred_key.as_str() == original_key.as_str()
-                        && lineage.original_provenance == old_lineage.original_provenance
-                        && lineage.discovered_source_url == old_lineage.discovered_source_url
-                });
-            if committed {
-                transfer_paper_artifacts_to(root, &hidden, preferred_key, original_key)?;
-                self.retire_linked_metadata(preferred_key, &preferred_record.provenance)?;
-                trash_all(vec![hidden])?;
-            }
-        }
-        Ok(())
-    }
-
-    pub(crate) async fn clean_pending_promotions(&self, held: &Publishing<'_>) -> AppResult<()> {
-        let root = self.root();
-        for entry in std::fs::read_dir(root)? {
-            let entry = entry?;
-            let name = entry.file_name().to_string_lossy().into_owned();
-            let Some(name) = name.strip_prefix(".promotion-") else {
-                continue;
-            };
-            let Some((token, transaction)) = name.split_once('-') else {
-                continue;
-            };
-            if uuid::Uuid::parse_str(transaction).is_err() || !entry.file_type()?.is_dir() {
-                continue;
-            }
-            let directory = entry.path();
-            let entries: Vec<_> = std::fs::read_dir(&directory)?.collect::<Result<_, _>>()?;
-            if entries.is_empty() {
-                remove_empty_directory(&directory)?;
-                std::fs::File::open(root)?.sync_all()?;
-                continue;
-            }
-            let pending = directory.join("pending.pdf");
-            let anchor = directory.join("source.pdf");
-            if entries.len() > 2
-                || !entries.iter().all(|file| {
-                    (file.path() == pending || file.path() == anchor)
-                        && file.file_type().is_ok_and(|kind| kind.is_file())
-                })
-                || !pending.try_exists()?
-            {
-                continue;
-            }
-            let read = self
-                .read_records(std::slice::from_ref(&pending))
-                .await?
-                .pop();
-            let Some(FileRead::Read(pending_record)) = read else {
-                continue;
-            };
-            let Some(lineage) = pending_record.source_lineage.as_ref() else {
-                continue;
-            };
-            let key = lineage.preferred_key.as_str();
-            if transaction_token(key) != token
-                || Key::parse(key).is_none()
-                || lineage.discovered_source_url != pending_record.provenance.pdf_url
-            {
-                continue;
-            }
-            let current = layout::pdf_path(root, &Key::parse(key).expect("the key was validated"));
-            let committed = if current.try_exists()? {
-                matches!(self.read_records(&[current]).await?.pop(), Some(FileRead::Read(record))
-                    if record.provenance == pending_record.provenance
-                        && record.source_lineage == pending_record.source_lineage)
-            } else {
-                let prefix = format!(".replacement-{}-", transaction_token(key));
-                let mut committed = false;
-                for hidden in std::fs::read_dir(root)? {
-                    let hidden = hidden?;
-                    if !hidden.file_name().to_string_lossy().starts_with(&prefix) {
-                        continue;
-                    }
-                    let original = hidden.path().join(format!("{key}.pdf"));
-                    if !original.try_exists()? {
-                        continue;
-                    }
-                    committed = matches!(
-                        self.read_records(&[original]).await?.pop(),
-                        Some(FileRead::Read(record)) if pending_record.source_lineage.as_ref()
-                            .is_some_and(|lineage| lineage.original_provenance == record.provenance)
-                    );
-                    if committed {
-                        break;
-                    }
-                }
-                committed
-            };
-            if committed {
-                std::fs::remove_file(&pending)?;
-                std::fs::File::open(&directory)?.sync_all()?;
-                continue;
-            }
-            if anchor.try_exists()? {
-                let pending_metadata = std::fs::metadata(&pending)?;
-                let anchor_metadata = std::fs::metadata(&anchor)?;
-                if pending_metadata.dev() != anchor_metadata.dev()
-                    || pending_metadata.ino() != anchor_metadata.ino()
-                {
-                    continue;
-                }
-                std::fs::remove_file(&anchor)?;
-            }
-            std::fs::remove_file(&pending)?;
-            remove_empty_directory(&directory)?;
-            std::fs::File::open(root)?.sync_all()?;
-        }
-        self.clean_pending_replacements(held).await
-    }
-
-    pub(crate) async fn clean_pending_replacements(&self, _held: &Publishing<'_>) -> AppResult<()> {
-        let root = self.root();
-        for entry in std::fs::read_dir(root)? {
-            let entry = entry?;
-            let name = entry.file_name().to_string_lossy().into_owned();
-            let Some((token, _suffix)) = name
-                .strip_prefix(".replacement-")
-                .and_then(|rest| rest.split_once('-'))
-            else {
-                continue;
-            };
-            if !entry.file_type()?.is_dir() {
-                continue;
-            }
-            let hidden = entry.path();
-            let entries: Vec<_> = std::fs::read_dir(&hidden)?.collect::<Result<_, _>>()?;
-            if entries.is_empty() {
-                trash_all(vec![hidden])?;
-                continue;
-            }
-            let matching: Vec<_> = entries
-                .into_iter()
-                .filter_map(|file| {
-                    let name = file.file_name();
-                    let stem = std::path::Path::new(&name).file_stem()?.to_str()?;
-                    let key = Key::parse(stem)?;
-                    (name.to_str()? == format!("{key}.pdf")
-                        && transaction_token(key.as_str()) == token)
-                        .then_some((key, file.path()))
-                })
-                .collect();
-            let [(key, hidden_pdf)] = matching.as_slice() else {
-                continue;
-            };
-            let current_pdf = layout::pdf_path(root, key);
-            if !current_pdf.try_exists()? {
-                continue;
-            }
-            let reads = self
-                .read_records(&[hidden_pdf.clone(), current_pdf])
-                .await?;
-            let [FileRead::Read(hidden_record), FileRead::Read(current_record)] = reads.as_slice()
-            else {
-                return Err(AppError::store_failed(format!(
-                    "cannot classify interrupted replacement {}",
-                    hidden.display()
-                )));
-            };
-            let precommit = hidden_record
-                .source_lineage
-                .as_ref()
-                .is_some_and(|lineage| {
-                    lineage.preferred_key.as_str() == key.as_str()
-                        && lineage.original_key.as_str() == key.as_str()
-                        && lineage.original_provenance == current_record.provenance
-                });
-            let committed = current_record
-                .source_lineage
-                .as_ref()
-                .is_some_and(|lineage| {
-                    lineage.preferred_key.as_str() == key.as_str()
-                        && lineage.original_key.as_str() == key.as_str()
-                        && lineage.original_provenance == hidden_record.provenance
-                });
-            if committed {
-                transfer_paper_artifacts(root, &hidden, key)?;
-            } else if !precommit {
-                return Err(AppError::store_failed(format!(
-                    "{} does not match the current paper",
-                    hidden.display()
-                )));
-            }
-            trash_all(vec![hidden])?;
-        }
-        self.clean_pending_linked_retirements().await
+        publication::remove(self.records(), held, &key)
     }
 
     pub async fn place_extraction(
         &self,
         key: &str,
         expected_provenance: &Provenance,
-        markdown: PathBuf,
-        artifacts: Option<PathBuf>,
+        staging: TempDir,
+        markdown: &Path,
+        artifacts: &Path,
     ) -> AppResult<()> {
+        let held = self.records().publishing().await?;
         let key = self.existing_key(key)?;
         let _key = self.lock(&key).await;
         let current = self.item(key.as_str()).await?;
         if current.as_ref().map(|item| &item.stored.provenance) != Some(expected_provenance) {
+            publication::discard(&staging.keep())?;
             return Err(AppError::api(
                 StatusCode::CONFLICT,
                 ApiErrorErrorKind::StoreFailed,
                 format!("{key}.pdf changed while its extraction ran"),
             ));
         }
-        let root = self.root().to_path_buf();
-        let failure = layout::document_dir(&root, &key).join(crate::config::ENRICHMENT_FAILURE);
-        blocking(move || {
-            crate::extraction_publication::publish(&root, &key, &markdown, artifacts.as_deref())
-        })
-        .await?;
+        publication::extract(self.records(), &held, &key, staging, markdown, artifacts)?;
+        let failure =
+            layout::document_dir(self.root(), &key).join(crate::config::ENRICHMENT_FAILURE);
         if failure.exists() {
             trash_all(vec![failure])?;
         }

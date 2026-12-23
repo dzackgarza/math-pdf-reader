@@ -79,7 +79,7 @@ Focused preparation: just test-prepare web
 ### Unit 4: T009
 Paths: server/**, tests/**, specs/010-transactional-store/**
 Focused preparation: just test-prepare web
-- [ ] T009 id = "T009"
+- [X] T009 id = "T009"
     order = 8
     prerequisites = ["T007","T008"]
     requirements = []

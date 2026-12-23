@@ -8,7 +8,7 @@ Source: [issue #68](https://github.com/dzackgarza/math-pdf-reader/issues/68) and
 
 | Type | Construction | Makes impossible |
 | --- | --- | --- |
-| `Database` | `Database::new(root, source, changed)`; only it holds the connection, and its first use creates or opens the file | a use before the import or the recovery |
+| `Database` | `Database::new(root, source, python, changed)`; only it holds the connection, and its first use creates or opens the file | a use before the import or the recovery |
 | `rusqlite::Transaction` as the parameter of each record function | `Database::write` | a change outside a transaction; two transactions for one action |
 | `Publishing` (the held directory lock) | `Database::publishing`, which first recovers the rows of a dead process | a file operation without the lock or over an unfinished one |
 | `Operation = Removal \| Replacement \| Extraction` | the row of `publications`; each kind has its own detail | a detail of one kind in a row of another |

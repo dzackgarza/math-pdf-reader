@@ -616,15 +616,10 @@ async fn promote(
         let filed = state
             .records
             .read(|connection| stored_filing(connection, preferred_key))?;
-        if let Some(filing) = filed {
-            let mut empty = crate::organization::unfiled(&preferred.stored.provenance.captured_at);
-            empty.modified_at = filing.modified_at.clone();
-            empty.source_lineage = filing.source_lineage.clone();
-            if filing != empty {
-                return Err(AppError::invalid(
-                    "the linked arXiv item has filing that requires manual reconciliation",
-                ));
-            }
+        if filed.is_some_and(|filing| crate::organization::has_own_filing(&filing)) {
+            return Err(AppError::invalid(
+                "the linked arXiv item has filing that requires manual reconciliation",
+            ));
         }
         let preferred_path = state
             .store
@@ -684,6 +679,7 @@ async fn promote(
         let (captured, lineage) = state
             .store
             .replace_from_arxiv(
+                &publishing,
                 &upload,
                 &metadata,
                 &original_key,
@@ -751,7 +747,6 @@ async fn promote(
         .map_err(|_| AppError::internal("the original item key is empty"))?;
     let _chat = state.ai.chats.lock().await;
     let publishing = state.records.publishing().await?;
-    state.store.clean_pending_promotions(&publishing).await?;
     if let Some(existing) = existing_promotion(&state, &key, &requested).await? {
         return Ok(Json(existing));
     }
@@ -767,6 +762,7 @@ async fn promote(
     let (captured, lineage) = state
         .store
         .replace_from_arxiv(
+            &publishing,
             &upload,
             &metadata,
             &original_key,

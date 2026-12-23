@@ -106,14 +106,17 @@ CREATE INDEX catalog_lineage_original ON catalog (lineage_original);
 
 CREATE TABLE publications (
     item TEXT PRIMARY KEY,
-    kind TEXT NOT NULL CHECK (kind IN ('removal', 'replacement', 'extraction')),
     state TEXT NOT NULL CHECK (state IN ('prepared', 'committed')),
-    directory TEXT,
-    detail TEXT NOT NULL
+    operation TEXT NOT NULL
 ) STRICT;
 
 CREATE TABLE legacy_imports (
     file TEXT PRIMARY KEY,
     sha256 TEXT NOT NULL,
     imported_at TEXT NOT NULL
+) STRICT;
+
+CREATE TABLE unclassified_directories (
+    name TEXT PRIMARY KEY,
+    reason TEXT NOT NULL
 ) STRICT;

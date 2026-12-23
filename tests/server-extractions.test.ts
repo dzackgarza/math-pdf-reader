@@ -535,6 +535,10 @@ test("unknown items and unknown plugins are not found", async () => {
   expect(kinds).toEqual(["unknown_item", "unknown_plugin"]);
 });
 
+const EXTRACTED = "# Extracted by the markdown mode\n";
+const workingDirectories = (root: string) =>
+  readdirSync(root).filter((name) => name.startsWith("."));
+
 function trashed(root: string, name: string): string {
   const trash = join(SCRATCH_DATA_HOME, "Trash");
   const matches = readdirSync(join(trash, "info")).filter((info) => {
@@ -599,7 +603,7 @@ test("publication failure preserves the complete extraction after restart", asyn
   }
 });
 
-test("the previous extraction stays readable during publication and after interruption", async () => {
+test.each(["PUBLISH", "RECORDED"] as const)("an extraction publication killed at %s leaves one complete extraction", async (phase) => {
   const { app, root, manifestPath } = await bucketWithExtractors([
     { mode: "record", maxPages: 20 },
     { mode: "markdown", maxPages: 20 },
@@ -609,18 +613,18 @@ test("the previous extraction stays readable during publication and after interr
   const document = join(root, "lattices");
   const markdown = join(document, "lattices.md");
   const original = readFileSync(markdown, "utf8");
+  writeFileSync(join(document, "my-notes.txt"), "independent paper data");
   await app.stop();
   const options = { root, zoteroUrl: closedPortUrl(), extractionsManifest: manifestPath };
-  const gate = join(root, ".publication");
-  const publishing = await serveBucket({ ...options, env: { PDF_BUCKET_TEST_EXTRACTION_PUBLISH: gate } });
+  const gate = join(mkdtempSync(join(tmpdir(), "pdf-bucket-publication-")), "gate");
+  const publishing = await serveBucket({ ...options, env: { [`PDF_BUCKET_TEST_EXTRACTION_${phase}`]: gate } });
   const request = publishing.request("/api/items/lattices/extractions/markdown", { method: "POST" })
     .catch(() => undefined);
   try {
     const deadline = performance.now() + 15000;
     while (!existsSync(`${gate}.ready`) && performance.now() < deadline) await Bun.sleep(20);
     expect(existsSync(`${gate}.ready`)).toBe(true);
-    expect(existsSync(markdown)).toBe(true);
-    expect(readFileSync(markdown, "utf8")).toBe(original);
+    expect(readFileSync(markdown, "utf8")).toBe(phase === "PUBLISH" ? original : EXTRACTED);
     expect(readdirSync(join(document, "lattices.extraction"))).toEqual(["metadata.json"]);
   } finally {
     await publishing.stop();
@@ -628,16 +632,23 @@ test("the previous extraction stays readable during publication and after interr
   }
   const restarted = await serveBucket(options);
   try {
-    expect(readFileSync(markdown, "utf8")).toBe(original);
-    expect(readFileSync(join(document, "lattices.extraction", "source.pdf"))).toEqual(
-      readFileSync(join(document, "lattices.pdf")),
-    );
+    if (phase === "PUBLISH") {
+      expect(readFileSync(markdown, "utf8")).toBe(original);
+      expect(readFileSync(join(document, "lattices.extraction", "source.pdf"))).toEqual(
+        readFileSync(join(document, "lattices.pdf")),
+      );
+    } else {
+      expect(readFileSync(markdown, "utf8")).toBe(EXTRACTED);
+      expect(readdirSync(join(document, "lattices.extraction"))).toEqual(["metadata.json"]);
+    }
+    expect(readFileSync(join(document, "my-notes.txt"), "utf8")).toBe("independent paper data");
+    expect(workingDirectories(root)).toEqual([]);
   } finally {
     await restarted.stop();
   }
 }, 30000);
 
-test.each(["keep", "delete", "replace"] as const)("retirement failure followed by %s before restart", async (action) => {
+test.each(["keep", "delete", "replace"] as const)("a replaced extraction that cannot go to the trash, followed by %s before restart", async (action) => {
   const { app, root, manifestPath } = await bucketWithExtractors([
     { mode: "record", maxPages: 20 },
     { mode: "markdown", maxPages: 20 },
@@ -647,9 +658,7 @@ test.each(["keep", "delete", "replace"] as const)("retirement failure followed b
   }
   const document = join(root, "lattices");
   const markdown = join(document, "lattices.md");
-  const previous = action === "replace" ? undefined : readFileSync(markdown, "utf8");
   const artifact = join(document, "lattices.extraction", "source.pdf");
-  const source = readFileSync(join(document, "lattices.pdf"));
   await app.stop();
 
   const gate = join(mkdtempSync(join(tmpdir(), "pdf-bucket-retire-gate-")), "publication");
@@ -663,15 +672,9 @@ test.each(["keep", "delete", "replace"] as const)("retirement failure followed b
     expect(existsSync(`${gate}.ready`)).toBe(true);
     chmodSync(root, 0o500);
     writeFileSync(`${gate}.release`, "go");
-    const failed = await request;
-    expect(failed.status).toBe(500);
-    expect(ApiErrorSchema.parse(await failed.json()).error.message).toContain(
-      "previous extraction restored; journal cleanup pending",
-    );
-    if (action !== "replace") {
-      expect(readFileSync(markdown, "utf8")).toBe(previous!);
-      expect(readFileSync(artifact)).toEqual(source);
-    }
+    expect((await request).status).toBe(200);
+    expect(readFileSync(markdown, "utf8")).toBe(EXTRACTED);
+    expect(readdirSync(dirname(artifact))).toEqual(["metadata.json"]);
     chmodSync(root, originalMode);
     if (action !== "keep") {
       expect((await publishing.request("/api/items/lattices", { method: "DELETE" })).status).toBe(200);
@@ -700,9 +703,10 @@ test.each(["keep", "delete", "replace"] as const)("retirement failure followed b
     expect(response.status).toBe(200);
     const library = LibraryPayloadSchema.parse(await response.json());
     expect(library.items.map(item => item.id)).toEqual(action === "delete" ? [] : ["lattices"]);
+    expect(workingDirectories(root)).toEqual([]);
     if (action === "keep") {
-      expect(readFileSync(markdown, "utf8")).toBe(previous!);
-      expect(readFileSync(artifact)).toEqual(source);
+      expect(readFileSync(markdown, "utf8")).toBe(EXTRACTED);
+      expect(readdirSync(dirname(artifact))).toEqual(["metadata.json"]);
     } else if (action === "replace") {
       expect(readFileSync(markdown, "utf8")).toBe("# Replacement");
       expect(readFileSync(artifact)).toEqual(readFileSync(join(import.meta.dir, "fixtures/lecture-notes.pdf")));

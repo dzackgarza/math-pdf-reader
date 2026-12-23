@@ -423,14 +423,11 @@ async fn pdf(
     let Some(key) = file.strip_suffix(".pdf") else {
         return Err(AppError::unknown_item(&file));
     };
-    let publishing = state.records.publishing().await?;
-    let indexed = state.require(key).await?;
     let Some(opened) = state.store.open(key).await? else {
         return Err(AppError::unknown_item(key));
     };
     let edition = base64::engine::general_purpose::URL_SAFE_NO_PAD
-        .encode(serde_json::to_vec(&indexed.stored.provenance)?);
-    drop(publishing);
+        .encode(serde_json::to_vec(&opened.provenance)?);
     let body = KnownSize::file(opened.file).await?;
     let ranged = Ranged::new(range.map(|TypedHeader(range)| range), body);
     Ok((

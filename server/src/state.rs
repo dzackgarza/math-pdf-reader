@@ -1,5 +1,6 @@
 use std::collections::BTreeSet;
 use std::sync::Arc;
+use std::time::Duration;
 
 use axum::body::Bytes;
 use axum::Json;
@@ -17,11 +18,12 @@ use crate::database::{Database, Publishing};
 use crate::error::{AppError, AppResult};
 use crate::events::Events;
 use crate::export::{concurrency, IndexExporter};
-use crate::index::{Indexed, IndexedItem};
+use crate::index::{unreadable, Indexed, IndexedItem};
 use crate::legacy::Source;
 use crate::organization::{
     filing_of, organization, read_document, removed_keys, stored_filing, unfiled,
 };
+use crate::python::Python;
 use crate::send::zotero_status;
 use crate::store::Store;
 use crate::zotero::ZoteroWriteApi;
@@ -46,12 +48,18 @@ pub struct AppState {
 impl AppState {
     pub fn new(config: BucketConfig) -> Shared {
         let changed = Arc::new(Notify::new());
+        let python = Python::new(
+            config.python_bin.clone(),
+            config.process_env.clone(),
+            Duration::from_secs(config.app.store.command_timeout_seconds.get()),
+        );
         let records = Arc::new(Database::new(
             config.root.clone(),
             Source::Export(config.index_export.clone()),
+            python.clone(),
             Arc::clone(&changed),
         ));
-        let store = Store::configured(&config, Arc::clone(&records));
+        let store = Store::new(Arc::clone(&records), python);
         let exporter = Arc::new(IndexExporter::new(
             store.clone(),
             config.index_export.clone(),
@@ -102,13 +110,6 @@ impl AppState {
             None => Vec::new(),
         };
         let library = self.store.library().await?;
-        let promoted = self.store.missing_promotions(&library.keys()).await?;
-        if let Some(unreadable) = promoted.unreadable.first() {
-            return Err(AppError::store_failed(format!(
-                "{}: {}",
-                unreadable.file, unreadable.message
-            )));
-        }
         Ok(filed
             .into_keys()
             .map(|key| key.to_string())
@@ -117,7 +118,6 @@ impl AppState {
                 library
                     .missing
                     .into_iter()
-                    .chain(promoted.items)
                     .map(|item| item.stored.key.to_string()),
             )
             .filter(|key| !removed.contains(key))
@@ -131,11 +131,7 @@ impl AppState {
     pub async fn require(&self, key: &str) -> AppResult<IndexedItem> {
         match self.store.lookup(key).await? {
             Some(Indexed::Item(item)) => Ok(*item),
-            Some(Indexed::Unreadable(file)) => Err(AppError::api(
-                axum::http::StatusCode::UNPROCESSABLE_ENTITY,
-                crate::contract::ApiErrorErrorKind::UnreadablePdf,
-                format!("{}: {}", file.file, file.message),
-            )),
+            Some(Indexed::Unreadable(file)) => Err(unreadable(&file)),
             None => Err(AppError::unknown_item(key)),
         }
     }

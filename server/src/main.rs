@@ -80,15 +80,18 @@ fn export_file(file: Option<PathBuf>) -> PathBuf {
 
 fn configured_store(source: Source) -> Store {
     let root = config::data_root();
-    let records = Arc::new(Database::new(root, source, Arc::new(Notify::new())));
-    Store::new(
-        records,
-        Python::new(
-            config::python_bin(&config::checkout()),
-            ProcessEnv::new(),
-            Duration::from_secs(config::app_config().store.command_timeout_seconds.get()),
-        ),
-    )
+    let python = Python::new(
+        config::python_bin(&config::checkout()),
+        ProcessEnv::new(),
+        Duration::from_secs(config::app_config().store.command_timeout_seconds.get()),
+    );
+    let records = Arc::new(Database::new(
+        root,
+        source,
+        python.clone(),
+        Arc::new(Notify::new()),
+    ));
+    Store::new(records, python)
 }
 
 async fn prepared_store(source: Source) -> Result<Store, Failure> {

@@ -25,8 +25,10 @@ import {
 import { type Bucket, closedPortUrl, failedStart, killAtGate, serveBucket } from "./bucket";
 import {
   bucketCommand,
+  captureBytes,
   embedLineage,
   legacyStore,
+  listItems,
   NO_EXTRACTIONS_MANIFEST,
   onRecords,
   readIndexExport,
@@ -224,23 +226,23 @@ test("a recapture killed after its PDF is placed is a paper without filing whose
   expect(removedKeys(home.root)).toEqual([]);
 });
 
-test.each([
-  ["PDF_BUCKET_TEST_RECORDS_CHANGED", false],
-  ["PDF_BUCKET_TEST_REMOVAL_INTENDED", true],
-  ["PDF_BUCKET_TEST_REMOVAL_TRASHED", true],
-] as const)("a forget killed at %s is complete or did not occur", async (gate, gone) => {
+test("a forget killed before its commit did not occur, and a completed one stays complete", async () => {
   const { home, app } = await filedPaper();
   await app.stop();
   rmSync(join(home.root, "problem-set"), { recursive: true });
+  const missing = async (app: Bucket) => (await library(app)).missing.map((item) => item.key);
+  const forget = (origin: string) => send(origin, "DELETE", "/api/missing/problem-set");
 
-  await killAtGate(home, gate, (origin) => send(origin, "DELETE", "/api/missing/problem-set"));
+  await killAtGate(home, "PDF_BUCKET_TEST_RECORDS_CHANGED", forget);
+  const interrupted = await serveBucket(home);
+  expect(await missing(interrupted)).toEqual(["problem-set"]);
+  expect(readOrganization(home.root).items["problem-set"]?.tags).toEqual(["E8"]);
+
+  expect((await forget(interrupted.origin)).status).toBe(200);
+  await interrupted.stop();
   const restarted = await serve(home);
-
-  const { items, missing } = await library(restarted);
-  expect(items).toEqual([]);
-  expect(missing.map((item) => item.key)).toEqual(gone ? [] : ["problem-set"]);
-  const filed = Object.values(readOrganization(home.root).items);
-  expect(filed.map((item) => item.tags)).toEqual(gone ? [] : [["E8"]]);
+  expect(await missing(restarted)).toEqual([]);
+  expect(readOrganization(home.root).items).toEqual({});
 });
 
 test("a collection deletion keeps or removes its subcollections, memberships, activity and saved search together", async () => {
@@ -392,6 +394,7 @@ const FILING: Organization = {
         sentAt: at,
         method: "page_metadata",
         steps: [{ step: "fields" }, { step: "pdf", attachmentKey: "EFGH6789" }],
+        pendingReplacement: { attachmentKey: "JKLM2345", replacedKey: "EFGH6789" },
       },
     },
     lost: { ...unfiled({ captured_at: at }), tags: ["kept without its PDF"] },
@@ -751,4 +754,178 @@ test("a promoted paper whose PDF is gone stays in the missing list, the catalog 
   expect(entry?.provenance).toEqual(problems.provenance);
   expect(entry?.filing.sourceLineage).toEqual(lineage);
   expect(entry?.filing.tags).toEqual(["E8"]);
+});
+
+const LINEAGE_AT = "2026-02-02T03:04:05.000Z";
+const token = (key: string) => `${Buffer.from(key).toString("hex")}-00000000-0000-4000-8000-000000000001`;
+const TAGGED: Organization = {
+  ...NO_FILING,
+  items: { "problem-set": { ...unfiled({ captured_at: at }), tags: ["E8"] } },
+};
+
+async function storedProvenance(root: string, key: string) {
+  const [item] = await listItems(root, [key]);
+  if (item === undefined) throw new Error(`${key} is not stored`);
+  return item.provenance;
+}
+
+async function unfinishedReplacement(preferredKey = "problem-set") {
+  const home = bucketHome();
+  await captureBytes(home.root, {
+    bytes: problemSet,
+    filename: "problem-set.pdf",
+    pdfUrl: "https://example.org/problem-set.pdf",
+    titleHint: "Problem set",
+  });
+  const elsewhere = bucketHome();
+  const sourceUrl = "https://arxiv.org/pdf/1234.5678v1";
+  const promoted = async (key: string) => {
+    await captureBytes(elsewhere.root, {
+      bytes: lectureNotes,
+      filename: `${key}.pdf`,
+      pdfUrl: sourceUrl,
+      titleHint: "Lecture notes",
+    });
+    await embedLineage(elsewhere.root, key, {
+      originalKey: "problem-set",
+      originalProvenance: await storedProvenance(home.root, "problem-set"),
+      preferredKey: key,
+      discoveredSourceUrl: sourceUrl,
+      promotedAt: LINEAGE_AT,
+    });
+    const bytes = readFileSync(pdfOf(elsewhere.root, key));
+    rmSync(join(elsewhere.root, key), { recursive: true });
+    rmSync(recordsFile(elsewhere.root));
+    return bytes;
+  };
+  const old = readFileSync(pdfOf(home.root, "problem-set"));
+  const replacement = await promoted("problem-set");
+  const linked = preferredKey === "problem-set" ? replacement : await promoted(preferredKey);
+  legacyStore(home.root, TAGGED);
+  const hide = (directory: string, name: string, bytes: Uint8Array | string) => {
+    mkdirSync(join(home.root, directory), { recursive: true });
+    writeFileSync(join(home.root, directory, name), bytes);
+  };
+  return { home, old, replacement, linked, sourceUrl, hide };
+}
+
+const directoriesOf = (root: string) =>
+  readdirSync(root, { withFileTypes: true })
+    .filter((entry) => entry.isDirectory())
+    .map((entry) => entry.name)
+    .sort();
+
+test.each(["before", "after"])(
+  "the import settles a source replacement that the JSON version left %s its exchange",
+  async (moment) => {
+    const { home, old, replacement, sourceUrl, hide } = await unfinishedReplacement();
+    const exchanged = moment === "after";
+    hide(`.replacement-${token("problem-set")}`, "problem-set.pdf", exchanged ? old : replacement);
+    if (exchanged) writeFileSync(pdfOf(home.root, "problem-set"), replacement);
+
+    const app = await serve(home);
+
+    const { items } = await library(app);
+    expect(items.map((item) => [item.id, item.tags, item.provenance.pdf_url])).toEqual([
+      ["problem-set", ["E8"], exchanged ? sourceUrl : "https://example.org/problem-set.pdf"],
+    ]);
+    expect(items[0]?.sourceLineage?.promotedAt).toBe(exchanged ? LINEAGE_AT : undefined);
+    expect(readFileSync(pdfOf(home.root, "problem-set"))).toEqual(exchanged ? replacement : old);
+    expect(directoriesOf(home.root)).toEqual(["legacy-records", "problem-set"]);
+  },
+);
+
+test.each(["before", "after"])(
+  "the import settles a linked arXiv item that the JSON version hid %s the exchange",
+  async (moment) => {
+    const { home, old, replacement, linked, hide } = await unfinishedReplacement("linked");
+    const exchanged = moment === "after";
+    hide(`.linked-retired-${token("linked")}`, "linked.pdf", linked);
+    if (exchanged) writeFileSync(pdfOf(home.root, "problem-set"), replacement);
+
+    const app = await serve(home);
+
+    const { items } = await library(app);
+    expect(items.map((item) => item.id)).toEqual(
+      exchanged ? ["problem-set"] : ["linked", "problem-set"],
+    );
+    expect(readFileSync(pdfOf(home.root, "problem-set"))).toEqual(exchanged ? replacement : old);
+    if (!exchanged) expect(readFileSync(pdfOf(home.root, "linked"))).toEqual(linked);
+    expect(directoriesOf(home.root)).toEqual(
+      exchanged ? ["legacy-records", "problem-set"] : ["legacy-records", "linked", "problem-set"],
+    );
+  },
+);
+
+test.each([
+  ["key", "# Previous\n"],
+  ["restored", "# Current\n"],
+])(
+  "the import settles an extraction whose rollback directory has the file %s",
+  async (marker, expected) => {
+    const { home, hide } = await unfinishedReplacement();
+    const markdown = join(home.root, "problem-set", "problem-set.md");
+    writeFileSync(markdown, "# Current\n");
+    writeFileSync(join(home.root, "problem-set", "my-notes.txt"), "independent paper data");
+    hide(".extraction-rollback", marker, "problem-set");
+    if (marker === "key") {
+      hide(".extraction-rollback", "markdown", "# Previous\n");
+      hide(".extraction-rollback", "no-artifacts", "");
+    }
+
+    const app = await serve(home);
+
+    expect((await library(app)).items.map((item) => item.id)).toEqual(["problem-set"]);
+    expect(readFileSync(markdown, "utf8")).toBe(expected);
+    expect(readFileSync(join(home.root, "problem-set", "my-notes.txt"), "utf8")).toBe(
+      "independent paper data",
+    );
+    expect(directoriesOf(home.root)).toEqual(["legacy-records", "problem-set"]);
+  },
+);
+
+test("the import keeps a promoted paper of the JSON version whose PDF is gone", async () => {
+  const { home, replacement, sourceUrl, hide } = await unfinishedReplacement();
+  const promotion = `.promotion-${token("problem-set")}`;
+  hide(promotion, "source.pdf", replacement);
+  rmSync(join(home.root, "problem-set"), { recursive: true });
+
+  const app = await serve(home);
+
+  const { items, missing } = await library(app);
+  expect(items).toEqual([]);
+  expect(missing.map((item) => [item.key, item.provenance.pdf_url])).toEqual([
+    ["problem-set", sourceUrl],
+  ]);
+  await exported(app, ["problem-set"]);
+  const [entry] = readIndexExport(app.indexExport)?.items ?? [];
+  expect(entry?.filing.tags).toEqual(["E8"]);
+  expect(entry?.filing.sourceLineage).toMatchObject({
+    originalKey: "problem-set",
+    promotedAt: LINEAGE_AT,
+  });
+  expect(directoriesOf(home.root)).toEqual(["legacy-records"]);
+  expect(readFileSync(join(home.root, "legacy-records", promotion, "source.pdf"))).toEqual(
+    replacement,
+  );
+});
+
+test("a hidden directory that the import cannot classify stays, is named, and hides no paper", async () => {
+  const { home, hide } = await unfinishedReplacement();
+  const unknown = {
+    [`.promotion-${token("damaged")}`]: "source.pdf",
+    [`.replacement-${token("unrelated")}`]: "pending.pdf",
+    [`.linked-retired-${token("unrelated")}`]: "notes.txt",
+  };
+  for (const [directory, name] of Object.entries(unknown)) hide(directory, name, "user data");
+
+  for (const _start of ["import", "restart"]) {
+    const app = await serveBucket(home);
+    const { items, unreadable } = await library(app);
+    await app.stop();
+    expect(items.map((item) => item.id)).toEqual(["problem-set"]);
+    expect(unreadable.map((entry) => entry.file).sort()).toEqual(Object.keys(unknown).sort());
+    for (const [directory, name] of Object.entries(unknown))
+      expect(readFileSync(join(home.root, directory, name), "utf8")).toBe("user data");
+  }
 });

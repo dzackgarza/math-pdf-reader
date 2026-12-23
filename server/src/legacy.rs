@@ -1,4 +1,5 @@
 use std::collections::BTreeMap;
+use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 
 use rusqlite::{params, Connection, OptionalExtension, Transaction};
@@ -8,7 +9,9 @@ use crate::contract::{
 };
 use crate::error::{AppError, AppResult};
 use crate::layout::{self, Key};
+use crate::legacy_operations::Operations;
 use crate::organization::{empty_organization, insert_organization, record_removed, unfiled};
+use crate::python::Python;
 use crate::sessions::insert_sessions;
 use crate::sources::sha256;
 
@@ -33,6 +36,8 @@ pub struct Records {
     sessions: Option<Document<Sessions>>,
     removed: Option<Document<RemovedKeys>>,
     export: Option<(PathBuf, IndexExport)>,
+    filing: Organization,
+    operations: Operations,
 }
 
 fn records_error(file: &Path, reason: impl std::fmt::Display) -> AppError {
@@ -46,7 +51,9 @@ fn export_error(file: &Path, reason: impl std::fmt::Display) -> AppError {
 fn bytes(file: &Path) -> std::io::Result<Option<Vec<u8>>> {
     match std::fs::read(file) {
         Ok(bytes) => Ok(Some(bytes)),
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(error) if matches!(error.kind(), ErrorKind::NotFound | ErrorKind::NotADirectory) => {
+            Ok(None)
+        }
         Err(error) => Err(error),
     }
 }
@@ -79,20 +86,33 @@ pub fn present(root: &Path) -> AppResult<bool> {
     Ok(false)
 }
 
-pub fn read(root: &Path, source: &Source) -> AppResult<Records> {
-    let organization = document(root, ORGANIZATION)?;
+pub fn read(root: &Path, source: &Source, python: &Python) -> AppResult<Records> {
+    let organization: Option<Document<Organization>> = document(root, ORGANIZATION)?;
     let sessions = document(root, SESSIONS)?;
-    let removed = document(root, REMOVED)?;
+    let removed: Option<Document<RemovedKeys>> = document(root, REMOVED)?;
     let export = match source {
         Source::Export(file) if organization.is_none() || sessions.is_none() => export(file)?,
         Source::Import(file) if organization.is_none() => export(file)?,
         _ => None,
     };
+    let filing = match (&organization, &export) {
+        (Some(organization), _) => organization.value.clone(),
+        (None, Some((_, index))) => exported_filing(index),
+        (None, None) => empty_organization(),
+    };
+    let removed_keys = removed
+        .iter()
+        .flat_map(|removed| &removed.value.keys)
+        .map(|key| key.as_str().to_string())
+        .collect();
+    let operations = Operations::read(root, python, &filing, &removed_keys)?;
     Ok(Records {
         organization,
         sessions,
         removed,
         export,
+        filing,
+        operations,
     })
 }
 
@@ -118,14 +138,11 @@ pub fn exported_filing(index: &IndexExport) -> Organization {
     }
 }
 
-pub fn import(transaction: &Transaction<'_>, root: &Path, records: &Records) -> AppResult<()> {
-    match (&records.organization, &records.export) {
-        (Some(organization), _) => insert_organization(transaction, &organization.value)
-            .map_err(|error| records_error(&root.join(ORGANIZATION), error))?,
-        (None, Some((file, index))) => insert_organization(transaction, &exported_filing(index))
-            .map_err(|error| export_error(file, error))?,
-        (None, None) => insert_organization(transaction, &empty_organization())?,
-    }
+pub fn import(transaction: &Transaction<'_>, root: &Path, records: Records) -> AppResult<()> {
+    insert_organization(transaction, &records.filing).map_err(|error| match &records.export {
+        Some((file, _)) if records.organization.is_none() => export_error(file, error),
+        _ => records_error(&root.join(ORGANIZATION), error),
+    })?;
     match (&records.sessions, &records.export) {
         (Some(sessions), _) => insert_sessions(transaction, &sessions.value.sessions)
             .map_err(|error| records_error(&root.join(SESSIONS), error))?,
@@ -140,6 +157,11 @@ pub fn import(transaction: &Transaction<'_>, root: &Path, records: &Records) -> 
         }
     }
     let now = Timestamp::now();
+    let directories = records
+        .operations
+        .archived
+        .iter()
+        .map(|directory| (directory.name.as_str(), Some(&directory.sha256)));
     for (name, digest) in [
         (
             ORGANIZATION,
@@ -147,7 +169,10 @@ pub fn import(transaction: &Transaction<'_>, root: &Path, records: &Records) -> 
         ),
         (SESSIONS, records.sessions.as_ref().map(|read| &read.sha256)),
         (REMOVED, records.removed.as_ref().map(|read| &read.sha256)),
-    ] {
+    ]
+    .into_iter()
+    .chain(directories)
+    {
         if let Some(digest) = digest {
             transaction.execute(
                 "INSERT INTO legacy_imports (file, sha256, imported_at) VALUES (?1, ?2, ?3)",
@@ -155,7 +180,21 @@ pub fn import(transaction: &Transaction<'_>, root: &Path, records: &Records) -> 
             )?;
         }
     }
-    Ok(())
+    records.operations.import(transaction)
+}
+
+pub fn imported_directories(root: &Path, connection: &Connection) -> AppResult<Vec<String>> {
+    let names = connection
+        .prepare("SELECT file FROM legacy_imports WHERE file LIKE '.%'")?
+        .query_map([], |row| row.get(0))?
+        .collect::<Result<Vec<String>, _>>()?;
+    let mut present = Vec::new();
+    for name in names {
+        if root.join(&name).try_exists()? {
+            present.push(name);
+        }
+    }
+    Ok(present)
 }
 
 fn finish_removal(transaction: &Transaction<'_>, root: &Path, key: &str) -> AppResult<()> {
@@ -191,6 +230,9 @@ pub fn retire(root: &Path, connection: &Connection) -> AppResult<()> {
             ));
         }
         moves.push((file, imported.join(name)));
+    }
+    for name in imported_directories(root, connection)? {
+        moves.push((root.join(&name), imported.join(name)));
     }
     if moves.is_empty() {
         return Ok(());

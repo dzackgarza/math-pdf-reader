@@ -76,6 +76,12 @@ pub fn unfiled(captured_at: &Timestamp) -> ItemFiling {
     }
 }
 
+pub fn has_own_filing(filing: &ItemFiling) -> bool {
+    let mut empty = unfiled(&filing.modified_at);
+    empty.source_lineage = filing.source_lineage.clone();
+    *filing != empty
+}
+
 pub fn non_empty(text: &str) -> NonEmpty {
     text.try_into()
         .expect("callers pass keys, ids and trimmed values, which are never empty")

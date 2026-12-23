@@ -1,19 +1,21 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
+use axum::http::StatusCode;
 use serde::Deserialize;
 use walkdir::WalkDir;
 
 use crate::catalog::{self, Entry, FileRead, Signature};
 use crate::config::EXTRACTION_METADATA;
 use crate::contract::{
-    Extraction, ExtractionExtractedFilesItem, ExtractionExtractedMarkdown,
+    ApiErrorErrorKind, Extraction, ExtractionExtractedFilesItem, ExtractionExtractedMarkdown,
     ExtractionExtractedSourceKind, ExtractionUnlabelledFilesItem, ExtractionUnlabelledMarkdown,
     NonEmpty, PdfRecord, ReadOutcomeList, ReadOutcomeListItem, SourceLineage, StoredItem,
     StoredItemTitle,
 };
 use crate::error::{AppError, AppResult};
 use crate::layout::{self, Key};
+use crate::python::Python;
 use crate::store::Store;
 
 #[derive(Clone, Debug)]
@@ -33,34 +35,31 @@ pub struct UnreadableFile {
 }
 
 impl UnreadableFile {
-    pub fn key(&self) -> String {
-        Path::new(&self.file)
-            .parent()
-            .expect("a stored PDF lies in the directory of its key")
-            .to_string_lossy()
-            .into_owned()
+    pub fn of(key: &Key, message: String) -> Self {
+        Self {
+            file: format!("{key}/{key}.pdf"),
+            message,
+        }
     }
+
+    pub fn key(&self) -> &str {
+        self.file
+            .split_once('/')
+            .map_or(self.file.as_str(), |(key, _)| key)
+    }
+}
+
+pub(crate) fn unreadable(file: &UnreadableFile) -> AppError {
+    AppError::api(
+        StatusCode::UNPROCESSABLE_ENTITY,
+        ApiErrorErrorKind::UnreadablePdf,
+        format!("{}: {}", file.file, file.message),
+    )
 }
 
 pub struct Library {
     pub items: Vec<IndexedItem>,
     pub missing: Vec<IndexedItem>,
-    pub unreadable: Vec<UnreadableFile>,
-}
-
-impl Library {
-    pub(crate) fn keys(&self) -> BTreeSet<String> {
-        self.items
-            .iter()
-            .chain(&self.missing)
-            .map(|item| item.stored.key.to_string())
-            .chain(self.unreadable.iter().map(UnreadableFile::key))
-            .collect()
-    }
-}
-
-pub(crate) struct MissingPromotions {
-    pub items: Vec<IndexedItem>,
     pub unreadable: Vec<UnreadableFile>,
 }
 
@@ -246,106 +245,32 @@ fn show_promotion<'a>(
     }
 }
 
-impl Store {
-    pub(crate) async fn missing_promotions(
-        &self,
-        present: &BTreeSet<String>,
-    ) -> AppResult<MissingPromotions> {
-        let mut anchors = Vec::new();
-        for entry in std::fs::read_dir(self.root())? {
-            let entry = entry?;
-            let name = entry.file_name().to_string_lossy().into_owned();
-            let Some(name) = name.strip_prefix(".promotion-") else {
-                continue;
-            };
-            let Some((encoded, transaction)) = name.split_once('-') else {
-                continue;
-            };
-            if uuid::Uuid::parse_str(transaction).is_err() {
-                continue;
-            }
-            let directory = entry.path();
-            if !entry.file_type()?.is_dir() || directory.join("pending.pdf").try_exists()? {
-                continue;
-            }
-            let anchor = directory.join("source.pdf");
-            if !anchor.try_exists()? {
-                continue;
-            }
-            anchors.push((encoded.to_string(), anchor));
-        }
-        let paths: Vec<_> = anchors.iter().map(|(_, path)| path.clone()).collect();
-        let reads = if paths.is_empty() {
-            Vec::new()
-        } else {
-            self.read_records(&paths).await?
-        };
-        let mut items = Vec::new();
-        let mut unreadable = Vec::new();
-        for ((token, path), read) in anchors.into_iter().zip(reads) {
-            if let FileRead::Read(record) = &read {
-                if record
-                    .source_lineage
-                    .as_ref()
-                    .is_some_and(|lineage| present.contains(lineage.preferred_key.as_str()))
-                {
-                    continue;
-                }
-            }
-            match read {
-                FileRead::Read(record) => match record.source_lineage {
-                    Some(ref lineage)
-                        if crate::store::transaction_token(lineage.preferred_key.as_str())
-                            == token
-                            && Key::parse(lineage.preferred_key.as_str()).is_some()
-                            && lineage.discovered_source_url == record.provenance.pdf_url =>
-                    {
-                        let parsed = Key::parse(lineage.preferred_key.as_str())
-                            .expect("lineage keys are validated");
-                        items.push(IndexedItem {
-                            pages: record.pages.get(),
-                            source_lineage: record.source_lineage.clone(),
-                            stored: stored_item(&parsed, *record),
-                            size_bytes: std::fs::metadata(&path)?.len(),
-                            path,
-                            extraction: extraction_for(self.root(), &parsed)?,
-                        });
-                    }
-                    _ => unreadable.push(UnreadableFile {
-                        file: path.to_string_lossy().into_owned(),
-                        message: "inconsistent promotion lineage".to_string(),
-                    }),
-                },
-                FileRead::Unreadable(message) => unreadable.push(UnreadableFile {
-                    file: path.to_string_lossy().into_owned(),
-                    message,
-                }),
-            }
-        }
-        Ok(MissingPromotions { items, unreadable })
+pub(crate) async fn read_records(python: &Python, paths: &[PathBuf]) -> AppResult<Vec<FileRead>> {
+    let mut args = vec!["read".to_string(), "--".to_string()];
+    args.extend(paths.iter().map(|path| path.to_string_lossy().into_owned()));
+    let outcomes: ReadOutcomeList = python.json(&args).await?;
+    if outcomes.0.len() != paths.len() {
+        return Err(AppError::store_failed(format!(
+            "pdfbucket read answered {} outcomes for {} files",
+            outcomes.0.len(),
+            paths.len()
+        )));
     }
+    Ok(outcomes
+        .0
+        .into_iter()
+        .map(|outcome| match outcome {
+            ReadOutcomeListItem::Read { record } => FileRead::Read(record),
+            ReadOutcomeListItem::Unreadable { message } => {
+                FileRead::Unreadable(message.to_string())
+            }
+        })
+        .collect())
+}
 
+impl Store {
     pub(crate) async fn read_records(&self, paths: &[PathBuf]) -> AppResult<Vec<FileRead>> {
-        let mut args = vec!["read".to_string(), "--".to_string()];
-        args.extend(paths.iter().map(|path| path.to_string_lossy().into_owned()));
-        let outcomes: ReadOutcomeList = self.python().json(&args).await?;
-        if outcomes.0.len() != paths.len() {
-            return Err(AppError::store_failed(format!(
-                "pdfbucket read answered {} outcomes for {} files",
-                outcomes.0.len(),
-                paths.len()
-            )));
-        }
-        Ok(outcomes
-            .0
-            .into_iter()
-            .map(|outcome| match outcome {
-                ReadOutcomeListItem::Read { record } => FileRead::Read(record),
-                ReadOutcomeListItem::Unreadable { message } => {
-                    FileRead::Unreadable(message.to_string())
-                }
-            })
-            .collect())
+        read_records(self.python(), paths).await
     }
 
     fn catalogued(&self, file: &StoredFile) -> AppResult<Option<FileRead>> {
@@ -400,10 +325,9 @@ impl Store {
                 *record,
                 file.size_bytes,
             )?)),
-            FileRead::Unreadable(message) => Indexed::Unreadable(UnreadableFile {
-                file: format!("{0}/{0}.pdf", file.key),
-                message,
-            }),
+            FileRead::Unreadable(message) => {
+                Indexed::Unreadable(UnreadableFile::of(&file.key, message))
+            }
         })
     }
 
@@ -472,14 +396,19 @@ impl Store {
                 }
             }
         }
-        let anchored = self.missing_promotions(&library.keys()).await?;
-        library.unreadable.extend(anchored.unreadable);
+        for (name, reason) in self.records().read(catalog::unclassified_directories)? {
+            if self.root().join(&name).try_exists()? {
+                library.unreadable.push(UnreadableFile {
+                    file: name,
+                    message: reason,
+                });
+            }
+        }
         let mut promotions: BTreeMap<String, Vec<SourceLineage>> = BTreeMap::new();
         for lineage in library
             .items
             .iter()
             .chain(&library.missing)
-            .chain(&anchored.items)
             .filter_map(|item| item.source_lineage.clone())
         {
             promotions

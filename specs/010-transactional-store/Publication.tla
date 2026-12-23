@@ -61,6 +61,11 @@ RecordReplacement ==
     /\ record' = "new" /\ row' = Committed("replacement")
     /\ UNCHANGED <<pdf, staged, artifacts, trash, step, crashes>>
 
+RefuseReplacement ==
+    /\ step = "replacement" /\ staged = "old" /\ row.state = "prepared"
+    /\ pdf' = "old" /\ staged' = "new" /\ step' = "recover"
+    /\ UNCHANGED <<record, artifacts, trash, row, crashes>>
+
 TrashReplaced ==
     /\ step = "replacement" /\ row.state = "committed" /\ staged = "old"
     /\ trash' = trash \cup {<<"pdf", staged>>} /\ staged' = "none"
@@ -141,7 +146,8 @@ AbandonExtraction ==
 
 Advance ==
     \/ TrashPaper \/ RecordRemoval
-    \/ StageReplacement \/ ExchangePaper \/ RecordReplacement \/ TrashReplaced
+    \/ StageReplacement \/ ExchangePaper \/ RecordReplacement \/ RefuseReplacement
+    \/ TrashReplaced
     \/ ExchangeFolder \/ ExchangeMarkdown \/ RecordExtraction \/ TrashExtracted
     \/ DropRow \/ Restart \/ Resume
     \/ AbandonRemoval \/ AbandonReplacement

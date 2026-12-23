@@ -2,6 +2,7 @@ use std::collections::BTreeMap;
 use std::os::unix::fs::MetadataExt;
 
 use rusqlite::{params, Connection, OptionalExtension, Row, Transaction};
+use serde::{Deserialize, Serialize};
 
 use crate::contract::{PdfRecord, SourceLineage};
 use crate::error::{AppError, AppResult};
@@ -14,7 +15,7 @@ pub enum FileRead {
     Unreadable(String),
 }
 
-#[derive(Clone, PartialEq)]
+#[derive(Clone, PartialEq, Serialize, Deserialize)]
 pub struct Signature {
     inode: i64,
     size: i64,
@@ -132,6 +133,13 @@ pub fn record(transaction: &Transaction<'_>, key: &Key, entry: &Entry) -> AppRes
 pub fn forget(transaction: &Transaction<'_>, key: &str) -> AppResult<()> {
     transaction.execute("DELETE FROM catalog WHERE item = ?1", [key])?;
     Ok(())
+}
+
+pub fn unclassified_directories(connection: &Connection) -> AppResult<Vec<(String, String)>> {
+    Ok(connection
+        .prepare("SELECT name, reason FROM unclassified_directories ORDER BY name")?
+        .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?
+        .collect::<Result<_, _>>()?)
 }
 
 pub fn holders(connection: &Connection, original_sha256: &str) -> AppResult<Vec<String>> {

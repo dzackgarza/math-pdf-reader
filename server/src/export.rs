@@ -17,10 +17,9 @@ use crate::error::{AppError, AppResult};
 use crate::index::IndexedItem;
 use crate::legacy::exported_filing;
 use crate::organization::{
-    filing_of, holds_filing, insert_organization, organization, read_document, removed_keys,
-    withdraw_removed, write_json,
+    filing_of, holds_filing, insert_organization, organization, read_document, record_removed,
+    removed_keys, withdraw_removed, write_json,
 };
-use crate::publication;
 use crate::sessions::{insert_sessions, sessions};
 use crate::sources::{rebuild_item, RecoverableItem};
 use crate::store::Store;
@@ -120,21 +119,12 @@ fn exported(indexed: IndexedItem, organization: &Organization) -> ExportedItem {
 pub async fn export_index(store: &Store, export_file: &Path) -> AppResult<ExportOutcome> {
     let records = store.records();
     let (stored, promoted_missing, removed, organization, sessions) = {
-        let publishing = records.publishing().await?;
-        store.clean_pending_promotions(&publishing).await?;
+        let _publishing = records.publishing().await?;
         let library = store.library().await?;
-        let mut missing = store.missing_promotions(&library.keys()).await?;
-        if let Some(unreadable) = missing.unreadable.first() {
-            return Err(AppError::store_failed(format!(
-                "{}: {}",
-                unreadable.file, unreadable.message
-            )));
-        }
-        missing.items.extend(library.missing);
         records.read(|connection| {
             Ok((
                 library.items,
-                missing.items,
+                library.missing,
                 removed_keys(connection)?,
                 organization(connection)?,
                 sessions(connection)?,
@@ -394,23 +384,15 @@ pub async fn forget_missing(store: &Store, export_file: &Path, key: &str) -> App
     let index = read_document::<IndexExport>(export_file)
         .await?
         .ok_or_else(|| AppError::unknown_item(key))?;
-    let item = index
-        .items
-        .iter()
-        .find(|item| *item.key == key)
-        .ok_or_else(|| AppError::unknown_item(key))?;
-    let lineage = item
-        .filing
-        .source_lineage
-        .as_ref()
-        .filter(|lineage| lineage.preferred_key.as_str() == key);
+    if !index.items.iter().any(|item| *item.key == key) {
+        return Err(AppError::unknown_item(key));
+    }
     let records = store.records();
-    let publishing = records.publishing().await?;
+    let _publishing = records.publishing().await?;
     if store.pdf_path(key)?.is_some() {
         return Err(AppError::invalid(format!(
             "{key} has a stored PDF; delete the item instead"
         )));
     }
-    let removal = store.promotion_removal(key, lineage).await?;
-    publication::forget(records, &publishing, key, &removal)
+    records.write(|transaction| record_removed(transaction, key))
 }

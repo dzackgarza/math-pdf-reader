@@ -10,7 +10,6 @@ pub mod error;
 pub mod events;
 pub mod export;
 pub mod extensions;
-mod extraction_publication;
 pub mod extractions;
 pub mod guard;
 pub mod guesses;
@@ -18,6 +17,7 @@ pub mod imports;
 pub mod index;
 pub mod layout;
 pub mod legacy;
+mod legacy_operations;
 pub mod library;
 pub mod organization;
 mod publication;
@@ -38,17 +38,11 @@ use tokio::net::TcpListener;
 use tokio::task::JoinHandle;
 
 use crate::config::BucketConfig;
-use crate::error::AppResult;
 use crate::state::AppState;
 
 pub struct Serving {
     pub origin: String,
     pub task: JoinHandle<std::io::Result<()>>,
-}
-
-async fn recover(state: &AppState) -> AppResult<()> {
-    let publishing = state.records.publishing().await?;
-    state.store.clean_pending_replacements(&publishing).await
 }
 
 pub async fn serve(config: BucketConfig, host: &str, port: u16) -> std::io::Result<Serving> {
@@ -60,7 +54,13 @@ pub async fn serve(config: BucketConfig, host: &str, port: u16) -> std::io::Resu
     }
     let state = AppState::new(config);
     if root_is_directory && access(&state.config.root, AccessFlags::W_OK).is_ok() {
-        recover(&state).await.map_err(std::io::Error::other)?;
+        drop(
+            state
+                .records
+                .publishing()
+                .await
+                .map_err(std::io::Error::other)?,
+        );
     }
     state.exporter.start(state.changes());
     let listener = TcpListener::bind((host, port)).await?;

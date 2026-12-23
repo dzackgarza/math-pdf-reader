@@ -11,6 +11,7 @@ use tokio::sync::Notify;
 use crate::error::{AppError, AppResult};
 use crate::legacy;
 use crate::publication;
+use crate::python::Python;
 
 pub const SCHEMA_VERSION: u32 = 1;
 const SCHEMA: &str = include_str!("schema.sql");
@@ -29,6 +30,7 @@ pub struct Publishing<'a> {
 pub struct Database {
     root: PathBuf,
     source: legacy::Source,
+    python: Python,
     connection: Mutex<Option<Connection>>,
     turn: tokio::sync::Mutex<()>,
     exported: AtomicBool,
@@ -36,10 +38,16 @@ pub struct Database {
 }
 
 impl Database {
-    pub fn new(root: PathBuf, source: legacy::Source, changed: Arc<Notify>) -> Self {
+    pub fn new(
+        root: PathBuf,
+        source: legacy::Source,
+        python: Python,
+        changed: Arc<Notify>,
+    ) -> Self {
         Self {
             root,
             source,
+            python,
             connection: Mutex::new(None),
             turn: tokio::sync::Mutex::new(()),
             exported: AtomicBool::new(false),
@@ -69,7 +77,7 @@ impl Database {
             let connection = match slot.take() {
                 Some(connection) => connection,
                 None => {
-                    let (connection, exported) = connect(&self.root, &self.source)?;
+                    let (connection, exported) = connect(&self.root, &self.source, &self.python)?;
                     self.exported.store(exported, Ordering::Relaxed);
                     connection
                 }
@@ -156,12 +164,14 @@ fn opened(file: &Path) -> AppResult<Option<File>> {
     }
 }
 
-fn connect(root: &Path, source: &legacy::Source) -> AppResult<(Connection, bool)> {
+fn connect(root: &Path, source: &legacy::Source, python: &Python) -> AppResult<(Connection, bool)> {
     let file = records_file(root);
     refuse_later(&file)?;
     if stored_version(&file)? == SCHEMA_VERSION && !legacy::present(root)? {
         let connection = connection(&file)?;
-        if version(&connection)? == SCHEMA_VERSION {
+        if version(&connection)? == SCHEMA_VERSION
+            && legacy::imported_directories(root, &connection)?.is_empty()
+        {
             return Ok((logged(connection)?, false));
         }
     }
@@ -174,11 +184,12 @@ fn connect(root: &Path, source: &legacy::Source) -> AppResult<(Connection, bool)
             return Ok((logged(connection)?, false));
         }
     }
-    let records = legacy::read(root, source)?;
+    let records = legacy::read(root, source, python)?;
+    let exported = records.filing_from_export();
     let mut connection = connection(&file)?;
     let transaction = connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
     transaction.execute_batch(SCHEMA)?;
-    legacy::import(&transaction, root, &records)?;
+    legacy::import(&transaction, root, records)?;
     transaction.pragma_update(None, "user_version", SCHEMA_VERSION)?;
     #[cfg(feature = "arxiv-fixtures")]
     crate::store::test_gate("PDF_BUCKET_TEST_IMPORT_READY")?;
@@ -186,7 +197,7 @@ fn connect(root: &Path, source: &legacy::Source) -> AppResult<(Connection, bool)
     #[cfg(feature = "arxiv-fixtures")]
     crate::store::test_gate("PDF_BUCKET_TEST_IMPORT_COMMITTED")?;
     legacy::retire(root, &connection)?;
-    Ok((logged(connection)?, records.filing_from_export()))
+    Ok((logged(connection)?, exported))
 }
 
 fn refuse_later(file: &Path) -> AppResult<()> {
