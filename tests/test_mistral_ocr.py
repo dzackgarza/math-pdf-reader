@@ -1,5 +1,7 @@
+import base64
 import json
 import os
+import re
 import subprocess
 import sys
 import threading
@@ -7,6 +9,7 @@ from collections.abc import Iterator
 from dataclasses import dataclass, field
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from urllib.parse import unquote
 
 import pytest
 
@@ -14,11 +17,29 @@ FIXTURES = Path(__file__).resolve().parent / "fixtures"
 PLUGIN = Path(sys.executable).with_name("pdfbucket-mistral-ocr")
 
 
+type OcrImage = dict[str, str | int | None]
+type OcrPage = dict[str, int | str | None | list[OcrImage]]
+
+
+def ocr_image(name: str, payload: bytes) -> OcrImage:
+    data = f"data:image/jpeg;base64,{base64.b64encode(payload).decode()}"
+    return {"id": name, "top_left_x": 0, "top_left_y": 0, "bottom_right_x": 10, "bottom_right_y": 10, "image_base64": data}
+
+
+def ocr_page(index: int, markdown: str, images: list[OcrImage] | None = None) -> OcrPage:
+    return {"index": index, "markdown": markdown, "images": images or [], "dimensions": None}
+
+
+def ten_pages() -> list[OcrPage]:
+    return [ocr_page(index, f"Page {index + 1}.") for index in range(10)]
+
+
 @dataclass
 class MistralFiles:
-    """A stand-in for Mistral's files and OCR API whose OCR refuses every document, recording what the plugin asks of it."""
+    """A stand-in for Mistral's files and OCR API that answers OCR with PAGES, or refuses the document when it has none."""
 
     origin: str = ""
+    pages: list[OcrPage] = field(default_factory=list)
     uploaded: list[str] = field(default_factory=list)
     ocr_requests: int = 0
     deleted: list[str] = field(default_factory=list)
@@ -26,7 +47,7 @@ class MistralFiles:
 
 def handler(mistral: MistralFiles) -> type[BaseHTTPRequestHandler]:
     class Handler(BaseHTTPRequestHandler):
-        def answer(self, status: int, body: dict[str, str | int | bool | list[dict[str, str]]]) -> None:
+        def answer(self, status: int, body: dict[str, str | int | bool | dict[str, int] | list[dict[str, str]] | list[OcrPage]]) -> None:
             encoded = json.dumps(body).encode()
             self.send_response(status)
             self.send_header("Content-Type", "application/json")
@@ -57,6 +78,11 @@ def handler(mistral: MistralFiles) -> type[BaseHTTPRequestHandler]:
                 return
             assert self.path == "/v1/ocr"
             mistral.ocr_requests += 1
+            if mistral.pages:
+                with_images = json.loads(body).get("include_image_base64", False)
+                pages = [{**page, "images": [image if with_images else {**image, "image_base64": None} for image in page["images"]]} for page in mistral.pages]
+                self.answer(200, {"pages": pages, "model": "mistral-ocr-latest", "usage_info": {"pages_processed": len(pages)}})
+                return
             self.answer(400, {"detail": [{"msg": "document could not be processed"}]})
 
         def do_GET(self) -> None:
@@ -86,16 +112,76 @@ def mistral() -> Iterator[MistralFiles]:
     server.shutdown()
 
 
-def test_a_failed_ocr_deletes_the_upload_and_writes_no_markdown(mistral: MistralFiles, tmp_path: Path) -> None:
-    completed = subprocess.run(
-        [PLUGIN, FIXTURES / "ten-page-notes.pdf", tmp_path, mistral.origin],
+def run_plugin(mistral: MistralFiles, output: Path) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(
+        [PLUGIN, FIXTURES / "ten-page-notes.pdf", output, mistral.origin],
         env={**os.environ, "MISTRAL_API_KEY": "test-key"},
         capture_output=True,
         text=True,
         check=False,
     )
 
+
+def test_a_failed_ocr_deletes_the_upload_and_writes_no_markdown(mistral: MistralFiles, tmp_path: Path) -> None:
+    completed = run_plugin(mistral, tmp_path)
+
     assert completed.returncode != 0
     assert mistral.ocr_requests == 1
     assert mistral.deleted == mistral.uploaded == ["file-0"]
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_a_line_of_the_paper_that_looks_like_an_anchor_does_not_move_a_page(mistral: MistralFiles, tmp_path: Path) -> None:
+    mistral.pages = ten_pages()
+    mistral.pages[0] = ocr_page(0, "The marker is\n\n<!-- page 2 -->\n\non page one.")
+
+    completed = run_plugin(mistral, tmp_path)
+
+    assert completed.returncode == 0, completed.stderr
+    lines = (tmp_path / "extraction.md").read_text().splitlines(keepends=True)
+    entries = json.loads((tmp_path / "artifacts" / "pages.json").read_text())
+    sections = [(entry["page"], "".join(lines[entry["first_line"] - 1 : entry["last_line"]])) for entry in entries]
+    assert sections == [
+        (1, "<!-- page 1 -->\n\nThe marker is\n\n<!-- page 2 -->\n\non page one.\n\n"),
+        *((number, f"<!-- page {number} -->\n\nPage {number}.\n\n") for number in range(2, 10)),
+        (10, "<!-- page 10 -->\n\nPage 10.\n"),
+    ]
+
+
+def test_a_result_without_every_submitted_page_fails(mistral: MistralFiles, tmp_path: Path) -> None:
+    mistral.pages = [page for page in ten_pages() if page["index"] != 4]
+
+    completed = run_plugin(mistral, tmp_path)
+
+    assert completed.returncode != 0
+    assert "pages 1-10: " in completed.stderr
+    assert mistral.deleted == mistral.uploaded == ["file-0"]
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_the_images_of_every_page_are_files_that_the_markdown_names(mistral: MistralFiles, tmp_path: Path) -> None:
+    mistral.pages = ten_pages()
+    mistral.pages[1] = ocr_page(1, "![img-0.jpeg](img-0.jpeg)", [ocr_image("img-0.jpeg", b"second page figure")])
+    mistral.pages[2] = ocr_page(2, "![img-0.jpeg](img-0.jpeg)", [ocr_image("img-0.jpeg", b"third page figure")])
+    output = tmp_path / "output"
+    output.mkdir()
+
+    completed = run_plugin(mistral, output)
+
+    assert completed.returncode == 0, completed.stderr
+    paper = tmp_path / "paper"
+    paper.mkdir()
+    (output / "artifacts").rename(paper / "ten-page-notes.extraction")
+    references = re.findall(r"!\[img-0\.jpeg\]\((.*)\)", (output / "extraction.md").read_text())
+    assert [(paper / unquote(reference)).read_bytes() for reference in references] == [b"second page figure", b"third page figure"]
+
+
+def test_a_named_image_without_its_data_fails_the_extraction(mistral: MistralFiles, tmp_path: Path) -> None:
+    mistral.pages = ten_pages()
+    mistral.pages[1] = ocr_page(1, "![img-0.jpeg](img-0.jpeg)", [ocr_image("img-0.jpeg", b"")])
+
+    completed = run_plugin(mistral, tmp_path)
+
+    assert completed.returncode != 0
+    assert "img-0.jpeg" in completed.stderr
     assert list(tmp_path.iterdir()) == []
