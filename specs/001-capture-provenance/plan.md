@@ -128,5 +128,4 @@ format.
 
 ## Complexity Tracking
 
-No constitution violations. The final runtime verification uses the normal launcher
-and does not require manual provisioning.
+No constitution violations.

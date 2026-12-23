@@ -67,7 +67,7 @@ send keeps the local paper. Tier-1 tests must not write to the user's real Zoter
   from the bucket, unless a Keep offline collection holds it. A failed send keeps the paper
   directory. The send does not change a kept paper's directory.
 - **Development Workflow**: Each open behavioural task needs a failing focused test before
-  the fix, and installed verification on port 8770 after the last runtime change.
+  the fix. CI runs the acceptance cases of the [quickstart](quickstart.md).
 
 ## Project Structure
 

@@ -138,8 +138,8 @@ measures people, not software. No automated task covers it.
 1. Close the P1 gaps first: T007, T005, T006.
 2. Then T012, then the US3 gaps T021, T023, T016, T018.
 3. T025, then T026 last (performance comes after functionality).
-4. Each fix starts with a failing focused test; check user-visible changes in the provisioned app
-   ([quickstart](quickstart.md)).
+4. Each fix starts with a failing focused test; CI runs the acceptance cases of the
+   [quickstart](quickstart.md).
 
 ---
 

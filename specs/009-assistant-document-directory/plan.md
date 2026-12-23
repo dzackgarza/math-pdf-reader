@@ -23,8 +23,7 @@ commands
 
 **Storage**: Local document directories and OpenCode's private session store
 
-**Testing**: Real-HTTP Bun regressions, focused Rust checks, real-provider live test,
-provisioned app verification
+**Testing**: Real-HTTP Bun regressions, focused Rust checks, real-provider live test
 
 **Target Platform**: The user's Linux desktop app and loopback servers
 
@@ -112,7 +111,7 @@ error when the current PDF is valid. A missing or damaged PDF fails session open
 
 For FR-013 and SC-006, use the current PDF’s embedded provenance when opening a chat and when routing a page update. Both paths already compare provenance in `server/src/ai.rs`. Exercise them through the reader and the replacement action owned by feature 004. Compare both conversations before and after navigation. A page event between replacement and the first new chat must never reach the previous edition.
 
-For US2, run an eligible extractor from the app while the chat is open. Verify that the next turn reads its published passage. Keep the independent unknown-file test for generic discovery. Run these acceptance checks on the installed build after the last relevant implementation change.
+For US2, run an eligible extractor from the app while the chat is open. Verify that the next turn reads its published passage. Keep the independent unknown-file test for generic discovery. CI runs these acceptance checks; the [validation guide](quickstart.md) names their files.
 
 ## Risks / Recovery / Stop Rules
 

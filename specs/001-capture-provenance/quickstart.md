@@ -25,27 +25,25 @@ contracts; ineligible requests remain native; failures expose native-open action
 embedded provenance survives reindexing; source rebuild tries the original URL
 before mirrors and rejects mismatched bytes.
 
-## Manual browser checks
+## CI acceptance
 
-1. Start the normal app launcher.
-2. Navigate to a PDF fixture in Chrome and Firefox.
-3. In a Wayland session, verify the paper opens at a stable local reader URL and
-   the desktop window is raised, or that an actionable focus failure is shown.
-   Focus behavior in non-Wayland sessions is outside this feature's scope.
-4. Repeat with capture disabled and verify the browser remains native while status
-   shows capture is disabled.
-5. Exercise a non-PDF response, a POST, a small embedded frame, and a bucket-origin
-   URL; verify none is intercepted.
-6. Stop or make the bucket unavailable, capture a PDF, and verify the error page
-   offers **Open in the browser**.
-7. Mark a captured paper Needs Re-fetch, remove its local bytes, and verify rebuild
-   attempts the original URL before mirrors and retains the record on failure.
+`just test-ci` runs every case below. The cases of `tests/capture-e2e.test.ts` run
+in Chromium and in Firefox.
 
-## Evidence to record
+| Scenario | Case |
+| --- | --- |
+| A PDF link is captured in the browser | `tests/capture-e2e.test.ts`: `an arXiv /pdf/ URL without .pdf is captured with its link text, and the tab returns to the page that holds the link` |
+| The paper opens at a stable local reader address | `tests/desktop_workflow.py`: `test_a_captured_reader_address_draws_its_pdf_in_the_window_and_again_after_reload` |
+| On Wayland the window gets the focus | `tests/desktop_workflow.py`: `test_a_capture_with_the_window_hidden_shows_the_window_with_the_focus_and_reports_no_failure` |
+| On Wayland a refused focus is reported and the paper is kept | `tests/desktop_workflow.py`: `test_a_capture_whose_window_gets_no_focus_reports_the_focus_failure_and_keeps_the_paper` |
+| With capture off, the browser opens the PDF | `tests/capture-e2e.test.ts`: `with capture turned off a PDF link opens in the browser; turned back on, it is captured` |
+| A response that is not a PDF is not intercepted | `tests/interception.test.ts`: `shared eligibility predicate: ordinary HTML` |
+| An embedded PDF is not intercepted | `tests/capture-e2e.test.ts`: `an inline <embed> of a PDF is left to the browser` |
+| A small frame is not intercepted | `tests/capture-e2e.test.ts`: `a sub-frame below the minimum frame size is handed back to the browser's viewer` |
+| A POST is not intercepted | `tests/capture-e2e.test.ts`: `a PDF returned by a POST form is left to the browser` |
+| The bucket's own URLs are not intercepted | `tests/capture-e2e.test.ts`: `the bucket's own PDF URLs are not intercepted` |
+| With the bucket stopped, the capture page shows the failure and **Open in the browser** | `tests/capture-e2e.test.ts`: `with the bucket stopped, the capture page shows the failure and opens the PDF natively on request` |
+| Rebuild restores a PDF from its PDF URL, or from a mirror when the PDF URL no longer serves it; a failure keeps the record | `tests/server-sources.test.ts`: `an item the export holds whose PDF is gone needs re-fetching; Rebuild restores it from the PDF URL or a mirror` |
+| The library lists a lost PDF until Rebuild restores it | `tests/library-e2e.test.ts`: `a lost PDF the export holds is listed under Needs Re-fetch until Rebuild restores it` |
 
-- Browser and fixture used.
-- Capture response and reader URL.
-- Embedded provenance fields and original SHA-256.
-- Visible failure text and native-open result.
-- Recovery attempt order and final state.
-- Wayland focus result or explicit focus failure.
+Focus on other desktop sessions is outside this feature's scope.

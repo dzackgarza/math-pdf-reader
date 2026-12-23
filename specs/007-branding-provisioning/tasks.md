@@ -311,6 +311,8 @@ that is not `[X]` maps to a task here.
     them, then sleeps 1 s (listener.rs:140-167). A panic ends the process: the release
     profile has `panic = "abort"` (Cargo.toml:17).
   - The Firefox capture test "an interrupted delivery restored at its retry limit names Math PDF Reader and the saved file" downloads a fixture PDF and restores its saved claim at the retry limit. It reloads the extension background and verifies the app name, retained file path and original PDF link in the rendered failure tab.
+- [X] T035 Name the CI case of each scenario in `specs/007-branding-provisioning/quickstart.md`,
+  in place of the checks on the provisioned app.
 
 ## Dependencies
 

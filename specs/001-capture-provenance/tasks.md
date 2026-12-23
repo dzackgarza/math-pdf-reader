@@ -134,6 +134,7 @@ and visible unrecovered state.
 - [X] T036 Define `tests/fixtures/recovery-cases.ts` and assert that at least 95% of fixtures with a matching original or mirror source are restored per SC-003
 - [X] T037 Align Python support metadata with the Python 3.14 implementation boundary
 - [X] T038 [US1] Report the focus failure when the desktop refuses the focus after a capture (FR-009, SC-006), visibly over the captured paper, in `desktop/src-tauri/src/follow-open-events.js` and `src/web/tabs.tsx`; the two focus cases of `tests/desktop_workflow.py` prove a refused and a granted focus
+- [X] T039 Name the CI case of each manual browser check in `specs/001-capture-provenance/quickstart.md`
 
 ---
 
@@ -148,8 +149,7 @@ and visible unrecovered state.
   run in parallel with US1 after foundational contracts are stable.
 - **Phase 5 User Story 3**: Depends on the provenance model from US2 because
   recovery uses embedded original URL and hash.
-- **Phase 6 Polish**: Depends on all selected stories; T035 is the final user-visible
-  runtime verification and uses the normal launcher rather than manual provisioning.
+- **Phase 6 Polish**: Depends on all selected stories.
 
 ### User Story Dependencies
 
@@ -199,6 +199,5 @@ implementation tasks T010–T016.
   story label where applicable, and an exact repository path.
 - Tests are included because the constitution requires boundary tests for behavior
   changes and the feature's acceptance criteria are fixture-driven.
-- Do not provision manually as part of these tasks; use the repository's normal
-  launcher/provisioning workflow only where the quickstart or QC gate requires it.
+- Do not provision as part of these tasks. The cases of the quickstart run in CI.
 

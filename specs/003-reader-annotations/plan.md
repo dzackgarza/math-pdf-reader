@@ -64,7 +64,7 @@ tags) and 7 (wiring only: EmbedPDF renders; no hand-rolled viewer)
 | V Tests at the real boundary | Evidence comes from Puppeteer over the built bundle and the real server, and from the release app in WebKitGTK. |
 | Architecture: stable URLs | Every PDF and reader page has a loopback URL (`/pdf/{key}.pdf`, `/read/{key}`). |
 | Architecture: wiring only | EmbedPDF owns rendering, outline, search, selection and annotation tools. This repo owns configuration, commands, persistence wiring and the reader page. |
-| Workflow | Each fix starts with a failing focused test. User-visible changes are checked in the provisioned app. |
+| Workflow | Each fix starts with a failing focused test. CI runs the acceptance cases of the [quickstart](quickstart.md). |
 
 No violation needs a justification.
 
