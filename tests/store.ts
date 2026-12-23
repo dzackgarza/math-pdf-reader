@@ -1,6 +1,15 @@
 import { Database } from "bun:sqlite";
-import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { join } from "node:path";
+import type { z } from "zod";
 import { CaptureResponseSchema } from "../src/contract/capture";
 import { STORE_COMMAND } from "../src/contract/config";
 import {
@@ -10,7 +19,6 @@ import {
   type Organization,
   OrganizationSchema,
 } from "../src/contract/files";
-import type { z } from "zod";
 import type {
   Provenance,
   SourceLineageSchema,
@@ -18,12 +26,7 @@ import type {
   ZoteroRecord,
 } from "../src/contract/library";
 import { ReadOutcomeListSchema, type StoredItem } from "../src/contract/store";
-import {
-  closedPortUrl,
-  requireTestRuntime,
-  SERVER_BINARY,
-  serveBucket,
-} from "./bucket";
+import { closedPortUrl, requireTestRuntime, SERVER_BINARY, serveBucket } from "./bucket";
 
 async function runStore(args: string[]): Promise<Uint8Array> {
   requireTestRuntime("python");
@@ -44,7 +47,10 @@ async function runStore(args: string[]): Promise<Uint8Array> {
   return stdout;
 }
 
-export const NO_EXTRACTIONS_MANIFEST = join(import.meta.dir, "fixtures/plugins/no-extractions.json");
+export const NO_EXTRACTIONS_MANIFEST = join(
+  import.meta.dir,
+  "fixtures/plugins/no-extractions.json",
+);
 
 export type Upload = {
   bytes: Uint8Array<ArrayBuffer>;
@@ -164,11 +170,9 @@ type MirrorRow = { url: string; source_check: string };
 
 export function readOrganization(root: string): Organization {
   return onRecords(root, (records) => {
-    const values = (table: "filing_tags" | "filing_collections", item: string) =>
+    const values = (query: string, item: string) =>
       records
-        .query<{ value: string }, [string]>(
-          `SELECT value FROM ${table} WHERE item = ? ORDER BY position`,
-        )
+        .query<{ value: string }, [string]>(query)
         .all(item)
         .map((row) => row.value);
     const filing = (row: FilingRow) => {
@@ -176,8 +180,11 @@ export function readOrganization(root: string): Organization {
         .query<{ record: string }, [string]>("SELECT record FROM zotero_records WHERE item = ?")
         .get(row.item);
       return {
-        tags: values("filing_tags", row.item),
-        collections: values("filing_collections", row.item),
+        tags: values("SELECT value FROM filing_tags WHERE item = ? ORDER BY position", row.item),
+        collections: values(
+          "SELECT value FROM filing_collections WHERE item = ? ORDER BY position",
+          row.item,
+        ),
         notes: records
           .query<NoteRow, [string]>("SELECT * FROM notes WHERE item = ? ORDER BY position")
           .all(row.item)
@@ -198,9 +205,7 @@ export function readOrganization(root: string): Organization {
         ...(zotero === null ? {} : { zotero: JSON.parse(zotero.record) }),
       };
     };
-    const preferences = records
-      .query<{ value: string }, []>("SELECT value FROM preferences")
-      .get();
+    const preferences = records.query<{ value: string }, []>("SELECT value FROM preferences").get();
     return OrganizationSchema.parse({
       version: 2,
       collections: records
@@ -260,7 +265,11 @@ export function recordZotero(root: string, key: string, record: ZoteroRecord): v
   });
 }
 
-export function recordLineage(root: string, key: string, lineage: z.infer<typeof SourceLineageSchema>): void {
+export function recordLineage(
+  root: string,
+  key: string,
+  lineage: z.infer<typeof SourceLineageSchema>,
+): void {
   onRecords(root, (records) => {
     fileRow(records, key, lineage.promotedAt);
     records
@@ -271,8 +280,14 @@ export function recordLineage(root: string, key: string, lineage: z.infer<typeof
 
 export function legacyStore(root: string, organization: Organization): void {
   mkdirSync(root, { recursive: true });
-  for (const name of ["bucket.sqlite", "bucket.sqlite-wal", "bucket.sqlite-shm", "legacy-records"])
+  for (const name of [
+    "bucket.sqlite",
+    "bucket.sqlite-wal",
+    "bucket.sqlite-shm",
+    "legacy-records",
+  ]) {
     rmSync(join(root, name), { recursive: true, force: true });
+  }
   writeFileSync(
     join(root, "organization.json"),
     `${JSON.stringify(OrganizationSchema.parse(organization))}\n`,

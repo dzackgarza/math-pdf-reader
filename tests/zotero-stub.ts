@@ -300,8 +300,10 @@ export function zoteroStub(): ZoteroStub {
         body: incoming.method === "POST" ? await incoming.json() : null,
       };
       stub.requests.push(request);
-      const refused = (await stub.refuse?.(request)) ?? null;
-      if (refused !== null) return refused;
+      const refused = await stub.refuse?.(request);
+      if (refused instanceof Response) {
+        return refused;
+      }
       if (request.method === "GET" && url.pathname === "/version") {
         return new Response(VERSION, { headers: { "Content-Type": "application/json" } });
       }

@@ -21,6 +21,7 @@ import {
   type BucketItem,
   LibraryPayloadSchema,
   RebuildOutcomeSchema,
+  SourceLineageSchema,
 } from "../src/contract/library";
 import {
   CONFIG_PATH,
@@ -682,10 +683,12 @@ test.each(["BEFORE", "AFTER", "RECORDED"] as const)(
         })
       ).status,
     ).toBe(200);
-    const preferred = await item("linked-preferred");
-    if (preferred.sourceLineage === undefined)
-      throw new Error("the preferred paper names no lineage");
-    recordLineage(root, "linked-preferred", preferred.sourceLineage);
+    const { sourceLineage } = await item("linked-preferred");
+    recordLineage(
+      root,
+      "linked-preferred",
+      SourceLineageSchema.parse(sourceLineage),
+    );
     const deadline = Date.now() + 10_000;
     while (
       !readIndexExport(exportFile)?.items.some(
@@ -1523,7 +1526,9 @@ test.each(["BEFORE", "AFTER"] as const)(
       const response = await request("GET", "/pdf/versions.pdf");
       expect(response.status).toBe(200);
       const edition = response.headers.get("x-pdf-edition");
-      if (edition === null) throw new Error("the PDF answer has no edition");
+      if (edition === null) {
+        throw new Error("the PDF answer has no edition");
+      }
       return {
         bytes: Buffer.from(await response.arrayBuffer()),
         tag: response.headers.get("etag"),

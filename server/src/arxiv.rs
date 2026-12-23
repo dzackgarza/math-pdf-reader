@@ -672,18 +672,13 @@ async fn promote(
                 .as_ref()
                 .map(|text| text.as_str().to_string()),
         };
-        let original_key: NonEmpty = key
-            .clone()
-            .try_into()
-            .map_err(|_| AppError::internal("the original item key is empty"))?;
         let (captured, lineage) = state
             .store
             .replace_from_arxiv(
                 &publishing,
                 &upload,
                 &metadata,
-                &original_key,
-                &original.stored.provenance,
+                &original.stored,
                 &original_sha256,
                 Some(preferred_key),
             )
@@ -692,7 +687,7 @@ async fn promote(
         crate::extractions::start_enrichment(&state, &captured.item);
         return Ok(Json(ArxivPromotionResponse {
             key: captured.item.key,
-            original_key,
+            original_key: original.stored.key,
             existing: false,
             missing: false,
             source_lineage: lineage,
@@ -741,10 +736,6 @@ async fn promote(
             .as_ref()
             .map(|abstract_| abstract_.as_str().to_string()),
     };
-    let original_key: NonEmpty = key
-        .clone()
-        .try_into()
-        .map_err(|_| AppError::internal("the original item key is empty"))?;
     let _chat = state.ai.chats.lock().await;
     let publishing = state.records.publishing().await?;
     if let Some(existing) = existing_promotion(&state, &key, &requested).await? {
@@ -765,8 +756,7 @@ async fn promote(
             &publishing,
             &upload,
             &metadata,
-            &original_key,
-            &original.stored.provenance,
+            &original.stored,
             &original_sha256,
             None,
         )
@@ -775,7 +765,7 @@ async fn promote(
     crate::extractions::start_enrichment(&state, &captured.item);
     Ok(Json(ArxivPromotionResponse {
         key: captured.item.key,
-        original_key,
+        original_key: original.stored.key,
         existing: captured.existing,
         missing: false,
         source_lineage: lineage,
