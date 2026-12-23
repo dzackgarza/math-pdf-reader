@@ -50,4 +50,4 @@
 
 ## Assumptions
 
-- `test-assistant-live` in CI depends on the configured assistant provider being reachable; `test-zotero-live` stays out of CI because it writes to a real local Zotero library.
+- `test-assistant-live` in CI depends on the configured assistant provider being reachable. When a turn gives no answer, the test fails with the result that the assistant recorded for the turn (the type, status and message of the error, or the finish reason of a turn without text), so the log separates a provider refusal from a wrong answer. `test-zotero-live` stays out of CI because it writes to a real local Zotero library.

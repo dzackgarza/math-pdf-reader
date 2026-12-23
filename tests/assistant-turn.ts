@@ -3,9 +3,29 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { z } from "zod";
 
+const RecordedErrorSchema = z.object({
+  type: z.string(),
+  message: z.string(),
+  status: z.number().optional(),
+});
+
+const TurnResultSchema = z.object({
+  data: z.tuple([
+    z.object({
+      outcome: z.enum(["succeeded", "failed", "interrupted"]),
+      error: RecordedErrorSchema.optional(),
+    }),
+  ]),
+});
+
 export const MessagesSchema = z.object({
   data: z.array(
     z.object({
+      finish: z.string().optional(),
+      error: RecordedErrorSchema.optional(),
+      retry: z
+        .object({ attempt: z.number(), error: RecordedErrorSchema })
+        .optional(),
       content: z.array(
         z
           .object({
@@ -74,11 +94,28 @@ export async function askAssistant(
     },
   );
   expect(waited.status).toBe(204);
+  const results = await assistantRequest(
+    `/api/session/${chat}/message?type=idle&order=desc&limit=1`,
+  );
+  expect(results.status).toBe(200);
+  const [{ outcome, error }] = TurnResultSchema.parse(await results.json()).data;
+  if (outcome !== "succeeded") {
+    const status = error?.status === undefined ? "" : ` (${error.status})`;
+    const reason =
+      error === undefined ? "" : `: ${error.type}${status}: ${error.message}`;
+    throw new Error(`the assistant's turn ${outcome}${reason}`);
+  }
   const messages = await assistantRequest(
     `/api/session/${chat}/message?type=assistant&order=desc&limit=1`,
   );
   expect(messages.status).toBe(200);
-  return MessagesSchema.parse(await messages.json()).data.flatMap(
-    (message) => message.content,
-  );
+  const answers = MessagesSchema.parse(await messages.json()).data;
+  const parts = answers.flatMap((message) => message.content);
+  if (!parts.some((part) => part.type === "text" && part.text)) {
+    const finish = answers.map((message) => message.finish).join(", ");
+    throw new Error(
+      `the assistant ended its turn without text (finish: ${finish})`,
+    );
+  }
+  return parts;
 }

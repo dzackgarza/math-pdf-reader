@@ -130,11 +130,15 @@ test("the assistant inspects the original PDF with the shell and discovers a new
             { signal: AbortSignal.timeout(5_000) },
           );
           const messages = MessagesSchema.parse(await response.json());
-          const trace = messages.data.flatMap((message) => message.content).map((part) => ({
-            type: part.type,
-            name: part.name,
-            status: part.state?.status,
-            hasPublishedPassage: part.state?.content?.some((block) => block.text?.includes(passage) === true),
+          const trace = messages.data.map((message) => ({
+            error: message.error,
+            retry: message.retry,
+            parts: message.content.map((part) => ({
+              type: part.type,
+              name: part.name,
+              status: part.state?.status,
+              hasPublishedPassage: part.state?.content?.some((block) => block.text?.includes(passage) === true),
+            })),
           }));
           process.stderr.write(`assistant-live stalled at ${stage}: ${JSON.stringify(trace)}\n`);
         } catch (error) {
