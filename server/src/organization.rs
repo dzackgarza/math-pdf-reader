@@ -1,9 +1,3 @@
-//! The filing document (`organization.json` under the bucket root): collections, tags, notes,
-//! reading positions, source checks and saved searches, keyed by item key. Provenance never
-//! lives here: deleting this file leaves every stored PDF and its provenance intact.
-//!
-//! Beside it, `removed.json` holds the keys taken out of the bucket on purpose that an index
-//! export may still list (see `RemovedKeys` in src/contract/files.ts).
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -54,7 +48,6 @@ fn unknown_note(item: &str, note_id: &str) -> AppError {
     )
 }
 
-/// The filing of a bucket nobody has filed anything in yet.
 pub fn empty_organization() -> Organization {
     Organization {
         version: 2.try_into().expect("2 is the filing document's version"),
@@ -70,8 +63,6 @@ pub fn empty_organization() -> Organization {
     }
 }
 
-/// Whether the document holds any filing: collections, saved searches, item filing or activity.
-/// Preferences are settings, not filing.
 pub fn holds_filing(org: &Organization) -> bool {
     !(org.collections.is_empty()
         && org.saved_searches.is_empty()
@@ -79,7 +70,6 @@ pub fn holds_filing(org: &Organization) -> bool {
         && org.activity.is_empty())
 }
 
-/// The filing of an item nobody has filed: its modification time is its capture time.
 pub fn unfiled(captured_at: &Timestamp) -> ItemFiling {
     ItemFiling {
         tags: Vec::new(),
@@ -116,7 +106,6 @@ pub fn filing<'a>(org: &'a Organization, item: &str) -> Option<&'a ItemFiling> {
     org.items.get(&non_empty(item))
 }
 
-/// The item's filing; an item the document omits has never been filed.
 pub fn filing_of(org: &Organization, item: &str, captured_at: &Timestamp) -> ItemFiling {
     match filing(org, item) {
         Some(filing) => filing.clone(),
@@ -124,8 +113,6 @@ pub fn filing_of(org: &Organization, item: &str, captured_at: &Timestamp) -> Ite
     }
 }
 
-/// Applies CHANGE to the item's filing (its unfiled filing when it has none) and stamps it
-/// modified at NOW.
 fn file_item(
     mut org: Organization,
     item: &str,
@@ -149,7 +136,6 @@ fn distinct(values: impl IntoIterator<Item = NonEmpty>) -> Vec<NonEmpty> {
         .collect()
 }
 
-/// Takes REMOVE out of VALUES, then puts ADD after what stays, each value once, order kept.
 fn delta(values: &[NonEmpty], add: &[NonEmpty], remove: &[NonEmpty]) -> Vec<NonEmpty> {
     distinct(
         values
@@ -164,7 +150,6 @@ pub fn tags_of(values: &[Trimmed]) -> Vec<NonEmpty> {
     values.iter().map(|tag| non_empty(tag)).collect()
 }
 
-/// Takes REMOVE out of each item's tags and COLLECTIONS, then adds ADD after what each keeps.
 pub struct FilingDelta<'a> {
     pub add_tags: &'a [NonEmpty],
     pub remove_tags: &'a [NonEmpty],
@@ -220,8 +205,6 @@ pub fn set_zotero_record(
     file_item(org, item, now, |filing| filing.zotero = Some(record))
 }
 
-/// Where the reader was: not a filing change, so the item's modification time stays (an item
-/// never filed keeps its capture time, as `unfiled` gives it).
 pub fn set_reading(
     mut org: Organization,
     item: &str,
@@ -252,7 +235,6 @@ pub fn remove_mirror(org: Organization, item: &str, url: &str, now: &Timestamp) 
     })
 }
 
-/// The outcome of checking the PDF URL and the mirrors (by URL): not a filing change.
 pub fn record_source_checks(
     mut org: Organization,
     item: &str,
@@ -273,7 +255,6 @@ pub fn record_source_checks(
     org
 }
 
-/// The item left the bucket (deleted, or sent to Zotero): its filing goes with it.
 pub fn remove_item(mut org: Organization, item: &str) -> Organization {
     org.items.remove(&non_empty(item));
     org
@@ -316,7 +297,6 @@ pub fn log_activity(mut org: Organization, entries: Vec<Activity>) -> Organizati
     org
 }
 
-/// The collection and every collection below it.
 pub fn collection_subtree(collections: &[Collection], id: &str) -> BTreeSet<String> {
     let mut subtree = BTreeSet::from([id.to_string()]);
     let mut grew = true;
@@ -335,7 +315,6 @@ pub fn collection_subtree(collections: &[Collection], id: &str) -> BTreeSet<Stri
     subtree
 }
 
-/// The collections holding any of ITEMS, with how many of ITEMS each holds.
 pub fn collections_holding(org: &Organization, items: &[NonEmpty]) -> BTreeMap<NonEmpty, u64> {
     let mut held = BTreeMap::new();
     for item in items {
@@ -348,7 +327,6 @@ pub fn collections_holding(org: &Organization, items: &[NonEmpty]) -> BTreeMap<N
     held
 }
 
-/// The collection ids among IDS that the filing does not hold.
 pub fn unknown_collections<'a>(
     org: &Organization,
     ids: impl IntoIterator<Item = &'a str>,
@@ -363,8 +341,6 @@ pub fn unknown_collections<'a>(
         .collect()
 }
 
-/// A rule's truth once the collections in GONE no longer exist and hold no item: `is` one of
-/// them holds for no item, `is not` one of them for every item; any other rule is unaffected.
 fn settled(rule: &Rule, gone: &BTreeSet<String>) -> Option<bool> {
     match rule {
         Rule::Collection { operator, value } if gone.contains(value.as_str()) => {
@@ -374,13 +350,7 @@ fn settled(rule: &Rule, gone: &BTreeSet<String>) -> Option<bool> {
     }
 }
 
-/// The saved search with its rules on the collections in GONE settled, selecting exactly the
-/// items it selected before; `None` when it now selects every item or none, which no rule list
-/// can say.
 fn repaired(mut search: SavedSearch, gone: &BTreeSet<String>) -> Option<SavedSearch> {
-    // A rule that decides the whole search (false under "all", true under "any") leaves it
-    // constant; a rule that cannot change the outcome (true under "all", false under "any")
-    // drops out.
     let deciding = matches!(search.match_, SavedSearchMatch::Any);
     if search
         .rules
@@ -393,8 +363,6 @@ fn repaired(mut search: SavedSearch, gone: &BTreeSet<String>) -> Option<SavedSea
     (!search.rules.is_empty()).then_some(search)
 }
 
-/// Deleting a collection deletes its subcollections, takes every item out of them, and repairs
-/// every saved search whose rules name them.
 pub fn delete_collection(
     mut org: Organization,
     id: &str,
@@ -452,7 +420,6 @@ pub fn delete_saved_search(mut org: Organization, id: &str) -> AppResult<Organiz
     Ok(org)
 }
 
-/// Whether a Keep offline collection holds the item, directly or through a subcollection.
 pub fn kept_offline(org: &Organization, item: &str) -> bool {
     let Some(filed) = filing(org, item) else {
         return false;
@@ -467,16 +434,11 @@ pub fn kept_offline(org: &Organization, item: &str) -> bool {
         })
 }
 
-/// Exclusive access to the filing: this process's writers queue on the mutex, and other
-/// processes (`pdf-bucket import-index`, `forget`, `export-index`) on an advisory lock of the
-/// bucket root directory itself (flock(2) through `File::lock`), so the lock leaves no file.
 pub struct FilingLock<'a> {
     _serialized: MutexGuard<'a, ()>,
     _file: std::fs::File,
 }
 
-/// One store per bucket root. Writes are serialized and land by rename, so a reader never
-/// sees a half-written file and a response is sent only after its change is on disk.
 pub struct OrganizationStore {
     store: Store,
     writes: Mutex<()>,
@@ -484,7 +446,6 @@ pub struct OrganizationStore {
 }
 
 impl OrganizationStore {
-    /// CHANGED is notified after every write that landed.
     pub fn new(store: Store, changed: Arc<Notify>) -> Self {
         Self {
             store,
@@ -501,7 +462,6 @@ impl OrganizationStore {
         read_organization(&organization_file(self.root())).await
     }
 
-    /// The keys removed on purpose that an export may still list.
     pub async fn removed(&self) -> AppResult<BTreeSet<String>> {
         let path = removed_file(self.root());
         Ok(match read_document::<RemovedKeys>(&path).await? {
@@ -542,8 +502,6 @@ impl OrganizationStore {
         write_json(&removed_file(self.root()), &document).await
     }
 
-    /// Each change runs after the previous one settles; a change that fails leaves the file as
-    /// it was.
     pub async fn try_update(
         &self,
         change: impl FnOnce(Organization) -> AppResult<Organization>,
@@ -561,9 +519,6 @@ impl OrganizationStore {
         self.try_update(|org| Ok(change(org))).await
     }
 
-    /// A change to the filing of ITEMS, made only while each still has a stored PDF, checked
-    /// under the same lock: a key deleted meanwhile answers `unknown_item` instead of gaining
-    /// filing again.
     pub async fn update_items(
         &self,
         items: &[&str],
@@ -573,7 +528,6 @@ impl OrganizationStore {
         self.update_items_locked(&locked, items, change).await
     }
 
-    /// Updates item filing while the caller holds the filing lock through an edition check.
     pub async fn update_items_locked(
         &self,
         _locked: &FilingLock<'_>,
@@ -594,7 +548,6 @@ impl OrganizationStore {
         Ok(next)
     }
 
-    /// Records KEYS as removed on purpose, before their PDFs go.
     pub async fn record_removal(&self, keys: &[String]) -> AppResult<()> {
         let _locked = self.lock().await?;
         let mut removed = self.removed().await?;
@@ -602,7 +555,6 @@ impl OrganizationStore {
         self.write_removed(removed).await
     }
 
-    /// Takes KEYS back out of the removed set: their PDFs stayed.
     pub async fn withdraw_removal(&self, keys: &[String]) -> AppResult<()> {
         let _locked = self.lock().await?;
         let mut removed = self.removed().await?;
@@ -610,7 +562,6 @@ impl OrganizationStore {
         self.write_removed(removed).await
     }
 
-    /// Forgets an item whose PDF is gone: it counts as removed on purpose, and its filing goes.
     pub async fn forget(
         &self,
         key: &str,
@@ -631,8 +582,6 @@ impl OrganizationStore {
         Ok(next)
     }
 
-    /// A new capture holds KEY: a key removed earlier is no longer removed, and the filing it
-    /// left (tags, notes, a Zotero record) is not the new item's.
     pub async fn claim(&self, key: &str) -> AppResult<()> {
         let _locked = self.lock().await?;
         let mut removed = self.removed().await?;
@@ -647,8 +596,6 @@ impl OrganizationStore {
         Ok(())
     }
 
-    /// An export dropped DROPPED: they leave the removed set, with any filing a key whose PDF
-    /// is gone still has.
     pub async fn prune(&self, dropped: &BTreeSet<String>) -> AppResult<()> {
         if dropped.is_empty() {
             return Ok(());
@@ -657,6 +604,9 @@ impl OrganizationStore {
         let mut removed = self.removed().await?;
         removed.retain(|key| !dropped.contains(key));
         self.write_removed(removed).await?;
+        #[cfg(feature = "arxiv-fixtures")]
+        crate::store::blocking(|| crate::store::test_gate("PDF_BUCKET_TEST_RECORDS_CHANGED"))
+            .await?;
         let org = self.read().await?;
         let mut stale: Vec<&String> = Vec::new();
         for key in dropped {
@@ -674,7 +624,6 @@ impl OrganizationStore {
     }
 }
 
-/// The document at PATH as the contract type T, or `None` when there is no file.
 pub async fn read_document<T: Contract>(path: &Path) -> AppResult<Option<T>> {
     if !tokio::fs::try_exists(path).await? {
         return Ok(None);
@@ -691,11 +640,6 @@ pub async fn read_organization(path: &Path) -> AppResult<Organization> {
         .unwrap_or_else(empty_organization))
 }
 
-/// Writes VALUE as pretty JSON to a new temporary file beside PATH, flushes it to disk, renames
-/// it into place and flushes the directory, so a reader never sees a torn file and two writers
-/// (the app and `just export-index`) never share a temporary file.
-/// Pattern: tempfile's `NamedTempFile::persist`, with the fsync of file and directory that
-/// rename(2) durability needs.
 pub async fn write_json(path: &Path, value: &impl serde::Serialize) -> AppResult<()> {
     let mut text = serde_json::to_string_pretty(value)?;
     text.push('\n');

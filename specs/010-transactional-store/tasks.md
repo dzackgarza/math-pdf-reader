@@ -6,7 +6,7 @@ Units 1 to 5 go to `main` in one push. No unit is published alone.
 ### Unit 1: T001
 Paths: server/src/organization.rs, tests/server-store.test.ts, tests/bucket.ts
 Focused preparation: just test-prepare web
-- [ ] T001 id = "T001"
+- [X] T001 id = "T001"
     order = 0
     prerequisites = []
     requirements = []

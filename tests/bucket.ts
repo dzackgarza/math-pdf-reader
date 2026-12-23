@@ -1,4 +1,4 @@
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import type { z } from "zod";
@@ -54,7 +54,7 @@ function configPath(config: AppConfig | undefined): string {
   return path;
 }
 
-export async function serveBucket(options: BucketOptions): Promise<Bucket> {
+function spawnBucket(options: BucketOptions) {
   requireTestRuntime("server");
   const indexExport =
     options.indexExport ?? join(mkdtempSync(join(tmpdir(), "pdf-bucket-export-")), "index.json");
@@ -90,6 +90,29 @@ export async function serveBucket(options: BucketOptions): Promise<Bucket> {
     stderr: options.log === undefined ? "inherit" : Bun.file(options.log),
     env: { ...process.env, ...options.env },
   });
+  return { server, command, indexExport, temporaryPaths };
+}
+
+export async function killAtGate(options: BucketOptions, gate: string): Promise<void> {
+  const directory = mkdtempSync(join(tmpdir(), "pdf-bucket-gate-"));
+  const base = join(directory, "gate");
+  const { server, temporaryPaths } = spawnBucket({
+    ...options,
+    env: { ...options.env, [gate]: base },
+  });
+  while (!existsSync(`${base}.ready`)) {
+    if (server.exitCode !== null) {
+      throw new Error(`pdf-bucket serve exited with ${server.exitCode} before ${gate}`);
+    }
+    await Bun.sleep(10);
+  }
+  server.kill("SIGKILL");
+  await server.exited;
+  for (const path of [directory, ...temporaryPaths]) rmSync(path, { recursive: true });
+}
+
+export async function serveBucket(options: BucketOptions): Promise<Bucket> {
+  const { server, command, indexExport, temporaryPaths } = spawnBucket(options);
   const reader = server.stdout.getReader();
   let printed = "";
   while (!printed.includes("\n")) {
