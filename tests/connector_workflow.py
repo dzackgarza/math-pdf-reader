@@ -45,11 +45,11 @@ def test_connector_saves_bucket_title_and_pdf(tmp_path: Path) -> None:
         while True:
             assert zotero.poll() is None
             try:
-                if httpx.get("http://127.0.0.1:23119/api/users/0/items").is_success:
+                if httpx.post("http://127.0.0.1:23119/connector/getTranslators", json={}, timeout=40).is_success:
                     break
             except httpx.ConnectError:
                 pass
-            assert time.monotonic() < deadline, "Zotero did not open the disposable library"
+            assert time.monotonic() < deadline, "Zotero did not answer the Connector's translator request"
             time.sleep(0.25)
         chromium = shutil.which("chromium")
         assert chromium is not None
