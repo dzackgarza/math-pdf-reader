@@ -430,7 +430,9 @@ def written_result(directory: Path, pages: list[list[dict[str, str | int | list[
     (directory / "images").mkdir(parents=True)
     content = [{**block, "page_idx": index} for index, body in enumerate(pages) for block in [*body, {"type": "page_number", "text": str(index + 1)}]]
     (directory / "content_list.json").write_text(json.dumps(content))
-    layout = [{"page_idx": index, "para_blocks": [{"type": block["type"]} for block in body], "discarded_blocks": [{"type": "page_number"}]} for index, body in enumerate(pages)]
+    layout = [
+        {"page_idx": index, "para_blocks": [{"type": block["type"]} for block in body], "discarded_blocks": [{"type": "page_number"}]} for index, body in enumerate(pages)
+    ]
     (directory / "layout.json").write_text(json.dumps({"pdf_info": layout}))
     (directory / "full.md").write_text("")
     for name, payload in images.items():

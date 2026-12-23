@@ -141,7 +141,8 @@ class CodeBlock(BaseModel):
     code_body: str = ""
 
 
-BodyBlock = TypeAdapter(Annotated[TextBlock | PlainBlock | ListBlock | ImageBlock | ChartBlock | TableBlock | CodeBlock, Field(discriminator="type")])
+type Body = Annotated[TextBlock | PlainBlock | ListBlock | ImageBlock | ChartBlock | TableBlock | CodeBlock, Field(discriminator="type")]
+BodyBlock: TypeAdapter[Body] = TypeAdapter(Body)
 TRANSPARENT_TYPES = frozenset({"image", "table", "chart", "code"})
 
 
@@ -154,12 +155,12 @@ def image_line(pdf: Path, path: str) -> str:
     return f"![]({published_link(pdf, path)})" if path else ""
 
 
-def piece(pdf: Path, block: TextBlock | PlainBlock | ListBlock | ImageBlock | ChartBlock | TableBlock | CodeBlock) -> str:
+def piece(pdf: Path, block: Body) -> str:
     """The Markdown of one body block, as the page-context spec's FR-018 states it."""
     match block:
         case TextBlock(text_level=None) | PlainBlock():
             lines = [block.text]
-        case TextBlock(text_level=level):
+        case TextBlock(text_level=int(level)):
             lines = [f"{'#' * level} {block.text}"]
         case ListBlock():
             lines = ["".join(f"{item}  \n" for item in block.list_items)]
@@ -242,7 +243,7 @@ def submit(client: MinerU, pdf: Path, data_id: str, receipt_file: Path) -> None:
     """Create a batch for PDF, keep its receipt in RECEIPT_FILE, then upload PDF to it."""
     try:
         batch = client.create_upload_batch([str(pdf)], model=MODEL_VERSION, file_params={str(pdf): FileParam(data_id=data_id)})
-    except (httpx.ConnectError, httpx.ConnectTimeout):
+    except httpx.ConnectError, httpx.ConnectTimeout:
         raise
     except httpx.TransportError as error:
         raise ExtractionError(f"the answer to the batch creation was lost, so its outcome is unknown; no file was sent ({error})") from error
@@ -381,7 +382,9 @@ def extract(pdf: Path, output: Path, api_base: str) -> None:
             except (ExtractionError, MinerUError, httpx.HTTPError) as error:
                 failures.append(f"pages {start + 1}-{stop}: {reason(error)}")
     if failures:
-        raise ExtractionError(f"{len(failures)} of {len(ranges)} chunks failed; the finished chunks are kept in {state} and a rerun extracts only the rest\n" + "\n".join(failures))
+        raise ExtractionError(
+            f"{len(failures)} of {len(ranges)} chunks failed; the finished chunks are kept in {state} and a rerun extracts only the rest\n" + "\n".join(failures)
+        )
     result = joined([(start, stop, chunk_result(directory)) for start, stop, directory in results])
     pages_markdown = page_bodies(pdf, result)
     artifacts = output / "artifacts"
