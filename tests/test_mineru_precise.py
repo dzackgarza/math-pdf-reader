@@ -64,6 +64,7 @@ class MinerU:
     upload_urls_expired: bool = False
     lose_first_batch_answer: bool = False
     refuse_token: bool = False
+    refuse_downloads: bool = False
     plugin: subprocess.Popen[str] | None = None
     submissions: list[str] = field(default_factory=list)
     uploads: set[str] = field(default_factory=set)
@@ -84,7 +85,7 @@ class MinerU:
         if batch not in self.uploads:
             assert self.first_upload == "killed before it lands", f"{batch} polled before its upload"
             return {"state": "waiting-file"}
-        return {"state": "done", "full_zip_url": f"{self.origin}/zip/{batch}"}
+        return {"state": "done", "full_zip_url": f"{self.origin}/zip/{batch}?signature=download-secret"}
 
 
 def handler(mineru: MinerU) -> type[BaseHTTPRequestHandler]:
@@ -137,8 +138,11 @@ def handler(mineru: MinerU) -> type[BaseHTTPRequestHandler]:
 
         def do_GET(self) -> None:
             if self.path.startswith("/zip/"):
-                batch = self.path.removeprefix("/zip/")
+                batch = self.path.removeprefix("/zip/").removesuffix("?signature=download-secret")
                 mineru.downloads[batch] += 1
+                if mineru.refuse_downloads:
+                    self.answer(403, b"Request has expired", "text/plain")
+                    return
                 if mineru.busy_first_download and mineru.downloads.total() == 1:
                     self.answer(503, b"busy", "text/plain")
                     return
@@ -284,6 +288,17 @@ def test_a_refused_upload_is_reported_without_its_signed_url(mineru: MinerU, tmp
     assert completed.returncode != 0
     assert "pages 1-10: HTTP 403 from 127.0.0.1: Request has expired" in completed.stderr
     assert "upload-secret" not in completed.stderr
+    assert len(mineru.submissions) == 1
+
+
+def test_a_refused_download_is_reported_without_its_signed_url(mineru: MinerU, tmp_path: Path) -> None:
+    mineru.refuse_downloads = True
+
+    completed = run_plugin(mineru, tmp_path / "output", tmp_path / "cache", TEN_PAGE_NOTES)
+
+    assert completed.returncode != 0
+    assert "pages 1-10: HTTP 403 from 127.0.0.1: Request has expired" in completed.stderr
+    assert "download-secret" not in completed.stderr
     assert len(mineru.submissions) == 1
 
 
