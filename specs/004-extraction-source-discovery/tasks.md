@@ -256,3 +256,27 @@ Paths: `src/pdfbucket_extractors/arxiv_source.py`, `server/src/store.rs`, `serve
 
 - [x] T085 [US3] Refuse a malformed single-file source in `unpack` in `src/pdfbucket_extractors/arxiv_source.py`, with one sentence and exit code 1, and report a single PostScript file as confirmed absence, per FR-003 and FR-009. Every case of `tests/test_arxiv_source.py` passes, and so does the malformed-source case of `tests/server-extractions.test.ts`. See Authoritative Extraction in `data-model.md` for the source artifact and the authored files.
 - [x] T086 [US2] Give `Store::record_metadata` in `server/src/store.rs` the provenance for which the metadata was looked up and refuse a write for another edition, and publish no metadata event for a superseded automatic lookup in `server/src/app.rs`, per FR-013 and FR-026. The promotion and annotation cases of `tests/server-titles.test.ts` pass.
+
+## Phase 14: Chunk extraction shared by the providers
+
+Issue [#65](https://github.com/dzackgarza/math-pdf-reader/issues/65). The regressions of commit 28a94a9 come first. The body of
+[zotero-library#20](https://github.com/dzackgarza/zotero-library/issues/20) is the source of what its commands need. This table states which parts #65 builds.
+
+| Sentence of zotero-library#20 | Part of #65 |
+|---|---|
+| "one provider-neutral chunk execution and recovery implementation at the existing extractor owner" | T087, T088, T089 |
+| "Keep the provider reusable without requiring the reader UI." | T087, T090 |
+| "Use the existing package's page range/split implementation with explicit provider-specific limits and the current single-file bypass semantics" | T087. The limits of the library stay in zotero-library. |
+| "scope completed results by all extraction-affecting options" | T087. The identity of a provider names its model; its other options are fixed. |
+| "Preserve the raw rich archive and unknown fields" | T087, T088, T089 |
+| "A reader run may continue independent failed chunks as it does today while Zotero can stop a failed provider… express this as explicit calling policy over the same execution mechanism" | T087. The choice of the library stays in zotero-library. |
+| "Preserve bounded operation deadlines, cancellation, auth/rate-limit diagnostics and per-PDF failure reporting." | T087, T088. The values of the library stay in zotero-library. |
+| "TOC-only extraction does not become a full paid extraction merely to satisfy a generic interface." | T090, access to Flash only |
+| "Keep only conversion between the shared provider's complete result and Zotero's artifact contract" | None: this conversion is in zotero-library. |
+
+- [X] T087 [US3] Add `src/pdfbucket_extractors/chunks.py`, and the range by mean page size and the unchanged single-range PDF to `pages.py`, per FR-027 to FR-031. Cover in `tests/test_chunks.py` the progress steps, the stop at the first failure, a new job in the same run, the refusal of an empty result, a named wait and its limit, a changed PDF, and the original bytes. See Stored Chunk Result in `data-model.md`.
+- [X] T088 [US3] Use it in `src/pdfbucket_extractors/mineru_precise.py`, per FR-022 to FR-031. Add to `tests/test_mineru_precise.py` the cases of a rate-limited batch creation, a batch that is still running at the time limit, an upload past its time limit, a batch creation that ends in a server error, and a failure text without a traceback. Every earlier case passes.
+- [X] T089 [US3] Use it in `src/pdfbucket_extractors/mistral_ocr.py`, per FR-027 to FR-030, SC-009. The cases of commit 28a94a9 pass. Add the cases of the stored answer, a named wait, equal output from new and stored chunks, and a failure text without the key or a signed URL to `tests/test_mistral_ocr.py`.
+- [X] T090 [US3] Add `src/pdfbucket_extractors/mineru_flash.py`, per FR-032, with `tests/test_mineru_flash.py` against a local service.
+- [X] T091 [US3] In `tests/server-extractions.test.ts`, run both long-document providers of the shipped commands through the server against local services: 210 pages with MinerU Precise and 1050 pages with Mistral OCR. Check the published Markdown, page index and artifacts, per FR-002, FR-024, FR-027 and SC-009.
+- [X] T092 [US3] State the shared extraction, the failure text and the Mistral behaviour in `docs/m4.md`, and the commands of this phase in `quickstart.md`.
