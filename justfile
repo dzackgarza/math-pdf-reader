@@ -160,19 +160,7 @@ _check-machine directory module config expected:
 
 [doc("Model-check the paper removal, replacement and extraction with their recovery (specs/010-transactional-store/Publication.tla) with TLC, with a 60-second bound.")]
 machine:
-    #!/usr/bin/env bash
-    set -euo pipefail
-    jar="$HOME/.cache/tla2tools/tla2tools-1.7.4.jar"
-    if [[ ! -f "$jar" ]]; then
-        mkdir -p "$(dirname "$jar")"
-        curl -sSfL -o "$jar" https://github.com/tlaplus/tlaplus/releases/download/v1.7.4/tla2tools.jar
-    fi
-    echo "936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050e88  $jar" | sha256sum -c --quiet
-    cd specs/010-transactional-store
-    meta=$(mktemp -d)
-    trap 'trash "$meta"' EXIT
-    timeout 60 java -Xmx1g -XX:+UseParallelGC -cp "$jar" tlc2.TLC -workers 2 -fp 0 -seed 0 -metadir "$meta/states" \
-        -config Publication.cfg Publication.tla
+    @just _check-machine specs/010-transactional-store Publication Publication 0
 
 [doc("Fail when code under src, server, desktop, plugins or scripts names a prior repo (mathread, zotero-gui, zotero-library, zotero-library-tools).")]
 [private]
