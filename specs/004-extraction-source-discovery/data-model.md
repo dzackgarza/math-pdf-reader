@@ -35,12 +35,14 @@ provider must be a configured OCR or document-structure extractor.
 ## Submission Receipt
 
 One chunk of one PDF at MinerU. It is in the user cache directory, under the SHA-256 of the
-PDF and the page range of the chunk. It is not part of the paper directory.
+PDF and the page range of the chunk. It is not part of the paper directory. Only the user can
+read it, because its URL is signed.
 
 | Field | Constraint |
 |---|---|
 | batch ID | Required; stored before the upload starts |
-| upload URL | Required; signed by MinerU, valid for 24 hours, never printed |
+| upload URL | Required; signed by MinerU, never printed |
+| upload URL expiry | Required; 24 hours after the request for the batch, the limit that [MinerU documents](https://mineru.net/doc/docs/index_en/#batch-file-upload-extract), because its answer names none |
 
 FR-022 states when a receipt is replaced. A successful extraction of the whole PDF removes
 its receipts and results.

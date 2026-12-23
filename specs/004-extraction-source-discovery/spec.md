@@ -204,8 +204,8 @@ action. Inspect each paper directory when enrichment ends.
   result is incomplete ([page-context spec](../005-assistant-page-context/spec.md), FR-021
   and FR-022), the run reports the failure and a later run submits the chunk again, unless
   the calling program chooses a new job in the same run (FR-031). When MinerU reports that the
-  batch waits for its file and the upload URL is refused as expired, the same run submits it
-  again. A batch that is not finished within the time limit is reported as still running,
+  batch waits for its file and the upload URL is past its stored expiry or is refused as
+  expired, the same run submits it again. A batch that is not finished within the time limit is reported as still running,
   and a later run queries it again.
 - **FR-023**: The MinerU Precise provider MUST repeat only the upload to the same URL,
   the batch query, the result download, and a batch creation that MinerU refused for a passing
@@ -267,7 +267,7 @@ action. Inspect each paper directory when enrichment ends.
   several candidates. No score threshold gates a candidate.
 
 ### Key Entities
-- **Submission Receipt**: The MinerU batch ID and upload URL of one chunk of one PDF.
+- **Submission Receipt**: The MinerU batch ID, upload URL and URL expiry of one chunk of one PDF.
 - **Stored Chunk Result**: The complete answer of a provider for one chunk of one PDF.
 - **Extraction Job**: Requested provider operation and status.
 - **Structured Extraction**: Source-backed paper text and metadata.
