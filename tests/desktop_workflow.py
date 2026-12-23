@@ -1935,6 +1935,9 @@ def tray() -> tuple[str, str, str, list[tuple[int, str]]]:
     return name, title["data"], menu["data"], menu_items(layout["data"][1])
 
 
+FOCUS_FAILURE = "//*[@role='alert'][contains(., 'could not focus its window')]"
+
+
 def test_a_capture_whose_window_gets_no_focus_reports_the_focus_failure_and_keeps_the_paper(
     app: webdriver.WebKitGTK, data_home: Path
 ) -> None:
@@ -1943,10 +1946,7 @@ def test_a_capture_whose_window_gets_no_focus_reports_the_focus_failure_and_keep
     WebDriverWait(app, 10).until(
         lambda d: (
             "could not focus its window. Click the window to focus it."
-            in d.find_element(
-                By.XPATH,
-                "//*[@role='alert'][contains(., 'could not focus its window')]",
-            ).text
+            in d.find_element(By.XPATH, FOCUS_FAILURE).text
         )
     )
     assert [item.name for item in (data_home / "pdf-bucket").rglob("*.pdf")] == [
@@ -1973,8 +1973,8 @@ def test_a_capture_with_the_window_hidden_shows_the_window_with_the_focus_and_re
             )
         )
         time.sleep(2 * SETTLE)
-        logs = (tmp_path / "state/pdf-bucket/logs").glob("*.log")
-        assert not any("could not focus its window" in log.read_text() for log in logs)
+        assert driver.execute_script("return document.hasFocus()") is True
+        assert driver.find_elements(By.XPATH, FOCUS_FAILURE) == []
 
 
 def test_the_tray_item_and_its_menu_name_math_pdf_reader(
