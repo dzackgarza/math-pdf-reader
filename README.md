@@ -70,6 +70,7 @@ The rule sets `focus_on_activate` for the bucket window only.
 
 Each run of the app writes `$XDG_STATE_HOME/pdf-bucket/logs/<start time>-<pid>.log` (`~/.local/state/pdf-bucket/logs` when `XDG_STATE_HOME` is unset). The app keeps the newest 30 runs.
 The file holds the timestamped stderr of the app and of its WebKit web and network processes. The journal gets the same lines without the timestamps.
+The `pdf-bucket:` lines hold every failure the app shows or records: refused and failed requests, extractions that failed, timed out or were rejected, Retrieve metadata, Add Folder files, the index export, and the app's own dialogs and start failures. WebKit's `CONSOLE` lines hold the failures the library shows.
 The `diag:` lines record:
 
 | Event | Lines |
