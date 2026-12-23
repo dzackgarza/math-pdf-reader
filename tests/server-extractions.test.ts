@@ -198,7 +198,7 @@ test("a malformed arXiv source is a visible failure that starts no OCR and keeps
     const refused = await paper();
     expect(refused.extraction.status).toBe("none");
     expect(refused.enrichmentFailure).toContain("arXiv");
-    expect(readdirSync(join(root, "paper"))).toEqual(["paper.pdf"]);
+    expect(readdirSync(join(root, "paper")).sort()).toEqual([".enrichment-error", "paper.pdf"]);
 
     published = complete;
     expect((await extract()).status).toBe(200);

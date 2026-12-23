@@ -221,13 +221,13 @@ and repository QC.
 - [X] T065 Report an extraction directory without `metadata.json` as an explicit unlabelled extraction state in `server/src/index.rs`, the library contract and `src/web/components/ExtractionRunner.tsx`, so the user re-runs the extraction. See Authoritative Extraction in `data-model.md` for source kind and authority.
 - [X] T066 Delete the page-to-extraction mapping that T059 left with no caller: `Store::locate` and `ExtractionLines` in `server/src/store.rs`, `src/pdfbucket/locate.py`, the `locate` command in `src/pdfbucket/cli.py`, and `tests/test_locate.py`, per Constitution III and T059 (partial).
 - [X] T067 Compare authors by normalized name (surname and initials, with case and diacritics folded) in `author_similarity` in `server/src/arxiv.rs`, so "J. Kollár" matches "János Kollár". The Source Candidate confidence and reasons fields in `data-model.md` describe the result.
-- [X] T068 Query arXiv by title terms instead of the exact phrase `ti:"<title>"` in `search_candidates` in `server/src/arxiv.rs`, and rank the candidates locally, so a captured title that differs in TeX markup, punctuation or subtitle still returns candidates, per FR-004 and the edge case "unusual mathematical notation" (partial).
+- [X] T068 Query arXiv by title terms instead of the exact phrase `ti:"<title>"` in `search_candidates` in `server/src/arxiv.rs`, and rank the candidates locally, so a captured title that differs in TeX markup, punctuation or subtitle still returns candidates, per FR-004 and the edge case "unusual mathematical notation" (partial). The Source Candidate confidence and reasons fields in `data-model.md` describe the result.
 - [X] T069 Make the SC-002 corpus test in `tests/server-sources.test.ts` use captured-style metadata (abbreviated, reordered or missing authors, TeX in titles, changed subtitles) and an Atom feed that also holds distractor entries. The test now searches with each paper's exact title and authors against a feed that holds only the 20 corpus entries. Per SC-002 (partial).
 - [X] T070 Report an arXiv API refusal (HTTP 429 or 503, with its `Retry-After`) or an unreachable API as a distinct upstream error that names arXiv and when to retry, and keep requests to the arXiv API at least 3 seconds apart, in `server/src/arxiv.rs` and the discovery controls in `src/web/components/InspectorPanel.tsx`. A refusal now shows as an `internal` error that contains the query URL. Per FR-017 (missing).
 - [X] T071 Replace `webkit2gtk-driver` with `webkitgtk-webdriver` in the `ci-setup` recipe in `justfile`. The CI image has no install candidate for the old package, so Push QC fails in setup and no QC gate runs. Per T039 and the constitution Development Workflow (partial).
 - [X] T072 Show the promoted paper's arXiv URL and historical capture URL in `src/web/components/InspectorPanel.tsx` on the one current item, per FR-019, FR-007 and FR-013 (missing).
 - [X] T073 Refuse discovery for a placeholder title with an explicit error that tells the user to set the title, in `search_candidates` in `server/src/arxiv.rs` and the discovery controls in `src/web/components/InspectorPanel.tsx`, per FR-018 (missing). The running library holds items titled "View PDF", "None" and bare file names.
-- [X] T074 Score title agreement alone when the capture has neither authors nor an abstract, per FR-004 and FR-006. Exercise title-only ranking in `tests/server-sources.test.ts`.
+- [X] T074 Score title agreement alone when the capture has neither authors nor an abstract, per FR-004 and FR-006. Exercise title-only ranking in `tests/server-sources.test.ts`. The Source Candidate confidence and reasons fields in `data-model.md` describe the result.
 
 ## Phase 11: Enrichment at capture and promotion
 
@@ -235,7 +235,7 @@ and repository QC.
 - [X] T076 [US4] Add a capture test in `tests/server-extractions.test.ts` that captures an arXiv fixture paper and a non-arXiv fixture paper, promotes a fixture arXiv match, takes no further action, and finds the complete extraction of each in its paper directory; run it to observe the failure, per FR-020 and SC-007.
 - [X] T077 [US4] Start enrichment from capture and from a successful promotion in the server so that T076 passes, with a failed enrichment visible on the item, per FR-020 and FR-003.
 - [X] T080 [US2] Exercise discovery with more than five valid feed entries and return every match, per FR-006.
-- [X] T079 [US3] Preserve unresolved references as written and keep the previous source when a subsequent request returns only a PDF.
+- [X] T079 [US3] Preserve unresolved references as written and keep the previous source when a subsequent request returns only a PDF. See Authoritative Extraction in `data-model.md` for the source artifact and the authored files.
 
 ## Phase 12: MinerU Precise on the official SDK
 
@@ -245,3 +245,14 @@ Issue [#67](https://github.com/dzackgarza/math-pdf-reader/issues/67). The regres
 - [X] T082 [US3] In the `dzackgarza/MinerU-Ecosystem` fork, make `create_upload_batch` and `upload_file` public in `sdk/python/src/mineru/client.py`, with `submit` built on them, per FR-021 and FR-022. Prove the request order there with a local HTTP server.
 - [X] T083 [US3] Pin the fork commit in `pyproject.toml` and `uv.lock`, and replace the MinerU client in `src/pdfbucket_extractors/mineru_precise.py` with the SDK, per FR-021 to FR-025. Remove the statement that a submission is a paid job. Every case of `tests/test_mineru_precise.py` passes.
 - [X] T084 [US3] State the SDK, the receipt and the published images in `docs/m4.md`.
+
+## Phase 13: Convergence of source and metadata editions
+
+Issue [#59](https://github.com/dzackgarza/math-pdf-reader/issues/59). The regressions of commit 10913e9 come first.
+
+### Unit 1: T085, T086
+
+Paths: `src/pdfbucket_extractors/arxiv_source.py`, `server/src/store.rs`, `server/src/titles.rs`, `server/src/app.rs`, `server/src/guesses.rs`, `server/src/library.rs`, `server/src/sources.rs`, `docs/m2.md`, `specs/004-extraction-source-discovery/`
+
+- [ ] T085 [US3] Refuse a malformed single-file source in `unpack` in `src/pdfbucket_extractors/arxiv_source.py`, with one sentence and exit code 1, and report a single PostScript file as confirmed absence, per FR-003 and FR-009. Every case of `tests/test_arxiv_source.py` passes, and so does the malformed-source case of `tests/server-extractions.test.ts`. See Authoritative Extraction in `data-model.md` for the source artifact and the authored files.
+- [ ] T086 [US2] Give `Store::record_metadata` in `server/src/store.rs` the provenance for which the metadata was looked up and refuse a write for another edition, and publish no metadata event for a superseded automatic lookup in `server/src/app.rs`, per FR-013 and FR-026. The promotion and annotation cases of `tests/server-titles.test.ts` pass.

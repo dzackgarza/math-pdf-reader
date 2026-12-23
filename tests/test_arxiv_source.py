@@ -104,8 +104,10 @@ def test_source_not_public_is_absent_but_other_http_403_is_a_download_error(
         b"<p>Sorry, the source for math/0007048v1 is not publicly available. This was the author's choice.</p></html>",
     )
     packages["math/0007049v1"] = (403, b"rate limit exceeded")
+    packages["math/0007050v1"] = gzip.compress(b"%!PS-Adobe-2.0\n%%Pages: 1\n/def {bind def} bind def\nshowpage\n")
     for identifier, expected_code, expected_message in [
         ("math/0007048v1", 2, "not publicly available"),
+        ("math/0007050v1", 2, "only PostScript"),
         ("math/0007049v1", 1, "403"),
     ]:
         directory = tmp_path / identifier.replace("/", "-")
@@ -162,7 +164,8 @@ def test_a_malformed_source_is_a_failure_and_not_a_confirmed_absence(
     done = extract(stored(tmp_path, "https://arxiv.org/pdf/2301.00005"), output, origin)
 
     assert done.returncode == 1, done.stderr
-    assert "ArxivSourceError" in done.stderr
+    assert "arXiv sent a damaged source package" in done.stderr
+    assert "Traceback" not in done.stderr
     assert list(output.iterdir()) == []
 
 

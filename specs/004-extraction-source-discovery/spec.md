@@ -106,6 +106,8 @@ action. Inspect each paper directory when enrichment ends.
   the provider received the answer. MinerU starts the extraction when the upload completes.
 - A run can stop before the PDF arrived, and the next run can start after the upload URL
   expired (24 hours).
+- arXiv may send a web page, a message or a cut file with a success status.
+- A metadata lookup for the captured PDF may end after the user promoted the paper.
 - Generic full-document text dumps produced by PDF text libraries are not extraction
   providers and cannot satisfy the structured-extraction requirement.
 
@@ -136,9 +138,14 @@ action. Inspect each paper directory when enrichment ends.
   in the paper directory using a true OCR or document-structure
   provider, such as a configured Mistral OCR or MinerU Flash provider.
   The source command reports confirmed absence with exit code 2 for an absent
-  archive, a PDF response, or a valid archive without TeX files. Other source
+  archive, a PDF or PostScript response, or a valid archive without TeX files. Other source
   failures, including HTTP refusals, timeouts and malformed archives, MUST
   remain visible failures and MUST NOT start OCR.
+  arXiv sends a source as a gzipped tar archive or as one gzipped TeX file. A reply is
+  malformed when it is a damaged archive, or a single file that is empty, binary, a web
+  page, or holds none of the TeX commands by which arXiv identifies a TeX file
+  ([research](research.md)). The failure says so in one sentence, and an earlier
+  complete source stays.
 - **FR-010**: Generic full-document output from tools such as `pdftotext` or PyMuPDF
   MUST NOT be accepted, stored, selected, or described as a structured extraction.
 - **FR-011**: Structured extraction MUST be stored with enough state for the
@@ -200,6 +207,12 @@ action. Inspect each paper directory when enrichment ends.
   of the PDF is finished.
 - **FR-025**: A failed MinerU Precise run MUST name the page range and the reason of every
   failed chunk. Its output MUST NOT contain an upload URL, a download URL or the token.
+
+- **FR-026**: Metadata that was looked up for one edition of a paper MUST NOT be written
+  after another PDF replaced that edition. An edition is identified by its embedded
+  provenance, so an annotation save keeps the edition. The lookup that the application
+  starts after a capture then ends without a message in the library, whatever Zotero
+  answered. A lookup that the user started answers with the reason.
 
 ## Open Questions
 

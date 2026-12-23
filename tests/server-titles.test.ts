@@ -1,5 +1,5 @@
 import { afterAll, expect, test } from "bun:test";
-import { copyFileSync, mkdtempSync, readFileSync } from "node:fs";
+import { copyFileSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { parseHTML } from "linkedom";
@@ -17,7 +17,6 @@ import {
   type Bucket,
   type BucketOptions,
   closedPortUrl,
-  EXTRACTIONS_MANIFEST,
   serveBucket,
   subscribeEvents,
 } from "./bucket";
@@ -59,13 +58,29 @@ const zotero = Bun.serve({
 });
 afterAll(() => zotero.stop(true));
 const zoteroDown = closedPortUrl();
+const extractionsManifest = join(mkdtempSync(join(tmpdir(), "pdf-bucket-manifest-")), "extractions.json");
+writeFileSync(
+  extractionsManifest,
+  JSON.stringify({
+    plugins: [
+      {
+        id: "source",
+        name: "arXiv source",
+        source_kind: "arxiv_latex",
+        authoritative: true,
+        command: ["pdfbucket-arxiv-source", "$pdf", "$output", zoteroDown],
+        accepted_inputs: [{ kind: "pdf", id: "pdf", label: "PDF", limits: [{ kind: "source", value: "arxiv" }] }],
+      },
+    ],
+  }),
+);
 const NOT_RUNNING = {
   status: "zotero_unavailable",
   message: "Zotero is not running: start Zotero",
 } as const;
 
 async function bucket(root: string, zoteroUrl: string, config?: BucketOptions["config"]) {
-  const app = await serveBucket({ root, zoteroUrl, extractionsManifest: EXTRACTIONS_MANIFEST, config });
+  const app = await serveBucket({ root, zoteroUrl, extractionsManifest, config });
   const events = await subscribeEvents(app);
   return { ...app, metadata: () => events.next("metadata", MetadataEventSchema) };
 }
@@ -275,8 +290,9 @@ test("an existing PDF's capture runs no Retrieve metadata", async () => {
   expect((await app.metadata()).key).toBe(third.key);
 });
 
-function heldZotero() {
-  const asked = Promise.withResolvers<string>();
+function heldZotero(answer: string, status = 200) {
+  const requests = [Promise.withResolvers<string>(), Promise.withResolvers<string>()];
+  let received = 0;
   const reply = Promise.withResolvers<void>();
   const server = Bun.serve({
     hostname: "127.0.0.1",
@@ -284,21 +300,26 @@ function heldZotero() {
     async fetch(request) {
       const headers = { "Content-Type": "application/json" };
       if (new URL(request.url).pathname === "/version") return new Response(version, { headers });
-      asked.resolve(ResolveRequestSchema.parse(await request.json()).url);
+      const { url } = ResolveRequestSchema.parse(await request.json());
+      requests[received++]?.resolve(url);
       await reply.promise;
-      return new Response(resolvedArxiv, { headers });
+      return new Response(answer, { status, headers });
     },
   });
   return {
     url: server.url.origin,
-    asked: asked.promise,
+    asked: requests[0].promise,
+    askedAgain: requests[1].promise,
     release: () => reply.resolve(),
     stop: () => server.stop(true),
   };
 }
 
-test("a Zotero reply for the old edition leaves a promoted paper's arXiv metadata in place", async () => {
-  const late = heldZotero();
+test.each([
+  ["a resolved", resolvedArxiv, 200, "error"],
+  ["an unidentified", unidentified, 422, "unidentified"],
+])("%s Zotero reply for the old edition leaves a promoted paper's arXiv metadata in place", async (_reply, answer, status, ownOutcome) => {
+  const late = heldZotero(answer, status);
   const publisher = Bun.serve({
     hostname: "127.0.0.1",
     port: 0,
@@ -330,6 +351,8 @@ test("a Zotero reply for the old edition leaves a promoted paper's arXiv metadat
     const { key } = await capture(app, lectureNotes, "notes.pdf", notes, "Notes on promotion, a draft");
     expect(await late.asked).toBe(notes);
     expect((await item(app, key)).title).toBe("Notes on promotion, a draft");
+    const ownRequest = app.request(`/api/items/${key}/metadata`, { method: "POST" });
+    expect(await late.askedAgain).toBe(notes);
     const search = await app.request(`/api/items/${key}/arxiv`, { method: "POST" });
     const { matches } = ArxivSearchResponseSchema.parse(await search.json());
     const promoted = await app.request(`/api/items/${key}/arxiv/promote`, {
@@ -345,15 +368,17 @@ test("a Zotero reply for the old edition leaves a promoted paper's arXiv metadat
     const bytes = await (await app.request(`/pdf/${key}.pdf`)).bytes();
 
     late.release();
-    const { outcome } = await app.metadata();
+    const { outcome } = RetrieveMetadataResponseSchema.parse(await (await ownRequest).json());
+    const next = await capture(app, arxivPdf, "2609.21174v1", arxiv, "View PDF");
 
+    expect((await app.metadata()).key).toBe(next.key);
     const listed = await item(app, key);
     expect(listed.title).toBe("Promotion Notes");
     expect(listed.authors).toEqual(["An Author"]);
     expect(listed.provenance).toEqual(edition.provenance);
     expect(await readerMeta(app, key, "citation_title")).toEqual(["Promotion Notes"]);
     expect(await (await app.request(`/pdf/${key}.pdf`)).bytes()).toEqual(bytes);
-    expect(outcome.status).toBe("error");
+    expect(outcome.status).toBe(ownOutcome);
   } finally {
     late.stop();
     publisher.stop(true);
@@ -362,7 +387,7 @@ test("a Zotero reply for the old edition leaves a promoted paper's arXiv metadat
 }, 30_000);
 
 test("a Zotero reply after an annotation save enriches the same edition and keeps the annotation", async () => {
-  const late = heldZotero();
+  const late = heldZotero(resolvedArxiv);
   const root = mkdtempSync(join(tmpdir(), "pdf-bucket-titles-"));
   const app = await bucket(root, late.url);
   const python = async (script: string, ...args: string[]) => {
