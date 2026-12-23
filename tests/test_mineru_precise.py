@@ -2,6 +2,7 @@ import io
 import json
 import os
 import re
+import signal
 import subprocess
 import sys
 import threading
@@ -11,6 +12,7 @@ from collections.abc import Iterator
 from dataclasses import dataclass, field
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from typing import Literal
 
 import pytest
 
@@ -56,16 +58,29 @@ class MinerU:
     result: Path = MINERU
     fail_first_batch_of: set[str] = field(default_factory=set)
     busy_first_poll: bool = False
+    busy_first_download: bool = False
+    first_upload: Literal["answered", "killed before it lands", "killed after it lands", "answer lost"] = "answered"
+    upload_urls_expired: bool = False
+    plugin: subprocess.Popen[str] | None = None
     submissions: list[str] = field(default_factory=list)
     uploads: set[str] = field(default_factory=set)
+    upload_requests: list[str] = field(default_factory=list)
     polls: Counter[str] = field(default_factory=Counter)
+    downloads: Counter[str] = field(default_factory=Counter)
+
+    def kill_plugin(self) -> None:
+        assert self.plugin is not None
+        self.plugin.kill()
+        self.plugin.wait()
 
     def batch_state(self, batch: str) -> dict[str, str]:
         data_id = self.submissions[int(batch.removeprefix("batch-"))]
         pages = data_id.split("-pages-")[1]
         if pages in self.fail_first_batch_of and self.submissions.count(data_id) == 1:
             return {"state": "failed", "err_msg": "file parsing failed"}
-        assert batch in self.uploads, f"{batch} polled before its upload"
+        if batch not in self.uploads:
+            assert self.first_upload == "killed before it lands", f"{batch} polled before its upload"
+            return {"state": "waiting-file"}
         return {"state": "done", "full_zip_url": f"{self.origin}/zip/{batch}"}
 
 
@@ -87,17 +102,36 @@ def handler(mineru: MinerU) -> type[BaseHTTPRequestHandler]:
             request = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
             batch = f"batch-{len(mineru.submissions)}"
             mineru.submissions.append(request["files"][0]["data_id"])
-            self.envelope({"batch_id": batch, "file_urls": [f"{mineru.origin}/upload/{batch}"]})
+            self.envelope({"batch_id": batch, "file_urls": [f"{mineru.origin}/upload/{batch}?signature=upload-secret"]})
 
         def do_PUT(self) -> None:
             assert "Authorization" not in self.headers
             body = self.rfile.read(int(self.headers["Content-Length"]))
             assert body.startswith(b"%PDF-")
-            mineru.uploads.add(self.path.removeprefix("/upload/"))
+            batch = self.path.removeprefix("/upload/").removesuffix("?signature=upload-secret")
+            mineru.upload_requests.append(batch)
+            first = len(mineru.upload_requests) == 1
+            if first and mineru.first_upload == "killed before it lands":
+                mineru.kill_plugin()
+                return
+            if mineru.upload_urls_expired and batch == "batch-0":
+                self.answer(403, b"Request has expired", "text/plain")
+                return
+            mineru.uploads.add(batch)
+            if first and mineru.first_upload == "killed after it lands":
+                mineru.kill_plugin()
+                return
+            if first and mineru.first_upload == "answer lost":
+                self.close_connection = True
+                return
             self.answer(200, b"", "text/plain")
 
         def do_GET(self) -> None:
             if self.path.startswith("/zip/"):
+                mineru.downloads[self.path.removeprefix("/zip/")] += 1
+                if mineru.busy_first_download and mineru.downloads.total() == 1:
+                    self.answer(503, b"busy", "text/plain")
+                    return
                 self.answer(200, result_zip(mineru.result), "application/zip")
                 return
             batch = self.path.removeprefix("/api/v4/extract-results/batch/")
@@ -126,13 +160,12 @@ def mineru() -> Iterator[MinerU]:
 
 def run_plugin(mineru: MinerU, output: Path, cache: Path, pdf: Path = LONG_NOTES) -> subprocess.CompletedProcess[str]:
     output.mkdir()
-    return subprocess.run(
-        [PLUGIN, pdf, output, f"{mineru.origin}/api/v4"],
-        env={**os.environ, "MINERU_API_TOKEN": "test-token", "XDG_CACHE_HOME": str(cache)},
-        capture_output=True,
-        text=True,
-        check=False,
-    )
+    command = [PLUGIN, pdf, output, f"{mineru.origin}/api/v4"]
+    env = {**os.environ, "MINERU_API_TOKEN": "test-token", "XDG_CACHE_HOME": str(cache)}
+    with subprocess.Popen(command, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True) as plugin:
+        mineru.plugin = plugin
+        stdout, stderr = plugin.communicate()
+    return subprocess.CompletedProcess(command, plugin.returncode, stdout, stderr)
 
 
 def test_a_failed_chunk_keeps_the_finished_chunk_and_a_rerun_submits_only_the_failed_one(mineru: MinerU, tmp_path: Path) -> None:
@@ -164,6 +197,79 @@ def test_a_transient_poll_failure_resumes_polling_the_submitted_batch(mineru: Mi
     assert len(mineru.submissions) == 2
     assert mineru.polls == {"batch-0": 2, "batch-1": 2}
     assert (tmp_path / "output" / "artifacts" / "layout.json").is_file()
+
+
+def test_a_transient_download_failure_does_not_submit_the_chunk_again(mineru: MinerU, tmp_path: Path) -> None:
+    mineru.busy_first_download = True
+
+    completed = run_plugin(mineru, tmp_path / "output", tmp_path / "cache", TEN_PAGE_NOTES)
+
+    assert completed.returncode == 0, completed.stderr
+    assert len(mineru.submissions) == 1
+    assert mineru.downloads == {"batch-0": 2}
+
+
+def test_a_lost_upload_answer_repeats_the_upload_to_the_same_batch(mineru: MinerU, tmp_path: Path) -> None:
+    mineru.first_upload = "answer lost"
+
+    completed = run_plugin(mineru, tmp_path / "output", tmp_path / "cache", TEN_PAGE_NOTES)
+
+    assert completed.returncode == 0, completed.stderr
+    assert len(mineru.submissions) == 1
+    assert mineru.upload_requests == ["batch-0", "batch-0"]
+
+
+def test_a_run_killed_after_its_upload_landed_resumes_that_batch(mineru: MinerU, tmp_path: Path) -> None:
+    mineru.first_upload = "killed after it lands"
+    cache = tmp_path / "cache"
+
+    first = run_plugin(mineru, tmp_path / "first", cache, TEN_PAGE_NOTES)
+
+    assert first.returncode == -signal.SIGKILL
+    assert mineru.uploads == {"batch-0"}
+
+    second = run_plugin(mineru, tmp_path / "second", cache, TEN_PAGE_NOTES)
+
+    assert second.returncode == 0, second.stderr
+    assert len(mineru.submissions) == 1
+    assert mineru.upload_requests == ["batch-0"]
+    assert anchors((tmp_path / "second" / "extraction.md").read_text()) == list(range(1, 11))
+
+
+def test_a_run_killed_before_its_upload_landed_uploads_to_that_batch(mineru: MinerU, tmp_path: Path) -> None:
+    mineru.first_upload = "killed before it lands"
+    cache = tmp_path / "cache"
+
+    first = run_plugin(mineru, tmp_path / "first", cache, TEN_PAGE_NOTES)
+
+    assert first.returncode == -signal.SIGKILL
+    assert mineru.uploads == set()
+
+    second = run_plugin(mineru, tmp_path / "second", cache, TEN_PAGE_NOTES)
+
+    assert second.returncode == 0, second.stderr
+    assert len(mineru.submissions) == 1
+    assert mineru.upload_requests == ["batch-0", "batch-0"]
+
+
+def test_a_batch_whose_upload_url_expired_unused_is_reported_and_the_next_run_submits_again(mineru: MinerU, tmp_path: Path) -> None:
+    mineru.first_upload = "killed before it lands"
+    mineru.upload_urls_expired = True
+    cache = tmp_path / "cache"
+    run_plugin(mineru, tmp_path / "first", cache, TEN_PAGE_NOTES)
+
+    second = run_plugin(mineru, tmp_path / "second", cache, TEN_PAGE_NOTES)
+
+    assert second.returncode != 0
+    assert "pages 1-10: HTTP 403 from 127.0.0.1: Request has expired" in second.stderr
+    assert "upload-secret" not in second.stderr
+    assert len(mineru.submissions) == 1
+
+    third = run_plugin(mineru, tmp_path / "third", cache, TEN_PAGE_NOTES)
+
+    assert third.returncode == 0, third.stderr
+    assert len(mineru.submissions) == 2
+    assert mineru.uploads == {"batch-1"}
 
 
 def test_each_page_gets_its_anchor_and_the_markdown_without_anchors_is_minerus_full_md(mineru: MinerU, tmp_path: Path) -> None:
