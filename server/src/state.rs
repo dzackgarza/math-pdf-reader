@@ -1,26 +1,30 @@
 use std::collections::BTreeSet;
 use std::sync::Arc;
+use std::time::Duration;
 
 use axum::body::Bytes;
 use axum::Json;
 use lockable::LockPool;
+use rusqlite::Transaction;
 use tokio::sync::{Notify, Semaphore};
 
 use crate::ai::Ai;
 use crate::config::{BucketConfig, THUMBNAIL_RENDERS};
 use crate::contract::{
-    from_json, BucketItem, BucketItemFile, Contract, ExportedItem, IndexExport, LibraryPayload,
-    LibraryPayloadUnreadableItem, MissingItem, Organization, ZoteroStatus,
+    from_json, BucketItem, BucketItemFile, Contract, ExportedItem, IndexExport, ItemFiling,
+    LibraryPayload, LibraryPayloadUnreadableItem, MissingItem, Organization, ZoteroStatus,
 };
+use crate::database::{Database, Publishing};
 use crate::error::{AppError, AppResult};
 use crate::events::Events;
 use crate::export::{concurrency, IndexExporter};
-use crate::index::{IndexedItem, LibraryIndex};
+use crate::index::{unreadable, Indexed, IndexedItem};
+use crate::legacy::Source;
 use crate::organization::{
-    filing_of, read_document, remove_item, remove_preferred_lineage, FilingLock, OrganizationStore,
+    filing_of, organization, read_document, removed_keys, stored_filing, unfiled,
 };
+use crate::python::Python;
 use crate::send::zotero_status;
-use crate::sessions::SessionStore;
 use crate::store::Store;
 use crate::zotero::ZoteroWriteApi;
 
@@ -29,12 +33,10 @@ pub type Shared = Arc<AppState>;
 pub struct AppState {
     pub config: BucketConfig,
     pub store: Store,
-    pub index: Arc<LibraryIndex>,
-    pub organizations: Arc<OrganizationStore>,
+    pub records: Arc<Database>,
     pub exporter: Arc<IndexExporter>,
     pub zotero: Arc<ZoteroWriteApi>,
     pub events: Events,
-    pub sessions: Arc<SessionStore>,
     pub ai: Ai,
     changed: Arc<Notify>,
     pub downloads: Semaphore,
@@ -45,22 +47,25 @@ pub struct AppState {
 
 impl AppState {
     pub fn new(config: BucketConfig) -> Shared {
-        let store = Store::configured(&config);
         let changed = Arc::new(Notify::new());
-        let index = Arc::new(LibraryIndex::new(store.clone()));
-        let organizations = Arc::new(OrganizationStore::new(store.clone(), Arc::clone(&changed)));
-        let sessions = Arc::new(SessionStore::new(&config.root, Arc::clone(&changed)));
-        let exporter = IndexExporter::start(
-            Arc::clone(&index),
-            Arc::clone(&organizations),
-            Arc::clone(&sessions),
-            config.index_export.clone(),
-            Arc::clone(&changed),
+        let python = Python::new(
+            config.python_bin.clone(),
+            config.process_env.clone(),
+            Duration::from_secs(config.app.store.command_timeout_seconds.get()),
         );
+        let records = Arc::new(Database::new(
+            config.root.clone(),
+            Source::Export(config.index_export.clone()),
+            python.clone(),
+            Arc::clone(&changed),
+        ));
+        let store = Store::new(Arc::clone(&records), python);
+        let exporter = Arc::new(IndexExporter::new(
+            store.clone(),
+            config.index_export.clone(),
+        ));
         Arc::new(Self {
-            index,
-            organizations,
-            sessions,
+            records,
             ai: Ai::new(&config),
             exporter,
             changed,
@@ -75,34 +80,27 @@ impl AppState {
         })
     }
 
+    pub(crate) fn changes(&self) -> Arc<Notify> {
+        Arc::clone(&self.changed)
+    }
+
     pub fn stored(&self) {
         self.changed.notify_one();
     }
 
-    pub async fn remove(&self, key: &str) -> AppResult<Organization> {
+    pub async fn remove(&self, key: &str) -> AppResult<()> {
         let _chat = self.ai.chats.lock().await;
-        let keys = [key.to_string()];
-        self.organizations.record_removal(&keys).await?;
-        if let Err(error) = self.store.remove(key).await {
-            self.organizations.withdraw_removal(&keys).await?;
-            return Err(error);
+        {
+            let publishing = self.records.publishing().await?;
+            self.store.remove(&publishing, key).await?;
         }
-        let organization = self
-            .organizations
-            .update(|org| remove_preferred_lineage(remove_item(org, key), key))
-            .await?;
-        self.ai.forget(key).await?;
-        Ok(organization)
+        self.ai.forget(key).await
     }
 
-    pub async fn held_keys(&self) -> AppResult<BTreeSet<String>> {
-        let locked = self.organizations.lock().await?;
-        self.held_keys_locked(&locked).await
-    }
-
-    pub async fn held_keys_locked(&self, _locked: &FilingLock<'_>) -> AppResult<BTreeSet<String>> {
-        let removed = self.organizations.removed().await?;
-        let filed = self.organizations.read().await?.items.into_keys();
+    pub async fn held_keys(&self, _publishing: &Publishing<'_>) -> AppResult<BTreeSet<String>> {
+        let (removed, filed) = self
+            .records
+            .read(|connection| Ok((removed_keys(connection)?, organization(connection)?.items)))?;
         let exported = match read_document::<IndexExport>(self.exporter.export_file()).await? {
             Some(index) => index
                 .items
@@ -111,29 +109,14 @@ impl AppState {
                 .collect(),
             None => Vec::new(),
         };
-        let library = self.index.library().await?;
-        let present: BTreeSet<String> =
-            library
-                .items
-                .iter()
-                .map(|item| item.stored.key.to_string())
-                .chain(library.unreadable.iter().filter_map(|item| {
-                    crate::layout::pdf_key(&item.file).map(|key| key.to_string())
-                }))
-                .collect();
-        let promoted = self.index.missing_promotions(&present).await?;
-        if let Some(unreadable) = promoted.unreadable.first() {
-            return Err(AppError::store_failed(format!(
-                "{}: {}",
-                unreadable.file, unreadable.message
-            )));
-        }
+        let library = self.store.library().await?;
         Ok(filed
+            .into_keys()
             .map(|key| key.to_string())
             .chain(exported)
             .chain(
-                promoted
-                    .items
+                library
+                    .missing
                     .into_iter()
                     .map(|item| item.stored.key.to_string()),
             )
@@ -146,28 +129,11 @@ impl AppState {
     }
 
     pub async fn require(&self, key: &str) -> AppResult<IndexedItem> {
-        let parsed = crate::layout::Key::parse(key).ok_or_else(|| AppError::unknown_item(key))?;
-        let library = self.store.library().await?;
-        if let Some(item) = library
-            .items
-            .into_iter()
-            .find(|item| item.stored.key.as_str() == key)
-        {
-            return Ok(item);
+        match self.store.lookup(key).await? {
+            Some(Indexed::Item(item)) => Ok(*item),
+            Some(Indexed::Unreadable(file)) => Err(unreadable(&file)),
+            None => Err(AppError::unknown_item(key)),
         }
-        let pdf = crate::layout::pdf_path(std::path::Path::new(""), &parsed);
-        if let Some(file) = library
-            .unreadable
-            .into_iter()
-            .find(|file| std::path::Path::new(&file.file) == pdf)
-        {
-            return Err(AppError::api(
-                axum::http::StatusCode::UNPROCESSABLE_ENTITY,
-                crate::contract::ApiErrorErrorKind::UnreadablePdf,
-                format!("{}: {}", file.file, file.message),
-            ));
-        }
-        Err(AppError::unknown_item(key))
     }
 
     pub async fn missing(
@@ -188,7 +154,14 @@ impl AppState {
             items: library
                 .items
                 .iter()
-                .map(|entry| bucket_item(entry, &organization))
+                .map(|entry| {
+                    let filing = filing_of(
+                        &organization,
+                        &entry.stored.key,
+                        &entry.stored.provenance.captured_at,
+                    );
+                    bucket_item(entry, filing)
+                })
                 .collect::<AppResult<_>>()?,
             missing: missing.into_iter().map(|(_, shown)| shown).collect(),
             unreadable: library
@@ -210,31 +183,47 @@ impl AppState {
     }
 
     pub async fn payload(&self) -> AppResult<LibraryPayload> {
-        self.payload_of(self.organizations.read().await?).await
+        self.payload_of(self.records.read(organization)?).await
     }
 
     pub async fn change(
         &self,
-        update: impl FnOnce(Organization) -> AppResult<Organization>,
+        update: impl FnOnce(&Transaction<'_>) -> AppResult<()>,
     ) -> AppResult<Json<LibraryPayload>> {
-        let organization = self.organizations.try_update(update).await?;
+        let organization = self.records.write(|transaction| {
+            update(transaction)?;
+            organization(transaction)
+        })?;
         Ok(Json(self.payload_of(organization).await?))
     }
 
     pub async fn change_items(
         &self,
         items: &[&str],
-        update: impl FnOnce(Organization) -> AppResult<Organization>,
+        update: impl FnOnce(&Transaction<'_>) -> AppResult<()>,
     ) -> AppResult<Json<LibraryPayload>> {
-        let organization = self.organizations.update_items(items, update).await?;
-        Ok(Json(self.payload_of(organization).await?))
+        self.change(|transaction| {
+            self.store.require_all(items)?;
+            update(transaction)
+        })
+        .await
+    }
+
+    pub fn filing(&self, indexed: &IndexedItem) -> AppResult<ItemFiling> {
+        let filed = self
+            .records
+            .read(|connection| stored_filing(connection, &indexed.stored.key))?;
+        Ok(filed.unwrap_or_else(|| unfiled(&indexed.stored.provenance.captured_at)))
+    }
+
+    pub fn item(&self, indexed: &IndexedItem) -> AppResult<BucketItem> {
+        bucket_item(indexed, self.filing(indexed)?)
     }
 }
 
-pub fn bucket_item(indexed: &IndexedItem, organization: &Organization) -> AppResult<BucketItem> {
+fn bucket_item(indexed: &IndexedItem, filing: ItemFiling) -> AppResult<BucketItem> {
     let stored = &indexed.stored;
     let provenance = &stored.provenance;
-    let filing = filing_of(organization, &stored.key, &provenance.captured_at);
     let zotero: ZoteroStatus =
         zotero_status(filing.zotero.as_ref(), &indexed.extraction, &filing.notes);
     Ok(BucketItem {

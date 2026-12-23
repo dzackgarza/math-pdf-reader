@@ -44,7 +44,7 @@ export type ZoteroStub = {
   items: Map<string, ZoteroItem>;
   standalone: ZoteroChild[];
   selection: Selection;
-  refuse: ((request: ZoteroRequest) => Response | null) | null;
+  refuse: ((request: ZoteroRequest) => Response | Promise<Response> | null) | null;
   children(itemKey: string): ZoteroChild[];
   writes(): string[];
   stop(): void;
@@ -300,7 +300,7 @@ export function zoteroStub(): ZoteroStub {
         body: incoming.method === "POST" ? await incoming.json() : null,
       };
       stub.requests.push(request);
-      const refused = stub.refuse?.(request) ?? null;
+      const refused = (await stub.refuse?.(request)) ?? null;
       if (refused !== null) return refused;
       if (request.method === "GET" && url.pathname === "/version") {
         return new Response(VERSION, { headers: { "Content-Type": "application/json" } });

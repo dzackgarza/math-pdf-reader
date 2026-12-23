@@ -10,6 +10,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { closedPortUrl, EXTRACTIONS_MANIFEST, serveBucket } from "./bucket";
+import { documentsIn } from "./store";
 
 function bucket(root: string) {
   return serveBucket({
@@ -36,7 +37,7 @@ test("status reports a ready storage contract for an existing writable root", as
     index_export: expect.objectContaining({ file: app.indexExport }),
     extensions: { chrome: null, firefox: null },
   });
-  expect(readdirSync(root)).toEqual([]);
+  expect(documentsIn(root)).toEqual([]);
 });
 
 test("status reports a missing root as not ready without creating it", async () => {
@@ -84,7 +85,6 @@ test("status answers a failed check of the root with the operating system's erro
   const response = await app.request("/status");
 
   expect(response.status).toBe(500);
-  // ELOOP is errno 40 on Linux: the message carries the operating system's own answer.
   expect(await response.json()).toEqual({
     error: { kind: "storage_check_failed", message: expect.stringContaining("(os error 40)") },
   });

@@ -21,7 +21,7 @@ use crate::config::{BucketConfig, ProcessEnv, URI_COMPONENT};
 use crate::contract::{AiSession, AiSessionRequest, ApiErrorErrorKind, Provenance, Reading};
 use crate::error::{AppError, AppResult};
 use crate::layout::{self, Key};
-use crate::state::{bucket_item, parse_body, Shared};
+use crate::state::{parse_body, Shared};
 use crate::store::write_file;
 
 const STARTUP_POLL: Duration = Duration::from_millis(200);
@@ -510,7 +510,7 @@ async fn open_session(
     let bucket_origin = origin(&headers)?;
     let password = ai.running(&bucket_origin).await?;
     let _one = ai.chats.lock().await;
-    let _paper = state.organizations.lock().await?;
+    let _paper = state.records.publishing().await?;
     let indexed = state.require(&key).await?;
     let title = indexed.stored.title.text.to_string();
     let parsed = Key::parse(&key).expect("an indexed key is a key");
@@ -560,7 +560,7 @@ async fn page_lines(root: &FsPath, key: &Key, page: u32) -> AppResult<Option<Pag
 
 async fn shown(state: &Shared, key: &str) -> AppResult<Option<(u32, String)>> {
     let indexed = state.require(key).await?;
-    let item = bucket_item(&indexed, &state.organizations.read().await?)?;
+    let item = state.item(&indexed)?;
     let Reading::Viewed {
         page,
         pages,
@@ -643,7 +643,7 @@ pub async fn announce_view(
     #[cfg(feature = "arxiv-fixtures")]
     selected_edition_gate("PDF_BUCKET_TEST_AI_PAGE_SELECTED").await?;
     let _one = ai.chats.lock().await;
-    let _paper = state.organizations.lock().await?;
+    let _paper = state.records.publishing().await?;
     let (_, chats) = ai.chat_file().await?;
     let Some(record) = chats.get(key) else {
         return Ok(());

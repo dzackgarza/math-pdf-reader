@@ -7,7 +7,6 @@ import {
   readdirSync,
   readFileSync,
   renameSync,
-  rmdirSync,
   watch,
   writeFileSync,
 } from "node:fs";
@@ -33,10 +32,10 @@ import { recoveryCases } from "./fixtures/recovery-cases";
 import {
   listItems,
   readIndexExport,
+  onRecords,
   readOrganization,
+  recordLineage,
   recordMetadata,
-  unfiled,
-  writeOrganization,
 } from "./store";
 
 setDefaultTimeout(30_000);
@@ -194,6 +193,11 @@ async function waitForFile(path: string) {
     await Bun.sleep(10);
   }
 }
+
+const workingDirectories = (root: string) =>
+  readdirSync(root).filter((name) =>
+    /^\.(replacement|linked-retired|promotion)-/.test(name),
+  );
 
 async function discoveredCandidate(
   root: string,
@@ -606,7 +610,7 @@ test("explicit retry consolidates a linked legacy arXiv pair", async () => {
   expect(existsSync(join(root, preferredKey))).toBe(false);
 });
 
-test.each(["BEFORE", "AFTER"] as const)(
+test.each(["BEFORE", "AFTER", "RECORDED"] as const)(
   "interrupted legacy linked replacement %s keeps filing and recovers its active papers",
   async (phase) => {
     served.set("/pdf/1234.5678v1", problemSet);
@@ -679,12 +683,9 @@ test.each(["BEFORE", "AFTER"] as const)(
       ).status,
     ).toBe(200);
     const preferred = await item("linked-preferred");
-    const organization = readOrganization(root);
-    organization.items["linked-preferred"] = {
-      ...unfiled(preferred.provenance),
-      sourceLineage: preferred.sourceLineage,
-    };
-    writeOrganization(root, organization);
+    if (preferred.sourceLineage === undefined)
+      throw new Error("the preferred paper names no lineage");
+    recordLineage(root, "linked-preferred", preferred.sourceLineage);
     const deadline = Date.now() + 10_000;
     while (
       !readIndexExport(exportFile)?.items.some(
@@ -728,7 +729,8 @@ test.each(["BEFORE", "AFTER"] as const)(
       );
       if (phase === "BEFORE") expect(currentBytes).toEqual(originalBytes);
       else expect(currentBytes).not.toEqual(originalBytes);
-      if (phase === "AFTER") {
+      expect(workingDirectories(root)).toEqual([]);
+      if (phase !== "BEFORE") {
         expect(recovered.items[0]?.provenance.pdf_url).toBe(candidate.pdfUrl);
         expect(recovered.missing.map((entry) => entry.key)).not.toContain(
           "linked-preferred",
@@ -825,13 +827,7 @@ test("promotion lineage is recoverable from the preferred PDF without the filing
     candidate,
   );
   const promoted = ArxivPromotionResponseSchema.parse(await response.json());
-  const away = mkdtempSync(join(tmpdir(), "pdf-bucket-filing-away-"));
-  if (existsSync(join(root, "organization.json"))) {
-    renameSync(
-      join(root, "organization.json"),
-      join(away, "organization.json"),
-    );
-  }
+  onRecords(root, (records) => records.run("DELETE FROM filings"));
   expect((await item("lineage-original")).sourceLineage).toEqual(
     promoted.sourceLineage,
   );
@@ -979,7 +975,7 @@ test("rebuilding a lost preferred PDF restores its lineage", async () => {
   );
 }, 60_000);
 
-test("deleting a preferred item removes its retained promotion record", async () => {
+test("a deleted preferred item leaves no promotion record", async () => {
   served.set("/pdf/1234.5678v1", problemSet);
   const config = loadAppConfig(CONFIG_PATH);
   const localArxiv = {
@@ -1017,7 +1013,7 @@ test("deleting a preferred item removes its retained promotion record", async ()
   );
 });
 
-test("forgetting a missing preferred item removes its retained promotion record", async () => {
+test("a forgotten preferred item leaves no promotion record", async () => {
   served.set("/pdf/1234.5678v1", problemSet);
   const config = loadAppConfig(CONFIG_PATH);
   const localArxiv = {
@@ -1155,59 +1151,6 @@ test("a preferred PDF with inconsistent lineage is reported without hiding other
       message: "inconsistent embedded source lineage",
     },
   ]);
-});
-
-test("a damaged promotion recovery record does not hide other papers", async () => {
-  served.set("/pdf/1234.5678v1", problemSet);
-  const config = loadAppConfig(CONFIG_PATH);
-  const localArxiv = {
-    ...config,
-    arxiv: {
-      api_url: at("/api/query"),
-      abs_url: at("/abs/"),
-      pdf_url: at("/pdf/"),
-      e_print_url: at("/e-print/"),
-      request_interval_seconds: 0,
-    },
-  };
-  const { root, request, capture, library } = await bucket(null, localArxiv);
-  await capture(
-    lectureNotes,
-    "damaged-anchor-original",
-    at("/notes/damaged.pdf"),
-  );
-  const candidate = await discoveredCandidate(
-    root,
-    "damaged-anchor-original",
-    request,
-  );
-  const promoted = ArxivPromotionResponseSchema.parse(
-    await (
-      await request(
-        "POST",
-        "/api/items/damaged-anchor-original/arxiv/promote",
-        candidate,
-      )
-    ).json(),
-  );
-  const prefix = `.promotion-${Buffer.from(promoted.key).toString("hex")}-`;
-  const directory = readdirSync(root).find((name) => name.startsWith(prefix));
-  if (directory === undefined)
-    throw new Error("promotion record was not created");
-  const away = mkdtempSync(join(tmpdir(), "pdf-bucket-damaged-anchor-"));
-  renameSync(
-    join(root, promoted.key, `${promoted.key}.pdf`),
-    join(away, `${promoted.key}.pdf`),
-  );
-  renameSync(join(root, directory, "source.pdf"), join(away, "anchor.pdf"));
-  writeFileSync(join(root, directory, "source.pdf"), "not a PDF");
-  const result = await library();
-  expect(result.items).toEqual([]);
-  expect(
-    result.unreadable.some(
-      (entry) => entry.file === join(root, directory, "source.pdf"),
-    ),
-  ).toBe(true);
 });
 
 test("a failed preferred-source fetch leaves the original item usable", async () => {
@@ -1394,14 +1337,7 @@ test("filing read failure prevents publication of a preferred item", async () =>
   const { root, request, capture, library } = await bucket(null, localArxiv);
   await capture(lectureNotes, "rollback", at("/notes/rollback.pdf"));
   const candidate = await discoveredCandidate(root, "rollback", request);
-  const filing = join(root, "organization.json");
-  const away = join(
-    mkdtempSync(join(tmpdir(), "pdf-bucket-filing-away-")),
-    "organization.json",
-  );
-  const present = existsSync(filing);
-  if (present) renameSync(filing, away);
-  mkdirSync(filing);
+  onRecords(root, (records) => records.run("ALTER TABLE filings RENAME TO filings_away"));
   try {
     const response = await request(
       "POST",
@@ -1410,8 +1346,7 @@ test("filing read failure prevents publication of a preferred item", async () =>
     );
     expect(response.status).toBeGreaterThanOrEqual(500);
   } finally {
-    rmdirSync(filing);
-    if (present) renameSync(away, filing);
+    onRecords(root, (records) => records.run("ALTER TABLE filings_away RENAME TO filings"));
   }
   expect((await library()).items.map((item) => item.id)).toEqual(["rollback"]);
 });
@@ -1557,7 +1492,68 @@ test("replacement does not overwrite a PDF changed by another writer", async () 
   writeFileSync(`${gate}.release`, "release");
   expect((await promotion).status).toBeGreaterThanOrEqual(500);
   expect(readFileSync(target)).toEqual(changed);
+  expect(workingDirectories(root)).toEqual([]);
 });
+
+test.each(["BEFORE", "AFTER"] as const)(
+  "a PDF answer at %s of a replacement has the bytes, entity tag and edition of one version",
+  async (phase) => {
+    served.set("/pdf/1234.5678v1", problemSet);
+    const config = loadAppConfig(CONFIG_PATH);
+    const localArxiv = {
+      ...config,
+      arxiv: {
+        api_url: at("/api/query"),
+        abs_url: at("/abs/"),
+        pdf_url: at("/pdf/"),
+        e_print_url: at("/e-print/"),
+        request_interval_seconds: 0,
+      },
+    };
+    const gate = join(mkdtempSync(join(tmpdir(), "pdf-bucket-gate-")), "gate");
+    const { root, request, capture } = await bucket(
+      null,
+      localArxiv,
+      EXTRACTIONS_MANIFEST,
+      { [`PDF_BUCKET_TEST_PROMOTION_${phase}`]: gate },
+    );
+    await capture(lectureNotes, "versions", at("/notes/versions.pdf"));
+    const candidate = await discoveredCandidate(root, "versions", request);
+    const answered = async () => {
+      const response = await request("GET", "/pdf/versions.pdf");
+      expect(response.status).toBe(200);
+      const edition = response.headers.get("x-pdf-edition");
+      if (edition === null) throw new Error("the PDF answer has no edition");
+      return {
+        bytes: Buffer.from(await response.arrayBuffer()),
+        tag: response.headers.get("etag"),
+        pdfUrl: JSON.parse(Buffer.from(edition, "base64url").toString("utf8"))
+          .pdf_url,
+      };
+    };
+    const old = await answered();
+    const promotion = request(
+      "POST",
+      "/api/items/versions/arxiv/promote",
+      candidate,
+    );
+    await waitForFile(`${gate}.ready`);
+    const during = await answered();
+    writeFileSync(`${gate}.release`, "release");
+    expect((await promotion).status).toBe(200);
+    const replaced = await answered();
+
+    expect(old.pdfUrl).toBe(at("/notes/versions.pdf"));
+    expect(replaced.pdfUrl).toBe(candidate.pdfUrl);
+    expect(replaced.tag).not.toBe(old.tag);
+    expect(during).toEqual(phase === "BEFORE" ? old : replaced);
+    expect(during.bytes).toEqual(
+      phase === "BEFORE"
+        ? old.bytes
+        : readFileSync(join(root, "versions", "versions.pdf")),
+    );
+  },
+);
 
 test("library reads during promotion see only complete representations", async () => {
   served.set("/pdf/1234.5678v1", problemSet);
@@ -1679,7 +1675,7 @@ test.each(["BEFORE", "AFTER"] as const)(
   60_000,
 );
 
-test.each(["CREATED", "PENDING", "BEFORE", "AFTER"] as const)(
+test.each(["CREATED", "PENDING", "BEFORE", "AFTER", "RECORDED"] as const)(
   "an interrupted %s replacement recovers its paper and cleans its staging directory",
   async (phase) => {
     served.set("/pdf/1234.5678v1", problemSet);
@@ -1757,7 +1753,10 @@ test.each(["CREATED", "PENDING", "BEFORE", "AFTER"] as const)(
       expect(readFileSync(join(document, "catalog.txt"), "utf8")).toBe(
         "independent paper data",
       );
-      if (phase === "AFTER") {
+      if (phase === "AFTER" || phase === "RECORDED") {
+        expect(library.items[0]?.sourceLineage?.preferredKey).toBe(
+          "cleanup-original",
+        );
         expect(library.items[0]?.provenance.pdf_url).toBe(candidate.pdfUrl);
         expect(
           readFileSync(join(document, "cleanup-original.pdf")),

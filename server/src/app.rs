@@ -30,8 +30,9 @@ use crate::events;
 use crate::export::concurrency;
 use crate::imports::{find_pdf_at, folder_upload, pdf_names_in_folder, FolderFile};
 use crate::library::entity_tag;
+use crate::organization::{preferences, withdraw_removed};
 use crate::reader::{pdf_url_path, reader_page, reader_url_path};
-use crate::state::{bucket_item, parse_body, Shared};
+use crate::state::{parse_body, Shared};
 use crate::store::{stage, stage_file, Captured, StageFailure, Upload};
 use crate::titles::retrieve_metadata;
 use crate::{
@@ -50,12 +51,23 @@ pub fn origin(headers: &HeaderMap) -> AppResult<String> {
 }
 
 pub(crate) async fn store(state: &Shared, origin: &str, upload: &Upload) -> AppResult<Captured> {
-    let captured = state
-        .store
-        .capture(upload, &state.held_keys().await?)
-        .await?;
+    let captured = match state.store.already(upload).await? {
+        Some(captured) => captured,
+        None => {
+            let held = {
+                let publishing = state.records.publishing().await?;
+                state.held_keys(&publishing).await?
+            };
+            state.store.capture(upload, &held).await?
+        }
+    };
     if !captured.existing {
-        state.organizations.claim(&captured.item.key).await?;
+        #[cfg(feature = "arxiv-fixtures")]
+        crate::store::blocking(|| crate::store::test_gate("PDF_BUCKET_TEST_CAPTURE_PLACED"))
+            .await?;
+        state
+            .records
+            .transact(|transaction| withdraw_removed(transaction, &captured.item.key))?;
         crate::extractions::start_enrichment(state, &captured.item);
     }
     state.stored();
@@ -411,14 +423,11 @@ async fn pdf(
     let Some(key) = file.strip_suffix(".pdf") else {
         return Err(AppError::unknown_item(&file));
     };
-    let locked = state.organizations.lock().await?;
-    let indexed = state.require(key).await?;
     let Some(opened) = state.store.open(key).await? else {
         return Err(AppError::unknown_item(key));
     };
     let edition = base64::engine::general_purpose::URL_SAFE_NO_PAD
-        .encode(serde_json::to_vec(&indexed.stored.provenance)?);
-    drop(locked);
+        .encode(serde_json::to_vec(&opened.provenance)?);
     let body = KnownSize::file(opened.file).await?;
     let ranged = Ranged::new(range.map(|TypedHeader(range)| range), body);
     Ok((
@@ -446,9 +455,9 @@ async fn read(
     let Some(indexed) = state.indexed(&key).await? else {
         return Err(AppError::unknown_item(&key));
     };
-    let organization = state.organizations.read().await?;
-    let item = bucket_item(&indexed, &organization)?;
-    let page = reader_page(&item, &origin(&headers)?, &organization.preferences);
+    let item = state.item(&indexed)?;
+    let preferences = state.records.read(preferences)?;
+    let page = reader_page(&item, &origin(&headers)?, &preferences);
     Ok(Html(page).into_response())
 }
 

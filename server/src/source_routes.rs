@@ -1,5 +1,3 @@
-//! Routes for an item's sources: its mirrors, checking its PDF URL and mirrors, and rebuilding a
-//! PDF the store has lost.
 use std::collections::{BTreeMap, HashMap};
 
 use axum::body::Bytes;
@@ -16,7 +14,7 @@ use crate::contract::{
 use crate::error::{AppError, AppResult};
 use crate::export::recoverable;
 use crate::index::IndexedItem;
-use crate::organization::{add_mirror, filing, record_source_checks, remove_mirror};
+use crate::organization::{add_mirror, record_source_checks, remove_mirror, stored_filing};
 use crate::sources::{check_source, rebuild_item};
 use crate::state::{parse_body, Shared};
 
@@ -31,18 +29,15 @@ async fn checked(state: &Shared, url: &str, original_sha256: &str) -> crate::con
     check_source(url, original_sha256, &state.config.app.rebuild).await
 }
 
-// Checks the PDF URL and every mirror, each download taking a slot of the shared limit.
 async fn verify_item(state: &Shared, indexed: &IndexedItem) -> AppResult<()> {
     let key = indexed.stored.key.to_string();
     let provenance = &indexed.stored.provenance;
-    let mirrors: Vec<String> = match filing(&state.organizations.read().await?, &key) {
-        Some(filed) => filed
-            .mirrors
-            .iter()
-            .map(|mirror| mirror.url.clone())
-            .collect(),
-        None => Vec::new(),
-    };
+    let mirrors: Vec<String> = state
+        .filing(indexed)?
+        .mirrors
+        .into_iter()
+        .map(|mirror| mirror.url)
+        .collect();
     let (source_check, mirror_checks) = futures::join!(
         checked(state, &provenance.pdf_url, &provenance.original_sha256),
         join_all(mirrors.iter().map(|url| async {
@@ -54,19 +49,10 @@ async fn verify_item(state: &Shared, indexed: &IndexedItem) -> AppResult<()> {
     );
     let by_url: BTreeMap<String, _> = mirror_checks.into_iter().collect();
     let captured_at = provenance.captured_at.clone();
-    state
-        .organizations
-        .update_items(&[&key], |org| {
-            Ok(record_source_checks(
-                org,
-                &key,
-                &captured_at,
-                source_check,
-                &by_url,
-            ))
-        })
-        .await?;
-    Ok(())
+    state.records.write(|transaction| {
+        state.store.require_all(&[&key])?;
+        record_source_checks(transaction, &key, &captured_at, &source_check, &by_url)
+    })
 }
 
 async fn verify(State(state): State<Shared>, Path(key): Path<String>) -> Payload {
@@ -94,8 +80,8 @@ async fn add(State(state): State<Shared>, Path(key): Path<String>, body: Bytes) 
         Err(error) => return Err(AppError::invalid(format!("{}: {error}", request.url))),
     }
     state
-        .change_items(&[&key], |org| {
-            Ok(add_mirror(org, &key, &request.url, &Timestamp::now()))
+        .change_items(&[&key], |transaction| {
+            add_mirror(transaction, &key, &request.url, &Timestamp::now())
         })
         .await
 }
@@ -113,9 +99,12 @@ async fn remove(
     Path(key): Path<String>,
     Query(query): Query<HashMap<String, String>>,
 ) -> Payload {
-    let org = state.organizations.read().await?;
+    let filing = state
+        .records
+        .read(|connection| stored_filing(connection, &key))?;
     let mirrored = |url: &String| {
-        filing(&org, &key)
+        filing
+            .as_ref()
             .is_some_and(|filed| filed.mirrors.iter().any(|mirror| &mirror.url == url))
     };
     let url = match query.get("url") {
@@ -124,13 +113,12 @@ async fn remove(
         None => return Err(unknown_mirror(&key, "(none named)")),
     };
     state
-        .change_items(&[&key], |org| {
-            Ok(remove_mirror(org, &key, &url, &Timestamp::now()))
+        .change_items(&[&key], |transaction| {
+            remove_mirror(transaction, &key, &url, &Timestamp::now())
         })
         .await
 }
 
-/// The items the index export holds whose PDF the store has lost, read once.
 async fn lost(state: &Shared) -> AppResult<Vec<ExportedItem>> {
     let indexed = state.store.items().await?;
     Ok(state
@@ -141,7 +129,6 @@ async fn lost(state: &Shared) -> AppResult<Vec<ExportedItem>> {
         .collect())
 }
 
-// Rebuilds one lost item; a restored PDF rewrites the index export.
 async fn rebuild_lost(state: &Shared, item: &ExportedItem) -> RebuildOutcome {
     let outcome = rebuild_item(&state.store, &recoverable(item), &state.config.app.rebuild).await;
     if let RebuildOutcome::Restored { .. } = outcome {
@@ -165,8 +152,6 @@ async fn rebuild(
     Ok(Json(rebuild_lost(&state, item).await))
 }
 
-/// Every lost item's outcome, each download taking a slot of the shared limit; one item's
-/// failure is that item's outcome and leaves the others'.
 async fn rebuild_all(State(state): State<Shared>) -> AppResult<Json<Vec<RebuildOutcome>>> {
     let lost = lost(&state).await?;
     let outcomes = join_all(lost.iter().map(|item| async {

@@ -8,15 +8,15 @@ use axum::{Json, Router};
 use crate::app::origin;
 use crate::contract::{
     ApiErrorErrorKind, Extraction, ExtractionExtractedSourceKind, ExtractionOutcome, ImportMethod,
-    ItemNote, LibraryPayload, Organization, Provenance, SendAndExtractResponse, SendMethod,
-    SendResponse, SendResponsePerformedItem, SendStep, SendTarget, Timestamp, ZoteroRecord,
+    ItemNote, LibraryPayload, Provenance, SendAndExtractResponse, SendMethod, SendResponse,
+    SendResponsePerformedItem, SendStep, SendTarget, Timestamp, ZoteroRecord,
     ZoteroRecordPendingReplacement, ZoteroStatus, ZoteroStatusSentPendingItem,
 };
 use crate::error::{AppError, AppResult};
 use crate::extractions::extract_by_chain;
 use crate::index::IndexedItem;
 use crate::layout;
-use crate::organization::{filing_of, kept_offline, non_empty, set_zotero_record};
+use crate::organization::{kept_offline, non_empty, set_zotero_record};
 use crate::reader::pdf_url_path;
 use crate::state::Shared;
 use crate::zotero::{note_html, SelectedCollection};
@@ -201,8 +201,7 @@ async fn finish_replacement(state: &Shared, key: &str, record: &mut ZoteroRecord
         };
         state.zotero.trash_item(fewer).await?;
     }
-    save(state, key, record).await?;
-    Ok(())
+    save(state, key, record)
 }
 
 async fn one_pdf(
@@ -233,7 +232,7 @@ async fn one_pdf(
         attachment_key: non_empty(&attachment),
         replaced_key: non_empty(zotero_pdf),
     });
-    save(state, key, record).await?;
+    save(state, key, record)?;
     state.zotero.trash_item(zotero_pdf).await?;
     record.pending_replacement = None;
     Ok(attachment)
@@ -300,16 +299,10 @@ async fn perform(
     })
 }
 
-async fn remove(state: &Shared, key: &str) -> AppResult<Organization> {
-    state.remove(key).await
-}
-
-async fn save(state: &Shared, key: &str, record: &ZoteroRecord) -> AppResult<Organization> {
-    let record = record.clone();
+fn save(state: &Shared, key: &str, record: &ZoteroRecord) -> AppResult<()> {
     state
-        .organizations
-        .update(|org| set_zotero_record(org, key, record, &Timestamp::now()))
-        .await
+        .records
+        .write(|transaction| set_zotero_record(transaction, key, record, &Timestamp::now()))
 }
 
 struct Sent {
@@ -331,24 +324,20 @@ fn target_of(collection: Option<SelectedCollection>) -> SendTarget {
 
 async fn send_steps(state: &Shared, origin: &str, key: &str) -> AppResult<Sent> {
     let indexed = state.require(key).await?;
-    let filed = filing_of(
-        &state.organizations.read().await?,
-        key,
-        &indexed.stored.provenance.captured_at,
-    );
+    let filed = state.filing(&indexed)?;
     let notes = filed.notes;
     state.zotero.require_ready().await?;
     let (mut record, created, target) = match filed.zotero {
         Some(record) => (record, false, SendTarget::EarlierSend),
         None => find_or_create(state, origin, &indexed).await?,
     };
-    save(state, key, &record).await?;
+    save(state, key, &record)?;
 
     let mut performed = Vec::new();
     for step in pending_steps(&record, &indexed.extraction, &notes) {
         let done = perform(state, step, &mut record, &indexed).await?;
         record.steps.push(done);
-        save(state, key, &record).await?;
+        save(state, key, &record)?;
         performed.push(step);
     }
     Ok(Sent {
@@ -373,9 +362,11 @@ fn performed_steps(kinds: &[Kind]) -> Vec<SendResponsePerformedItem> {
 }
 
 async fn leave(state: &Shared, key: &str) -> AppResult<bool> {
-    let kept = kept_offline(&state.organizations.read().await?, key);
+    let kept = state
+        .records
+        .read(|connection| kept_offline(connection, key))?;
     if !kept {
-        remove(state, key).await?;
+        state.remove(key).await?;
     }
     Ok(kept)
 }
@@ -383,11 +374,7 @@ async fn leave(state: &Shared, key: &str) -> AppResult<bool> {
 async fn send_item(state: Shared, origin: String, key: String) -> AppResult<SendResponse> {
     let _one_at_a_time = state.sends.async_lock(key.clone()).await;
     let indexed = state.require(&key).await?;
-    let filed = filing_of(
-        &state.organizations.read().await?,
-        &key,
-        &indexed.stored.provenance.captured_at,
-    );
+    let filed = state.filing(&indexed)?;
     if let Some(record) = &filed.zotero {
         if pending_steps(record, &indexed.extraction, &filed.notes).is_empty() {
             return Err(AppError::api(
@@ -415,11 +402,7 @@ async fn send_and_extract_item(
 ) -> AppResult<SendAndExtractResponse> {
     let _one_at_a_time = state.sends.async_lock(key.clone()).await;
     let indexed = state.require(&key).await?;
-    let filed = filing_of(
-        &state.organizations.read().await?,
-        &key,
-        &indexed.stored.provenance.captured_at,
-    );
+    let filed = state.filing(&indexed)?;
     if let Some(record) = &filed.zotero {
         if record.method == SendMethod::StandaloneAttachment {
             return Err(AppError::api(
@@ -461,11 +444,7 @@ async fn send_and_extract_item(
 async fn send_pdf_only_item(state: Shared, key: String) -> AppResult<SendResponse> {
     let _one_at_a_time = state.sends.async_lock(key.clone()).await;
     let indexed = state.require(&key).await?;
-    let filed = filing_of(
-        &state.organizations.read().await?,
-        &key,
-        &indexed.stored.provenance.captured_at,
-    );
+    let filed = state.filing(&indexed)?;
     if let Some(record) = &filed.zotero {
         if record.pending_collection_key.is_some() {
             return finish_standalone(&state, &key, record.clone(), false).await;
@@ -525,7 +504,7 @@ async fn send_pdf_only_item(state: Shared, key: String) -> AppResult<SendRespons
             attachment_key: attachment.clone(),
         }],
     };
-    save(&state, &key, &record).await?;
+    save(&state, &key, &record)?;
     finish_standalone(&state, &key, record, true).await
 }
 
@@ -544,7 +523,7 @@ async fn finish_standalone(
     };
     let kept = leave(state, key).await?;
     if kept {
-        save(state, key, &record).await?;
+        save(state, key, &record)?;
     }
     Ok(SendResponse {
         item_key: record.item_key,
@@ -599,8 +578,8 @@ async fn delete(
 ) -> AppResult<Json<LibraryPayload>> {
     let _one_at_a_time = state.sends.async_lock(key.clone()).await;
     state.require(&key).await?;
-    let organization = remove(&state, &key).await?;
-    Ok(Json(state.payload_of(organization).await?))
+    state.remove(&key).await?;
+    Ok(Json(state.payload().await?))
 }
 
 pub fn routes() -> Router<Shared> {

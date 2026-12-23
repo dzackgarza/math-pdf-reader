@@ -158,6 +158,10 @@ _check-machine directory module config expected:
     echo {{quote(config)}}": exit $code, expected "{{quote(expected)}}
     [[ "$code" == {{quote(expected)}} ]]
 
+[doc("Model-check the paper removal, replacement and extraction with their recovery (specs/010-transactional-store/Publication.tla) with TLC, with a 60-second bound.")]
+machine:
+    @just _check-machine specs/010-transactional-store Publication Publication 0
+
 [doc("Fail when code under src, server, desktop, plugins or scripts names a prior repo (mathread, zotero-gui, zotero-library, zotero-library-tools).")]
 [private]
 check-prior-repo-names:
@@ -181,6 +185,7 @@ test-ci:
     @just test-file tests/runtime_freshness.py 'test_embedded_configuration_invalidates_prepared_runtime[server]'
     @bun run typecheck
     @just check-prior-repo-names
+    @just machine
     @just check-reader-tabs ReaderTabs
     @just check-reader-tabs RepeatedOpenings
     @just check-reader-tabs OpeningsEnd

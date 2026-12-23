@@ -4,26 +4,28 @@ use axum::http::{header, HeaderMap, HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{delete, get, patch, post, put};
 use axum::{Json, Router};
+use rusqlite::Connection;
 
 use crate::app::origin;
 use crate::contract::{
     Activity, ApiErrorErrorKind, BucketItem, BulkCollectionsRequest, BulkTagsRequest, Collection,
     CollectionUpdateRequest, ItemNote, LibraryPayload, ManualMetadataRequest, NewCollectionRequest,
-    NewSavedSearchRequest, NewSavedSearchRequestMatch, NonEmpty, NoteRequest, Organization,
+    NewSavedSearchRequest, NewSavedSearchRequestMatch, NonEmpty, NoteRequest,
     PreferencesUpdateRequest, Reading, ReadingRequest, RetrieveMetadataResponse, Rule, SavedSearch,
     SavedSearchMatch, SavedSearchUpdateRequest, SavedSearchUpdateRequestMatch, Settings, Timestamp,
     TitleSource,
 };
+use crate::database::records_file;
 use crate::error::{AppError, AppResult};
 use crate::export::forget_missing;
 use crate::organization::{
-    add_collection, add_note, add_saved_search, collections_holding, delete_collection,
-    delete_note, delete_saved_search, file_many, filing, log_activity, non_empty,
-    organization_file, replace_saved_search, set_reading, tags_of, unknown_collections,
-    update_collection, FilingDelta,
+    add_collection, add_note, add_saved_search, collection_exists, collections,
+    collections_holding, delete_collection, delete_note, delete_saved_search, file_many,
+    holds_member, log_activity, non_empty, preferences as stored_preferences, replace_saved_search,
+    set_preferences, set_reading, tags_of, update_collection, FilingDelta, Membership,
 };
 use crate::sources::sha256;
-use crate::state::{bucket_item, parse_body, Shared};
+use crate::state::{parse_body, Shared};
 use crate::store::{Replacement, ResolvedMetadata};
 use crate::titles::retrieve_metadata;
 
@@ -38,10 +40,15 @@ fn unknown_collection(ids: &[String]) -> AppError {
 }
 
 fn known_collections<'a>(
-    org: &Organization,
+    connection: &Connection,
     ids: impl IntoIterator<Item = &'a str>,
 ) -> AppResult<()> {
-    let unknown = unknown_collections(org, ids);
+    let mut unknown = Vec::new();
+    for id in ids {
+        if !collection_exists(connection, id)? {
+            unknown.push(id.to_string());
+        }
+    }
     if unknown.is_empty() {
         Ok(())
     } else {
@@ -50,49 +57,49 @@ fn known_collections<'a>(
 }
 
 fn filed_into(
-    org: &Organization,
+    connection: &Connection,
     items: &[NonEmpty],
     collections: &[NonEmpty],
     at: &Timestamp,
-) -> Vec<Activity> {
-    collections
-        .iter()
-        .filter_map(|collection_id| {
-            let count = items
-                .iter()
-                .filter(|item| {
-                    !filing(org, item)
-                        .is_some_and(|filed| filed.collections.contains(collection_id))
-                })
-                .count();
-            std::num::NonZeroU64::new(count as u64).map(|count| Activity::Filed {
+) -> AppResult<Vec<Activity>> {
+    let mut entries = Vec::new();
+    for collection_id in collections {
+        let mut count = 0;
+        for item in items {
+            if !holds_member(connection, Membership::Collection, item, collection_id)? {
+                count += 1;
+            }
+        }
+        if let Some(count) = std::num::NonZeroU64::new(count) {
+            entries.push(Activity::Filed {
                 at: at.clone(),
                 collection_id: collection_id.clone(),
                 count,
-            })
-        })
-        .collect()
+            });
+        }
+    }
+    Ok(entries)
 }
 
 fn tagged_in(
-    org: &Organization,
+    connection: &Connection,
     items: &[NonEmpty],
     tags: &[NonEmpty],
     at: &Timestamp,
-) -> Vec<Activity> {
-    let added: Vec<NonEmpty> = tags
-        .iter()
-        .filter(|tag| {
-            items
-                .iter()
-                .any(|item| !filing(org, item).is_some_and(|filed| filed.tags.contains(tag)))
-        })
-        .cloned()
-        .collect();
-    if added.is_empty() {
-        return Vec::new();
+) -> AppResult<Vec<Activity>> {
+    let mut added = Vec::new();
+    for tag in tags {
+        for item in items {
+            if !holds_member(connection, Membership::Tag, item, tag)? {
+                added.push(tag.clone());
+                break;
+            }
+        }
     }
-    collections_holding(org, items)
+    if added.is_empty() {
+        return Ok(Vec::new());
+    }
+    Ok(collections_holding(connection, items)?
         .into_iter()
         .map(|(collection_id, count)| Activity::Tagged {
             at: at.clone(),
@@ -100,7 +107,7 @@ fn tagged_in(
             count: std::num::NonZeroU64::new(count).expect("a holding collection holds an item"),
             tags: added.clone(),
         })
-        .collect()
+        .collect())
 }
 
 async fn library(State(state): State<Shared>) -> Payload {
@@ -110,17 +117,18 @@ async fn library(State(state): State<Shared>) -> Payload {
 async fn preferences(State(state): State<Shared>, body: Bytes) -> Payload {
     let update: PreferencesUpdateRequest = parse_body(&body)?;
     state
-        .change(|mut org| {
+        .change(|transaction| {
+            let mut preferences = stored_preferences(transaction)?;
             if let Some(outline_on_open) = update.outline_on_open {
-                org.preferences.outline_on_open = outline_on_open;
+                preferences.outline_on_open = outline_on_open;
             }
             if let Some(theme) = update.theme {
-                org.preferences.theme = theme;
+                preferences.theme = theme;
             }
             if let Some(reader_night_mode) = update.reader_night_mode {
-                org.preferences.reader_night_mode = reader_night_mode;
+                preferences.reader_night_mode = reader_night_mode;
             }
-            Ok(org)
+            set_preferences(transaction, &preferences)
         })
         .await
 }
@@ -134,7 +142,7 @@ async fn settings(State(state): State<Shared>) -> Json<Settings> {
     };
     Json(Settings {
         root: text(&state.config.root),
-        organization_file: text(&organization_file(&state.config.root)),
+        records_file: text(&records_file(&state.config.root)),
     })
 }
 
@@ -150,7 +158,7 @@ async fn metadata(
             "{key} left the store while its metadata was retrieved"
         ))
     })?;
-    let item = bucket_item(&indexed, &state.organizations.read().await?)?;
+    let item = state.item(&indexed)?;
     Ok(Json(RetrieveMetadataResponse { outcome, item }))
 }
 
@@ -177,10 +185,7 @@ async fn edit_metadata(
             "{key} left the store after its metadata was edited"
         ))
     })?;
-    Ok(Json(bucket_item(
-        &indexed,
-        &state.organizations.read().await?,
-    )?))
+    Ok(Json(state.item(&indexed)?))
 }
 
 fn if_match(headers: &HeaderMap) -> AppResult<String> {
@@ -243,7 +248,7 @@ async fn replace_pdf(
             let indexed = state.indexed(&key).await?.ok_or_else(|| {
                 AppError::internal(format!("{key} left the store while its PDF was replaced"))
             })?;
-            let item = bucket_item(&indexed, &state.organizations.read().await?)?;
+            let item = state.item(&indexed)?;
             Ok(([(header::ETAG, entity_tag(&saved))], Json(item)).into_response())
         }
     }
@@ -259,7 +264,7 @@ async fn reading(
     if request.page > request.pages {
         return Err(AppError::invalid("page lies beyond the page count"));
     }
-    let locked = state.organizations.lock().await?;
+    let publishing = state.records.publishing().await?;
     let indexed = state.require(&key).await?;
     if request.edition != indexed.stored.provenance {
         return Err(AppError::api(
@@ -275,14 +280,12 @@ async fn reading(
         viewed_at: Timestamp::now(),
     };
     let captured_at = indexed.stored.provenance.captured_at;
-    let organization = state
-        .organizations
-        .update_items_locked(&locked, &[&key], |org| {
-            Ok(set_reading(org, &key, &captured_at, reading))
+    let payload = state
+        .change_items(&[&key], |transaction| {
+            set_reading(transaction, &key, &captured_at, &reading)
         })
         .await?;
-    drop(locked);
-    let payload = Json(state.payload_of(organization).await?);
+    drop(publishing);
     if let Err(failure) =
         crate::ai::announce_view(&state, &key, &request.edition, &origin(&headers)?).await
     {
@@ -305,7 +308,7 @@ async fn add_item_note(
         date_modified: at,
     };
     state
-        .change_items(&[&key], |org| Ok(add_note(org, &key, note)))
+        .change_items(&[&key], |transaction| add_note(transaction, &key, &note))
         .await
 }
 
@@ -314,8 +317,8 @@ async fn delete_item_note(
     Path((key, note_id)): Path<(String, String)>,
 ) -> Payload {
     state
-        .change_items(&[&key], |org| {
-            delete_note(org, &key, &note_id, &Timestamp::now())
+        .change_items(&[&key], |transaction| {
+            delete_note(transaction, &key, &note_id, &Timestamp::now())
         })
         .await
 }
@@ -328,19 +331,17 @@ async fn bulk_tags(State(state): State<Shared>, body: Bytes) -> Payload {
     let request: BulkTagsRequest = parse_body(&body)?;
     let (add, remove) = (tags_of(&request.add), tags_of(&request.remove));
     state
-        .change_items(&key_strs(&request.keys), |org| {
+        .change_items(&key_strs(&request.keys), |transaction| {
             let at = Timestamp::now();
-            let activity = tagged_in(&org, &request.keys, &add, &at);
+            let activity = tagged_in(transaction, &request.keys, &add, &at)?;
             let change = FilingDelta {
                 add_tags: &add,
                 remove_tags: &remove,
                 add_collections: &[],
                 remove_collections: &[],
             };
-            Ok(log_activity(
-                file_many(org, &request.keys, &change, &at),
-                activity,
-            ))
+            file_many(transaction, &request.keys, &change, &at)?;
+            log_activity(transaction, &activity)
         })
         .await
 }
@@ -348,9 +349,9 @@ async fn bulk_tags(State(state): State<Shared>, body: Bytes) -> Payload {
 async fn bulk_collections(State(state): State<Shared>, body: Bytes) -> Payload {
     let request: BulkCollectionsRequest = parse_body(&body)?;
     state
-        .change_items(&key_strs(&request.keys), |org| {
+        .change_items(&key_strs(&request.keys), |transaction| {
             known_collections(
-                &org,
+                transaction,
                 request
                     .add
                     .iter()
@@ -358,17 +359,15 @@ async fn bulk_collections(State(state): State<Shared>, body: Bytes) -> Payload {
                     .map(|id| id.as_str()),
             )?;
             let at = Timestamp::now();
-            let activity = filed_into(&org, &request.keys, &request.add, &at);
+            let activity = filed_into(transaction, &request.keys, &request.add, &at)?;
             let change = FilingDelta {
                 add_tags: &[],
                 remove_tags: &[],
                 add_collections: &request.add,
                 remove_collections: &request.remove,
             };
-            Ok(log_activity(
-                file_many(org, &request.keys, &change, &at),
-                activity,
-            ))
+            file_many(transaction, &request.keys, &change, &at)?;
+            log_activity(transaction, &activity)
         })
         .await
 }
@@ -387,14 +386,14 @@ async fn new_collection(State(state): State<Shared>, body: Bytes) -> AppResult<J
         at: Timestamp::now(),
         collection_id: collection.id.clone(),
     };
-    let added = collection.clone();
-    state
-        .organizations
-        .try_update(|org| {
-            known_collections(&org, added.parent_id.as_deref().map(|id| id.as_str()))?;
-            Ok(log_activity(add_collection(org, added), vec![created]))
-        })
-        .await?;
+    state.records.write(|transaction| {
+        known_collections(
+            transaction,
+            collection.parent_id.as_ref().map(|id| id.as_str()),
+        )?;
+        add_collection(transaction, &collection)?;
+        log_activity(transaction, &[created])
+    })?;
     Ok(Json(collection))
 }
 
@@ -405,13 +404,11 @@ async fn edit_collection(
 ) -> Payload {
     let update: CollectionUpdateRequest = parse_body(&body)?;
     state
-        .change(|org| {
-            let switched = match (
-                update.keep_offline,
-                org.collections
-                    .iter()
-                    .find(|collection| *collection.id == id),
-            ) {
+        .change(|transaction| {
+            let before = collections(transaction)?
+                .into_iter()
+                .find(|collection| *collection.id == id);
+            let switched = match (update.keep_offline, before) {
                 (Some(on), Some(before)) if on != before.keep_offline => {
                     vec![Activity::KeptOffline {
                         at: Timestamp::now(),
@@ -421,23 +418,21 @@ async fn edit_collection(
                 }
                 _ => Vec::new(),
             };
-            Ok(log_activity(
-                update_collection(org, &id, &update)?,
-                switched,
-            ))
+            update_collection(transaction, &id, &update)?;
+            log_activity(transaction, &switched)
         })
         .await
 }
 
 async fn remove_collection(State(state): State<Shared>, Path(id): Path<String>) -> Payload {
     state
-        .change(|org| delete_collection(org, &id, &Timestamp::now()))
+        .change(|transaction| delete_collection(transaction, &id, &Timestamp::now()))
         .await
 }
 
-fn known_rule_collections(org: &Organization, rules: &[Rule]) -> AppResult<()> {
+fn known_rule_collections(connection: &Connection, rules: &[Rule]) -> AppResult<()> {
     known_collections(
-        org,
+        connection,
         rules.iter().filter_map(|rule| match rule {
             Rule::Collection { value, .. } => Some(value.as_str()),
             _ => None,
@@ -459,14 +454,10 @@ async fn new_saved_search(
         },
         rules: request.rules,
     };
-    let added = search.clone();
-    state
-        .organizations
-        .try_update(|org| {
-            known_rule_collections(&org, &added.rules)?;
-            Ok(add_saved_search(org, added))
-        })
-        .await?;
+    state.records.write(|transaction| {
+        known_rule_collections(transaction, &search.rules)?;
+        add_saved_search(transaction, &search)
+    })?;
     Ok(Json(search))
 }
 
@@ -486,21 +477,22 @@ async fn edit_saved_search(
         rules: request.rules,
     };
     state
-        .change(|org| {
-            known_rule_collections(&org, &search.rules)?;
-            replace_saved_search(org, search)
+        .change(|transaction| {
+            known_rule_collections(transaction, &search.rules)?;
+            replace_saved_search(transaction, &search)
         })
         .await
 }
 
 async fn remove_saved_search(State(state): State<Shared>, Path(id): Path<String>) -> Payload {
-    state.change(|org| delete_saved_search(org, &id)).await
+    state
+        .change(|transaction| delete_saved_search(transaction, &id))
+        .await
 }
 
 async fn forget(State(state): State<Shared>, Path(key): Path<String>) -> Payload {
-    let organization =
-        forget_missing(&state.organizations, state.exporter.export_file(), &key).await?;
-    Ok(Json(state.payload_of(organization).await?))
+    forget_missing(&state.store, state.exporter.export_file(), &key).await?;
+    Ok(Json(state.payload().await?))
 }
 
 pub fn routes() -> Router<Shared> {

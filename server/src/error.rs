@@ -89,8 +89,16 @@ impl std::fmt::Display for AppError {
     }
 }
 
+impl std::error::Error for AppError {}
+
 impl From<std::io::Error> for AppError {
     fn from(error: std::io::Error) -> Self {
+        Self::internal(error)
+    }
+}
+
+impl From<rusqlite::Error> for AppError {
+    fn from(error: rusqlite::Error) -> Self {
         Self::internal(error)
     }
 }

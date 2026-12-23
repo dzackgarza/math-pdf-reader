@@ -62,10 +62,10 @@ its working directory on a later turn.
 The bucket checks the input PDF's embedded provenance before it publishes an
 extraction. If another paper now has the same key, the request returns
 `409 store_failed`. If publication fails, the previous complete extraction and
-any Markdown remain available. Renaming the rollback journal out of its active
-location commits the new extraction. A process stop before that rename restores
-the previous complete result on startup. A process restart after the rename keeps
-the new result.
+any Markdown remain available. The commit in the records database decides which
+result stays. A process stop before that commit restores the previous complete
+result on startup. A process stop after the commit, or a failure to move the
+replaced files to the trash, keeps the new result.
 
 A chat belongs to the captured paper. Reopening that paper retains its chat.
 Deleting it and capturing a different paper under the same key starts a new chat.

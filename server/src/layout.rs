@@ -1,8 +1,3 @@
-//! The store's file layout, owned here alone: `<root>/<key>/<key>.pdf` holds a stored PDF with
-//! its provenance inside, and `<key>.md`, `<key>.extraction/` and every other paper artifact
-//! share its document directory. A name starting with `.` in the root is a write in progress
-//! (a temporary file or staging directory). Keys are derived from a PDF's file name and
-//! validated in one place, `Key::parse`.
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
@@ -12,7 +7,6 @@ use sanitize_filename::{
     is_sanitized_with_options, sanitize_with_options, Options, OptionsForCheck,
 };
 
-/// Whether BYTES are a PDF: `%PDF-` starts within the first 1024 bytes.
 pub fn is_pdf(bytes: &[u8]) -> bool {
     let window = &bytes[..bytes.len().min(PDF_HEADER_WINDOW + b"%PDF-".len() - 1)];
     window
@@ -28,9 +22,6 @@ fn unix_names() -> Options<'static> {
     }
 }
 
-/// A store key: a file name stem that is not hidden, holds no path separator, control
-/// character or character sanitize-filename replaces, and leaves every file named after it
-/// within NAME_MAX.
 #[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct Key(String);
 
@@ -59,7 +50,6 @@ impl std::fmt::Display for Key {
     }
 }
 
-// The longest prefix of TEXT that fits BYTES and ends on a character boundary.
 fn truncated(text: &str, bytes: usize) -> &str {
     let mut end = text.len().min(bytes);
     while !text.is_char_boundary(end) {
@@ -68,9 +58,6 @@ fn truncated(text: &str, bytes: usize) -> &str {
     &text[..end]
 }
 
-/// The key a file name gives: its last path component, sanitized, without a `.pdf` suffix
-/// (only `.pdf`: `1603.04246`, an arXiv PDF URL's last segment, keeps its dot) and without
-/// leading dots, cut to leave room for the hash suffix. None when nothing usable is left.
 fn filename_key(filename: &str) -> Option<Key> {
     let name = Path::new(filename).file_name()?.to_str()?;
     let sanitized = sanitize_with_options(name, unix_names());
@@ -83,16 +70,12 @@ fn filename_key(filename: &str) -> Option<Key> {
         _ => sanitized.as_str(),
     };
     let visible = stem.trim_start_matches('.');
-    // Room for the `--<sha256 prefix>` suffix of the second candidate key.
     Key::parse(truncated(
         visible,
         MAX_KEY_BYTES - "--".len() - KEY_HASH_PREFIX,
     ))
 }
 
-/// The keys a new PDF may take, in order: the file name's own key, else the original SHA-256
-/// prefix when the name gives none; then that key with `--<sha256 prefix>` appended, for a
-/// different PDF offered under a name already taken.
 pub fn candidate_keys(filename: Option<&str>, original_sha256: &str) -> [Key; 2] {
     let prefix = &original_sha256[..KEY_HASH_PREFIX];
     let own = match filename.and_then(filename_key) {
@@ -104,7 +87,6 @@ pub fn candidate_keys(filename: Option<&str>, original_sha256: &str) -> [Key; 2]
     [own, suffixed]
 }
 
-/// The one directory that holds KEY's original PDF and every current paper artifact.
 pub fn document_dir(root: &Path, key: &Key) -> PathBuf {
     root.join(key.as_str())
 }
@@ -121,10 +103,7 @@ pub fn extraction_dir(root: &Path, key: &Key) -> PathBuf {
     document_dir(root, key).join(format!("{key}{EXTRACTION_SUFFIX}"))
 }
 
-/// Moves the previous flat layout into each paper's document directory. A partly moved record is
-/// completed on the next call. Two current copies of one artifact are never merged or overwritten.
 pub fn migrate(root: &Path) -> std::io::Result<()> {
-    crate::extraction_publication::recover(root)?;
     let mut keys = BTreeSet::new();
     for entry in std::fs::read_dir(root)? {
         let entry = entry?;
@@ -238,7 +217,6 @@ pub fn migrate(root: &Path) -> std::io::Result<()> {
     std::fs::File::open(root)?.sync_all()
 }
 
-/// The key of a stored PDF's file name, or None for a name that is no `<key>.pdf`.
 pub fn pdf_key(file_name: &str) -> Option<Key> {
     file_name.strip_suffix(".pdf").and_then(Key::parse)
 }
@@ -248,7 +226,6 @@ mod tests {
     use super::{candidate_keys, is_pdf, Key};
     use crate::config::MAX_KEY_BYTES;
 
-    // The SHA-256 of tests/fixtures/lecture-notes.pdf.
     fn sha() -> &'static str {
         "5e340929db3bf5002c7a87ad166fbb4e9673bf99e8a61f6f3a92f4904e043a25"
     }

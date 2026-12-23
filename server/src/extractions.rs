@@ -1,4 +1,3 @@
-use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
 use std::process::Stdio;
 use std::time::Duration;
@@ -20,6 +19,7 @@ use crate::contract::{
 use crate::error::{AppError, AppResult};
 use crate::index::IndexedItem;
 use crate::layout::{self, Key};
+use crate::publication::EXTRACTION_OUTPUT;
 use crate::python::{exit_code, within};
 use crate::sources::sha256;
 use crate::state::Shared;
@@ -265,7 +265,7 @@ async fn run(
     let staging = tempfile::Builder::new()
         .prefix(".extracting-")
         .tempdir_in(&state.config.root)?;
-    let output = staging.path().join("output");
+    let output = staging.path().join(EXTRACTION_OUTPUT);
     std::fs::create_dir(&output)?;
     let arguments = arguments(plugin, &indexed.path, &output);
     let (program, rest) = arguments
@@ -332,22 +332,16 @@ async fn run(
         .to_string(),
     )?;
     let outcome = staged_result(&output, &key, plugin)?;
-    let published = state
+    state
         .store
         .place_extraction(
             &key,
             &indexed.stored.provenance,
-            output.join(EXTRACTION_MARKDOWN),
-            Some(artifacts),
+            staging,
+            &output.join(EXTRACTION_MARKDOWN),
+            &artifacts,
         )
-        .await;
-    let removed = std::fs::set_permissions(&output, std::fs::Permissions::from_mode(0o700))
-        .and_then(|()| staging.close());
-    if let (Err(_), Err(error)) = (&published, &removed) {
-        eprintln!("pdf-bucket: remove the extraction staging of {key}: {error}");
-    }
-    published?;
-    removed?;
+        .await?;
     state.stored();
     Ok(outcome)
 }
