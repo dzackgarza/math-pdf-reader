@@ -21,7 +21,7 @@ import pikepdf
 import pytest
 
 from pdfbucket_extractors import mineru_precise
-from pdfbucket_extractors.chunks import ExtractionError, chunk_results
+from pdfbucket_extractors.chunks import ExtractionError, Progress, chunk_results
 
 FIXTURES = Path(__file__).resolve().parent / "fixtures"
 MINERU = FIXTURES / "mineru-ten-page-notes"
@@ -463,6 +463,33 @@ def test_an_upload_that_outlasts_the_time_limit_of_the_caller_is_repeated_to_the
 
     assert len(mineru.submissions) == 1
     assert mineru.upload_requests == ["batch-0", "batch-0"]
+
+
+def test_a_caller_sees_each_step_of_a_batch_without_its_signed_urls(mineru: MinerU, tmp_path: Path) -> None:
+    mineru.busy_first_poll = True
+    steps: list[Progress] = []
+
+    with (
+        mineru_sdk.MinerU("test-token", base_url=f"{mineru.origin}/api/v4") as client,
+        chunk_results(mineru_precise.provider(client), TEN_PAGE_NOTES, [(0, 10)], tmp_path, report=steps.append),
+    ):
+        pass
+
+    assert [(step.event, step.job, step.state) for step in steps] == [
+        ("started", None, None),
+        ("submitted", "batch-0", None),
+        ("uploaded", "batch-0", None),
+        ("retrying", None, None),
+        ("polled", "batch-0", "done"),
+        ("downloaded", "batch-0", None),
+        ("finished", None, None),
+    ]
+    assert {(step.provider, step.first_page, step.last_page) for step in steps} == {("mineru-precise", 1, 10)}
+    waited = steps[4].elapsed_seconds
+    assert waited is not None
+    assert 2 <= waited < 60
+    assert "signature=" not in repr(steps)
+    assert "test-token" not in repr(steps)
 
 
 def test_a_refused_token_stops_the_run_at_the_first_chunk(mineru: MinerU, tmp_path: Path) -> None:

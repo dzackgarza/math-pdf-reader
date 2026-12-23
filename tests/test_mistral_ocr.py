@@ -15,6 +15,9 @@ from urllib.parse import unquote
 import pikepdf
 import pytest
 
+from pdfbucket_extractors import mistral_ocr
+from pdfbucket_extractors.chunks import Progress, chunk_results
+
 FIXTURES = Path(__file__).resolve().parent / "fixtures"
 TEN_PAGE_NOTES = FIXTURES / "ten-page-notes.pdf"
 LONG_NOTES = FIXTURES / "long-notes.pdf"
@@ -88,14 +91,15 @@ def handler(mistral: MistralFiles) -> type[BaseHTTPRequestHandler]:
                 assert b"%PDF-" in body
                 file_id = f"file-{len(mistral.uploaded)}"
                 mistral.uploaded.append(file_id)
-                with pikepdf.open(io.BytesIO(body[body.index(b"%PDF-") :])) as document:
+                content = body[body.index(b"%PDF-") : body.rindex(b"\r\n--")]
+                with pikepdf.open(io.BytesIO(content)) as document:
                     mistral.page_counts.append(len(document.pages))
                 self.answer(
                     200,
                     {
                         "id": file_id,
                         "object": "file",
-                        "bytes": len(body),
+                        "bytes": len(content),
                         "created_at": 0,
                         "filename": "pages-0001-0010.pdf",
                         "purpose": "ocr",
@@ -215,6 +219,24 @@ def test_a_rate_limited_request_is_repeated_after_the_named_wait_with_the_same_u
     assert completed.returncode == 0, completed.stderr
     assert mistral.ocr_requests == [10, 10]
     assert mistral.deleted == mistral.uploaded == ["file-0"]
+
+
+def test_a_caller_sees_each_step_of_an_upload_without_its_signed_url(mistral: MistralFiles, tmp_path: Path) -> None:
+    steps: list[Progress] = []
+
+    with chunk_results(mistral_ocr.provider("test-key", mistral.origin), TEN_PAGE_NOTES, [(0, 10)], tmp_path, report=steps.append):
+        pass
+
+    size = TEN_PAGE_NOTES.stat().st_size
+    assert [(step.event, step.job, step.size_bytes) for step in steps] == [
+        ("started", None, None),
+        ("uploading", None, size),
+        ("uploaded", "file-0", size),
+        ("finished", None, None),
+    ]
+    assert {(step.provider, step.first_page, step.last_page) for step in steps} == {("mistral-ocr", 1, 10)}
+    assert "/signed/" not in repr(steps)
+    assert "test-key" not in repr(steps)
 
 
 def test_every_failed_chunk_is_reported(mistral: MistralFiles, tmp_path: Path) -> None:
