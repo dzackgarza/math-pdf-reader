@@ -46,11 +46,23 @@ Each unit is one commit in this order and depends on the one before it. No unit 
 
 | Unit | Content | Acceptance |
 | --- | --- | --- |
-| 1 | The regression of the reported defect: a data directory with the remains of an interrupted deletion (removed key, its filing, no PDF). | The test fails on the present code because the filing stays and the next capture gets another key. |
-| 2 | Database, schema, records, import, commands. Removal with its intent. Deletion of `OrganizationStore`, `FilingLock`, the tombstone file and the JSON writers. | The test of unit 1 passes unchanged. User Stories 1, 2 (except scenario 4 for replacements and extractions), 3 pass in `tests/server-store.test.ts`; the cases of `tests/index-export.test.ts` and `tests/library-api.test.ts` that read a JSON store file read the public interface instead. |
+| 1 | The regression of the reported defect in `tests/server-store.test.ts`. The data directory has the remains of an interrupted deletion: a removed key, its filing and no PDF. The real server starts with a gate between the two record writes that repair this state, is killed at the gate and starts again. The unit adds that gate (`PDF_BUCKET_TEST_RECORDS_CHANGED` in `OrganizationStore::prune`) and changes no behaviour. | The assertion is that the next capture of the paper gets the key that it had, without the old tag. It fails on the present code: the removed key is gone, the filing stays, and the capture gets another key. In unit 2 the same gate is before the commit of a record transaction, and the test stays unchanged. |
+| 2 | Database, schema, records, import, commands. Removal with its intent. Deletion of `OrganizationStore`, `FilingLock`, the tombstone file and the JSON writers. | The test of unit 1 passes unchanged. User Stories 1, 2 (except scenario 4 for replacements and extractions) and 3 pass in `tests/server-store.test.ts`. Each consumer in the table *Consumers of the JSON store* that names unit 2 passes. |
 | 3 | Catalog and indexed lookup, `rebuild-catalog`. Deletion of the read caches. | User Story 4. For scenario 1 every other paper's directory is not readable during the lookup, and the lookup succeeds. |
-| 4 | Model, replacement and extraction on the publication rows, import of unfinished legacy operations, coherent PDF answers. Deletion of the hidden-directory recovery. | `just machine` passes and fails with a named broken step (recorded once in the commit body). User Story 5 and User Story 2 scenario 4 pass, with a kill at each gate. |
+| 4 | Model, replacement and extraction on the publication rows, import of unfinished legacy operations, coherent PDF answers. The import also reads each completed promotion directory (`.promotion-TOKEN-UUID/source.pdf` without `pending.pdf`): its record becomes the catalog row of the promoted paper, and the directory moves to `legacy-records/`, because it can hold the only copy of a paper whose PDF is gone. Deletion of the hidden-directory recovery. | A promoted paper of the previous version whose PDF is gone and that the export does not list keeps its key, lineage and place in the next export after the import. `just machine` passes and fails with a named broken step (recorded once in the commit body). User Story 5 and User Story 2 scenario 4 pass, with a kill at each gate. |
 | 5 | User Story 6 test with a held metadata answer. Documents that name the JSON files: `README.md`, `ARCHITECTURE.md`, `docs/architecture`, `docs/m2.md`, `docs/m3.md`, `docs/m5.md`, `specs/002-library-organization`, `specs/006-zotero-transfer`. | The test passes. No document says that the JSON files are the store. |
+
+### Consumers of the JSON store
+
+Each consumer seeds records through the public interface, or through JSON files before the first start, and reads them through the public interface. Each assertion about behaviour stays.
+
+| Consumer | Dependency | Unit |
+| --- | --- | --- |
+| `tests/store.ts` helpers and their callers in `tests/index-export.test.ts`, `tests/library-api.test.ts`, `tests/server-send.test.ts`, `tests/server-sources.test.ts`, `tests/library-e2e.test.ts` | read or write `organization.json` | 2 |
+| `tests/cache-evidence.ts`, `scripts/library_screenshots.py` | write `organization.json` | 2 |
+| `tests/server-capture.test.ts`, `tests/server-extractions.test.ts`, `tests/server-status.test.ts` | exact listing of the data root; the listing leaves out the three database files | 2 |
+| `tests/server-sources.test.ts`, the case that replaces `organization.json` with a directory | failure of the record change after a file change; the new injection is a gate that fails the record transaction | 2 |
+| `tests/server-sources.test.ts`, the cases that name `.promotion-*`, `.replacement-*` or `.linked-retired-*` | hidden-directory state | 4 |
 
 `origin/main` is merged at each unit boundary. The focused tests of the merged files run again.
 
@@ -58,8 +70,8 @@ Each unit is one commit in this order and depends on the one before it. No unit 
 
 | Capability | Provider | First use |
 | --- | --- | --- |
-| real server process with fixtures | `tests/server.ts`, `just test-prepare web` | unit 1 |
-| kill gates | `test_gate` in `server/src/store.rs` | unit 2 adds the record gates |
+| real server process with fixtures | `serveBucket` in `tests/bucket.ts`, `just test-prepare web` | unit 1 |
+| kill gates | `test_gate` in `server/src/store.rs` | unit 1 adds the record gate, units 2 and 4 the others |
 | `publications` table | unit 2 | units 2 and 4 |
 | `catalog` table | created in unit 2 with the schema, filled in unit 3 | unit 3 |
 | lineage index | unit 3 | unit 4 |

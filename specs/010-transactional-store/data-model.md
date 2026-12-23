@@ -28,7 +28,7 @@ Deletion of a filing deletes its tags, membership, notes, mirrors and Zotero rec
 | Filing, sessions, removed keys | database | index export |
 | Provenance, original digest, lineage of a stored PDF | the PDF | |
 | Catalog | the PDFs | listing, one paper's read, `rebuild-catalog` |
-| Lineage of a promoted paper whose PDF is gone | the catalog row, which stays for a promoted paper | index export |
+| Record of a promoted paper whose PDF is gone | the catalog row, which stays for a promoted paper; the import fills it from the completed promotion directory of the previous version | index export |
 | Extraction presence | the files in `KEY/` | |
 
 ## Publication protocol
