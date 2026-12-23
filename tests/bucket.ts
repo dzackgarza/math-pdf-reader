@@ -1,6 +1,6 @@
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { join } from "node:path";
 import type { z } from "zod";
 import { type AppConfig, CONFIG_PATH, REPO_ROOT } from "../src/contract/config";
 
@@ -51,28 +51,28 @@ export type Bucket = {
   stop(): Promise<void>;
 };
 
-function configPath(config: AppConfig | undefined): string {
+function scratch(name: string, temporaryPaths: string[]): string {
+  const path = mkdtempSync(join(tmpdir(), `pdf-bucket-${name}-`));
+  temporaryPaths.push(path);
+  return path;
+}
+
+function configPath(config: AppConfig | undefined, temporaryPaths: string[]): string {
   if (config === undefined) {
     return CONFIG_PATH;
   }
-  const path = join(mkdtempSync(join(tmpdir(), "pdf-bucket-config-")), "pdf-bucket.config.json");
+  const path = join(scratch("config", temporaryPaths), "pdf-bucket.config.json");
   writeFileSync(path, JSON.stringify(config));
   return path;
 }
 
 function spawnBucket(options: BucketOptions) {
   requireTestRuntime("server");
-  const indexExport =
-    options.indexExport ?? join(mkdtempSync(join(tmpdir(), "pdf-bucket-export-")), "index.json");
-  const configFile = configPath(options.config);
-  const extensions = options.extensions ?? mkdtempSync(join(tmpdir(), "pdf-bucket-extensions-"));
-  const appBuild = options.appBuild ?? mkdtempSync(join(tmpdir(), "pdf-bucket-app-build-"));
-  const temporaryPaths = [
-    ...(options.config === undefined ? [] : [dirname(configFile)]),
-    ...(options.extensions === undefined ? [extensions] : []),
-    ...(options.appBuild === undefined ? [appBuild] : []),
-  ];
-  if (options.indexExport === undefined) temporaryPaths.push(dirname(indexExport));
+  const temporaryPaths: string[] = [];
+  const indexExport = options.indexExport ?? join(scratch("export", temporaryPaths), "index.json");
+  const configFile = configPath(options.config, temporaryPaths);
+  const extensions = options.extensions ?? scratch("extensions", temporaryPaths);
+  const appBuild = options.appBuild ?? scratch("app-build", temporaryPaths);
   const command = [
     SERVER_BINARY,
     "serve",
@@ -123,7 +123,13 @@ export async function killAtGate(
   server.kill("SIGKILL");
   await server.exited;
   await answer;
-  for (const path of [directory, ...temporaryPaths]) rmSync(path, { recursive: true });
+  removeDirectories([directory, ...temporaryPaths]);
+}
+
+function removeDirectories(paths: string[]): void {
+  for (const path of paths) {
+    rmSync(path, { recursive: true });
+  }
 }
 
 export async function failedStart(options: BucketOptions): Promise<string> {
@@ -131,9 +137,11 @@ export async function failedStart(options: BucketOptions): Promise<string> {
   const log = join(directory, "server.log");
   const { server, temporaryPaths } = spawnBucket({ ...options, log });
   const exitCode = await server.exited;
-  if (exitCode !== 1) throw new Error(`the start ended with ${exitCode}, not 1`);
+  if (exitCode !== 1) {
+    throw new Error(`the start ended with ${exitCode}, not 1`);
+  }
   const printed = readFileSync(log, "utf8");
-  for (const path of [directory, ...temporaryPaths]) rmSync(path, { recursive: true });
+  removeDirectories([directory, ...temporaryPaths]);
   return printed;
 }
 

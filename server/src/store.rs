@@ -16,7 +16,7 @@ use tokio_util::io::ReaderStream;
 use crate::catalog::{self, FileRead, Signature};
 use crate::config::{PAGE_OUT_OF_RANGE_EXIT, PDF_HEADER_WINDOW};
 use crate::contract::{
-    ApiErrorErrorKind, NonEmpty, Provenance, SourceLineage, StoredItem, Timestamp, TitleSource,
+    ApiErrorErrorKind, Provenance, SourceLineage, StoredItem, Timestamp, TitleSource,
 };
 use crate::database::{Database, Publishing};
 use crate::error::{AppError, AppResult};
@@ -463,8 +463,7 @@ impl Store {
         held: &Publishing<'_>,
         upload: &Upload,
         metadata: &ResolvedMetadata,
-        original_key: &NonEmpty,
-        original_provenance: &Provenance,
+        original: &StoredItem,
         expected_sha256: &str,
         linked_preferred: Option<&str>,
     ) -> AppResult<(Captured, SourceLineage)> {
@@ -481,21 +480,21 @@ impl Store {
             Some(blocking(move || staged(&root, &bytes)).await?)
         };
         let _placing = self.inner.placing.lock().await;
-        let key = Key::parse(original_key.as_str()).expect("an indexed item has a key");
+        let key = Key::parse(original.key.as_str()).expect("an indexed item has a key");
         let _key = self.lock(&key).await;
         if self
             .item(key.as_str())
             .await?
             .as_ref()
             .map(|item| &item.stored.provenance)
-            != Some(original_provenance)
+            != Some(&original.provenance)
         {
             return Err(AppError::store_failed(
                 "the original item changed during arXiv discovery",
             ));
         }
         if let Some(other) = self.holding(&upload.pdf.sha256).await? {
-            if other.key != *original_key && Some(other.key.as_str()) != linked_preferred {
+            if other.key != original.key && Some(other.key.as_str()) != linked_preferred {
                 return Err(AppError::api(
                     StatusCode::CONFLICT,
                     ApiErrorErrorKind::StoreFailed,
@@ -504,9 +503,9 @@ impl Store {
             }
         }
         let lineage = SourceLineage {
-            original_key: original_key.clone(),
-            original_provenance: original_provenance.clone(),
-            preferred_key: original_key.clone(),
+            original_key: original.key.clone(),
+            original_provenance: original.provenance.clone(),
+            preferred_key: original.key.clone(),
             discovered_source_url: upload.pdf_url.clone(),
             promoted_at: Timestamp::now(),
         };

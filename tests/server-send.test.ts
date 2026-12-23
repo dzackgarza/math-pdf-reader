@@ -580,7 +580,9 @@ test("a paper without identifiers opens and is filed while Zotero holds its meta
     "utf8",
   );
   zotero.refuse = (request) => {
-    if (request.body?.operation !== "resolve_url") return null;
+    if (request.body?.operation !== "resolve_url") {
+      return null;
+    }
     asked.resolve();
     return release.promise.then(
       () =>

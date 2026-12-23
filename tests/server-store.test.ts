@@ -40,16 +40,16 @@ import {
 
 setDefaultTimeout(30_000);
 
-const problemSet = new Uint8Array(
-  readFileSync(join(import.meta.dir, "fixtures/problem-set.pdf")),
-);
+const problemSet = new Uint8Array(readFileSync(join(import.meta.dir, "fixtures/problem-set.pdf")));
 
 const homes: string[] = [];
 const running: Bucket[] = [];
 
 afterAll(async () => {
   await Promise.all(running.map((app) => app.stop()));
-  for (const home of homes) rmSync(home, { recursive: true });
+  for (const home of homes) {
+    rmSync(home, { recursive: true });
+  }
 });
 
 function bucketHome() {
@@ -145,8 +145,9 @@ async function exported(app: Bucket, keys: string[]) {
   while (
     JSON.stringify(readIndexExport(app.indexExport)?.items.map((item) => item.key)) !==
     JSON.stringify(keys)
-  )
+  ) {
     await Bun.sleep(20);
+  }
 }
 
 const pdfOf = (root: string, key: string) => join(root, key, `${key}.pdf`);
@@ -164,7 +165,9 @@ async function filedPaper() {
   await capture(app, problemSet, "problem-set.pdf");
   await sends(app, "POST", "/api/bulk/tags", { keys: ["problem-set"], add: ["E8"], remove: [] });
   await sends(app, "POST", "/api/items/problem-set/notes", { note: "The bound is in section 5." });
-  while (readIndexExport(app.indexExport)?.items[0]?.filing.notes.length !== 1) await Bun.sleep(20);
+  while (readIndexExport(app.indexExport)?.items[0]?.filing.notes.length !== 1) {
+    await Bun.sleep(20);
+  }
   return { home, app };
 }
 
@@ -182,27 +185,30 @@ const REMOVAL_GATES = [
   ["PDF_BUCKET_TEST_REMOVAL_TRASHED", true],
 ] as const;
 
-test.each(REMOVAL_GATES)("a deletion killed at %s is complete or did not occur", async (gate, gone) => {
-  const { home, app } = await filedPaper();
-  const bytes = readFileSync(pdfOf(home.root, "problem-set"));
-  await app.stop();
+test.each(REMOVAL_GATES)(
+  "a deletion killed at %s is complete or did not occur",
+  async (gate, gone) => {
+    const { home, app } = await filedPaper();
+    const bytes = readFileSync(pdfOf(home.root, "problem-set"));
+    await app.stop();
 
-  await killAtGate(home, gate, (origin) => send(origin, "DELETE", "/api/items/problem-set"));
-  const restarted = await serve(home);
+    await killAtGate(home, gate, (origin) => send(origin, "DELETE", "/api/items/problem-set"));
+    const restarted = await serve(home);
 
-  if (!gone) {
-    await expectKept(restarted);
-    expect(readFileSync(pdfOf(home.root, "problem-set"))).toEqual(bytes);
-    return;
-  }
-  expect(await library(restarted)).toMatchObject({ items: [], missing: [] });
-  expect(existsSync(join(home.root, "problem-set"))).toBe(false);
-  expect(readOrganization(home.root).items).toEqual({});
-  const again = await capture(restarted, problemSet, "problem-set.pdf");
-  expect(again).toMatchObject({ key: "problem-set", existing: false });
-  const { items } = await library(restarted);
-  expect(items.map((item) => [item.tags, item.notes])).toEqual([[[], []]]);
-});
+    if (!gone) {
+      await expectKept(restarted);
+      expect(readFileSync(pdfOf(home.root, "problem-set"))).toEqual(bytes);
+      return;
+    }
+    expect(await library(restarted)).toMatchObject({ items: [], missing: [] });
+    expect(existsSync(join(home.root, "problem-set"))).toBe(false);
+    expect(readOrganization(home.root).items).toEqual({});
+    const again = await capture(restarted, problemSet, "problem-set.pdf");
+    expect(again).toMatchObject({ key: "problem-set", existing: false });
+    const { items } = await library(restarted);
+    expect(items.map((item) => [item.tags, item.notes])).toEqual([[[], []]]);
+  },
+);
 
 test("a recapture killed after its PDF is placed is a paper without filing whose key is no longer removed", async () => {
   const { home, app } = await filedPaper();
@@ -320,7 +326,9 @@ test("an export killed before it settles the removed keys is complete, and the n
   await capture(restarted, lectureNotes, "lecture-notes.pdf");
   await exported(restarted, ["lecture-notes"]);
   expect(readOrganization(home.root).items).toEqual({});
-  while (removedKeys(home.root).length > 0) await Bun.sleep(20);
+  while (removedKeys(home.root).length > 0) {
+    await Bun.sleep(20);
+  }
 });
 
 test("a change that names a PDF the bucket lacks is refused and changes no record", async () => {
@@ -412,7 +420,13 @@ const session = (id: string, key: string): ReadingSession => ({
   openedAt: at,
   lastSeenAt: at,
   pages: [{ page: 1, seconds: 42 }],
-  item: { title: key, authors: [], year: null, abstract: null, pdfUrl: "https://example.org/a.pdf" },
+  item: {
+    title: key,
+    authors: [],
+    year: null,
+    abstract: null,
+    pdfUrl: "https://example.org/a.pdf",
+  },
 });
 const SESSIONS = [
   session("8a6f0b1e-2c1d-4d5e-9f00-1a2b3c4d5e6f", "deleted-earlier"),
@@ -433,7 +447,9 @@ async function legacyHome() {
 
 const LEGACY_FILES = ["organization.json", "reading-sessions.json", "removed.json"];
 const bytesIn = (directory: string) =>
-  Object.fromEntries(LEGACY_FILES.map((name) => [name, readFileSync(join(directory, name), "utf8")]));
+  Object.fromEntries(
+    LEGACY_FILES.map((name) => [name, readFileSync(join(directory, name), "utf8")]),
+  );
 
 async function sessionsOf(app: Bucket) {
   return ReadingSessionSchema.array().parse(await sends(app, "GET", "/api/reading-sessions"));
@@ -450,7 +466,9 @@ test.each([
     const originals = bytesIn(home.root);
     const pdf = readFileSync(pdfOf(home.root, "problem-set"));
 
-    if (gate !== undefined) await killAtGate(home, gate);
+    if (gate !== undefined) {
+      await killAtGate(home, gate);
+    }
     const app = await serve(home);
 
     expect(readOrganization(home.root)).toEqual(FILING);
@@ -462,7 +480,10 @@ test.each([
     expect(LEGACY_FILES.filter((name) => existsSync(join(home.root, name)))).toEqual([]);
     expect(readFileSync(pdfOf(home.root, "problem-set"))).toEqual(pdf);
     const [item] = (await library(app)).items;
-    expect(item).toMatchObject({ tags: ["z", "a"], collections: FILING.items["problem-set"]?.collections });
+    expect(item).toMatchObject({
+      tags: ["z", "a"],
+      collections: FILING.items["problem-set"]?.collections,
+    });
   },
 );
 
@@ -470,24 +491,27 @@ test.each([
   ["organization.json", "{not json"],
   ["reading-sessions.json", '{"version":1,"sessions":[{}]}'],
   ["removed.json", '{"version":1,"keys":[3]}'],
-])("a start stops at an invalid %s and changes nothing until it is corrected", async (name, text) => {
-  const home = await legacyHome();
-  const file = join(home.root, name);
-  const correct = readFileSync(file, "utf8");
-  writeFileSync(file, text);
-  const before = bytesIn(home.root);
+])(
+  "a start stops at an invalid %s and changes nothing until it is corrected",
+  async (name, text) => {
+    const home = await legacyHome();
+    const file = join(home.root, name);
+    const correct = readFileSync(file, "utf8");
+    writeFileSync(file, text);
+    const before = bytesIn(home.root);
 
-  const printed = await failedStart(home);
+    const printed = await failedStart(home);
 
-  expect(printed).toStartWith(`pdf-bucket: legacy records: ${file}: `);
-  expect(printed.trimEnd().split("\n")).toHaveLength(1);
-  expect(bytesIn(home.root)).toEqual(before);
-  expect(readdirSync(home.root).sort()).toEqual([...LEGACY_FILES, "problem-set"].sort());
+    expect(printed).toStartWith(`pdf-bucket: legacy records: ${file}: `);
+    expect(printed.trimEnd().split("\n")).toHaveLength(1);
+    expect(bytesIn(home.root)).toEqual(before);
+    expect(readdirSync(home.root).sort()).toEqual([...LEGACY_FILES, "problem-set"].sort());
 
-  writeFileSync(file, correct);
-  await serve(home);
-  expect(readOrganization(home.root)).toEqual(FILING);
-});
+    writeFileSync(file, correct);
+    await serve(home);
+    expect(readOrganization(home.root)).toEqual(FILING);
+  },
+);
 
 test("a JSON record file that differs from the imported one stops the start and stays", async () => {
   const home = await legacyHome();
@@ -519,8 +543,11 @@ test("a database of a later schema version stops the start and does not change",
 });
 
 function loseRecords(root: string) {
-  for (const name of readdirSync(root))
-    if (name.startsWith("bucket.sqlite")) unlinkSync(join(root, name));
+  for (const name of readdirSync(root)) {
+    if (name.startsWith("bucket.sqlite")) {
+      unlinkSync(join(root, name));
+    }
+  }
 }
 
 test("a lost database comes back from the PDFs and the index export in one start", async () => {
@@ -533,7 +560,9 @@ test("a lost database comes back from the PDFs and the index export in one start
     pages: [{ page: 1, seconds: 42 }],
   });
   const before = { library: await library(app), sessions: await sessionsOf(app) };
-  while (readIndexExport(home.indexExport)?.sessions.length !== 1) await Bun.sleep(20);
+  while (readIndexExport(home.indexExport)?.sessions.length !== 1) {
+    await Bun.sleep(20);
+  }
   await app.stop();
   const exportBefore = readFileSync(home.indexExport, "utf8");
   loseRecords(home.root);
@@ -589,9 +618,9 @@ test("PDFs without any record are in the library with their embedded data and no
 
   const { items } = await library(await serve(home));
 
-  expect(items.map((item) => [item.id, item.title, item.provenance, item.tags, item.notes])).toEqual(
-    [["problem-set", before?.title, before?.provenance, [], []]],
-  );
+  expect(
+    items.map((item) => [item.id, item.title, item.provenance, item.tags, item.notes]),
+  ).toEqual([["problem-set", before?.title, before?.provenance, [], []]]);
 });
 
 test("import-index as the first command keeps the JSON filing and refuses the export", async () => {
@@ -757,7 +786,8 @@ test("a promoted paper whose PDF is gone stays in the missing list, the catalog 
 });
 
 const LINEAGE_AT = "2026-02-02T03:04:05.000Z";
-const token = (key: string) => `${Buffer.from(key).toString("hex")}-00000000-0000-4000-8000-000000000001`;
+const token = (key: string) =>
+  `${Buffer.from(key).toString("hex")}-00000000-0000-4000-8000-000000000001`;
 const TAGGED: Organization = {
   ...NO_FILING,
   items: { "problem-set": { ...unfiled({ captured_at: at }), tags: ["E8"] } },
@@ -765,7 +795,9 @@ const TAGGED: Organization = {
 
 async function storedProvenance(root: string, key: string) {
   const [item] = await listItems(root, [key]);
-  if (item === undefined) throw new Error(`${key} is not stored`);
+  if (item === undefined) {
+    throw new Error(`${key} is not stored`);
+  }
   return item.provenance;
 }
 
@@ -821,7 +853,9 @@ test.each(["before", "after"])(
     const { home, old, replacement, sourceUrl, hide } = await unfinishedReplacement();
     const exchanged = moment === "after";
     hide(`.replacement-${token("problem-set")}`, "problem-set.pdf", exchanged ? old : replacement);
-    if (exchanged) writeFileSync(pdfOf(home.root, "problem-set"), replacement);
+    if (exchanged) {
+      writeFileSync(pdfOf(home.root, "problem-set"), replacement);
+    }
 
     const app = await serve(home);
 
@@ -841,7 +875,9 @@ test.each(["before", "after"])(
     const { home, old, replacement, linked, hide } = await unfinishedReplacement("linked");
     const exchanged = moment === "after";
     hide(`.linked-retired-${token("linked")}`, "linked.pdf", linked);
-    if (exchanged) writeFileSync(pdfOf(home.root, "problem-set"), replacement);
+    if (exchanged) {
+      writeFileSync(pdfOf(home.root, "problem-set"), replacement);
+    }
 
     const app = await serve(home);
 
@@ -850,7 +886,9 @@ test.each(["before", "after"])(
       exchanged ? ["problem-set"] : ["linked", "problem-set"],
     );
     expect(readFileSync(pdfOf(home.root, "problem-set"))).toEqual(exchanged ? replacement : old);
-    if (!exchanged) expect(readFileSync(pdfOf(home.root, "linked"))).toEqual(linked);
+    if (!exchanged) {
+      expect(readFileSync(pdfOf(home.root, "linked"))).toEqual(linked);
+    }
     expect(directoriesOf(home.root)).toEqual(
       exchanged ? ["legacy-records", "problem-set"] : ["legacy-records", "linked", "problem-set"],
     );
@@ -898,7 +936,7 @@ test("the import keeps a promoted paper of the JSON version whose PDF is gone", 
     ["problem-set", sourceUrl],
   ]);
   await exported(app, ["problem-set"]);
-  const [entry] = readIndexExport(app.indexExport)?.items ?? [];
+  const entry = readIndexExport(app.indexExport)?.items[0];
   expect(entry?.filing.tags).toEqual(["E8"]);
   expect(entry?.filing.sourceLineage).toMatchObject({
     originalKey: "problem-set",
@@ -917,15 +955,23 @@ test("a hidden directory that the import cannot classify stays, is named, and hi
     [`.replacement-${token("unrelated")}`]: "pending.pdf",
     [`.linked-retired-${token("unrelated")}`]: "notes.txt",
   };
-  for (const [directory, name] of Object.entries(unknown)) hide(directory, name, "user data");
+  for (const [directory, name] of Object.entries(unknown)) {
+    hide(directory, name, "user data");
+  }
 
-  for (const _start of ["import", "restart"]) {
+  for (const start of ["import", "restart"]) {
     const app = await serveBucket(home);
     const { items, unreadable } = await library(app);
     await app.stop();
-    expect(items.map((item) => item.id)).toEqual(["problem-set"]);
-    expect(unreadable.map((entry) => entry.file).sort()).toEqual(Object.keys(unknown).sort());
-    for (const [directory, name] of Object.entries(unknown))
+    expect(
+      items.map((item) => item.id),
+      start,
+    ).toEqual(["problem-set"]);
+    expect(unreadable.map((entry) => entry.file).sort(), start).toEqual(
+      Object.keys(unknown).sort(),
+    );
+    for (const [directory, name] of Object.entries(unknown)) {
       expect(readFileSync(join(home.root, directory, name), "utf8")).toBe("user data");
+    }
   }
 });

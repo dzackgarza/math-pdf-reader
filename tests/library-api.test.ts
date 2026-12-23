@@ -414,8 +414,9 @@ test("filing survives a server restart, and deleting the filing leaves every ite
   expect(byId(pruned.items).get("lattices")?.collections).toEqual([]);
 
   const away = mkdtempSync(join(tmpdir(), "pdf-bucket-records-away-"));
-  for (const name of ["bucket.sqlite", "bucket.sqlite-wal", "bucket.sqlite-shm"])
+  for (const name of ["bucket.sqlite", "bucket.sqlite-wal", "bucket.sqlite-shm"]) {
     renameSync(join(bucket.root, name), join(away, name));
+  }
   const unfiled = byId((await library(await open(bucket.root))).items);
   expect(unfiled.get("lattices")?.provenance).toEqual(lattices.provenance);
   expect(unfiled.get("lattices")?.tags).toEqual([]);

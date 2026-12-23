@@ -106,4 +106,15 @@ Focused preparation: just test-prepare web
     goals = []
     description = "Correct README.md, ARCHITECTURE.md, docs and the specifications 002 and 006 where they name the JSON files as the store, and correct the restore text of README.md: a start without a database imports the export, and import-index is for another file. (FR-012)"
     acceptance = "No maintained document names organization.json, removed.json or reading-sessions.json as the store."
+### Unit 6: T012
+Paths: server/src/store.rs, server/src/arxiv.rs, server/src/legacy_operations.rs, tests/bucket.ts, tests/library-api.test.ts, tests/server-send.test.ts, tests/server-sources.test.ts, tests/server-store.test.ts, tests/store.ts, tests/zotero-stub.ts, specs/010-transactional-store/tasks.md
+Focused preparation: just test-prepare web
+- [x] T012 id = "T012"
+    order = 11
+    prerequisites = ["T009","T010"]
+    requirements = []
+    evidence = {"pending":"result of the acceptance"}
+    goals = []
+    description = "Remove the linter findings that units 1 to 5 introduced. Store::replace_from_arxiv takes the original item in place of its key and provenance, so that it has seven parameters. The changed test files satisfy the shared ESLint, Biome, complexity and SQL template rules on the changed lines. (FR-009, FR-012)"
+    acceptance = "clippy reports no too_many_arguments in the server crate. The arXiv replacement and linked replacement cases of tests/server-sources.test.ts, the replacement cases of tests/server-store.test.ts and the held metadata case of tests/server-send.test.ts pass with their assertions kept."
 <!-- itree-task-document:v1:end -->
