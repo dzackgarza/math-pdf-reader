@@ -20,7 +20,7 @@ Under FR-003 they display what the reader reports and hold no document lifecycle
 | `activate(key)` | Make the PDF the shown document |
 | `close(key)` | Settle the save, then close; rejects on failure or conflict |
 | `discard(key)` | Close without saving |
-| `sleep(key)` | Settle, close in the manager, keep a bookmark |
+| `sleep(key)` | Settle, close in the manager, keep the tab and its position |
 | `retitle(key, title)` | Change the tab title |
 | `settleAll()` | Settle every save before quit |
 | `saved()` | Every tab in tab order, with its title and position (null while loading or failed) |
@@ -34,18 +34,29 @@ it cannot settle. Leaving the page while an annotation is not yet saved asks fir
 ## Reader host (`src/web/reader/readerHost.ts`, `src/web/reader/documents.ts`)
 
 - The host record outlives the reader's renders, and every part of the reader reads and
-  writes it: the PDFs held (loading, failed or open), their titles, the bookmarks of the
-  sleeping ones, the keys of the open PDFs with the one shown last first (`recent`), the PDF
-  asked for last (`focus`, the manager's active one once it is open), the PDFs laid out, and
-  the position each open PDF had when it stopped being the active one (`parked`).
+  writes it. `tabs` holds one record for each PDF tab, in tab order: its key, its title and its
+  one state (data-model.md, Workspace Tab). `focus` is the PDF asked for last, the manager's
+  active one once it is open.
+- **Place.** A tab keeps its place between its neighbours while it sleeps, wakes, loads and
+  reloads. A PDF that opens takes the place in the manager's order before the next open tab.
+  When EmbedPDF moves a document, the open tabs follow the manager's order and every other tab
+  keeps its slot.
+- **Opening.** Each request to open a PDF is one opening. Its success and its failure change the
+  tab only while the tab still holds that opening. The result of an opening whose tab was closed,
+  or slept or was reloaded since, changes nothing. A save that ends after its tab was closed and
+  opened again changes nothing either.
+- EmbedPDF names a document by its id only, so a late result of an earlier opening or close
+  would act on a later document of the same PDF. A PDF therefore opens again only after EmbedPDF
+  closed its earlier document, and a tab left while EmbedPDF loads its document has that document
+  closed when the load ends.
 - `moving` is true while the reader itself moves a PDF (opening at a position, back,
   forward), which is no jump. EmbedPDF announces a page change synchronously inside
   `scrollToPage`.
 - EmbedPDF activates a PDF it opens before it creates that PDF's UI state, which its first
-  layout follows; `laidOut` names the PDFs laid out.
-- A PDF opens at an exact position (a bookmark), at a page, or at its reading record.
+  layout follows; an open tab's `laidOut` says that this happened.
+- A PDF opens at an exact position (where its tab slept), at a page, or at its reading record.
 - **Sleep.** EmbedPDF's document manager has no suspend, so a PDF put to sleep settles its
-  saves, is closed, and leaves a bookmark: its title, exact position and place among the tabs.
+  saves and is closed, and its tab keeps its title, its exact position and its place.
   Waking it opens the stored PDF again at that position and place. Five PDFs stay open in the
   manager (`AWAKE_READERS`); past five, the PDFs shown longest ago sleep, which frees their
   PDFium documents, as Firefox's tab unloader picks the tabs it unloads by the time each was
@@ -70,8 +81,7 @@ it cannot settle. Leaving the page while an annotation is not yet saved asks fir
 
 ## `ReaderProjection` (reported through `onProjection`)
 
-`{ tabs: TabEntry[], active: string | null }`. `tabs` follows the manager's
-`getDocumentOrder()` plus held and sleeping entries. `active` is the shown tab (`host.focus`).
+`{ tabs: TabEntry[], active: string | null }`. `tabs` is the host's `tabs` in their order. `active` is the shown tab (`host.focus`).
 
 ## HTTP used by the reader
 
@@ -91,7 +101,7 @@ and the library page and the reader page cannot use different keys.
 
 - The Library tab is always first and never closes. Each PDF the reader holds has one tab
   after it. Showing a PDF's tab activates that PDF in the one EmbedPDF document manager.
-  A sleeping tab holds a bookmark; showing it opens its PDF again where it was. Opening a
+  Showing a sleeping tab opens its PDF again where it was. Opening a
   PDF that has a tab shows that tab. Ctrl+Tab and Ctrl+Shift+Tab step through the tabs and
   wrap around.
 - A capture opens its PDF in a tab through the server's `open-reader` event

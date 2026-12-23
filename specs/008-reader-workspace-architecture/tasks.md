@@ -93,3 +93,11 @@ behaviour through its real path are both named below it.
   - Evidence: `DocumentStorage.leaving` sends a waiting record at once with `keepalive`; `src/web/reader/documents.ts` calls it for every open PDF at `pagehide`. Test `tests/library-e2e.test.ts` "a page change made just before the window leaves is recorded": red on the unfixed code (expected 7, received null), green after. Run 2026-11-25.
 - [X] T026 Time each switch in the T019 test from the tab selection to `showsPage` and fail above 2 s, writing the times to the test log, per SC-005 (missing).
   - Evidence: test `tests/library-e2e.test.ts:1439` (opens `notes` at page 3 and 150% and `reading` at page 5 and 80%, switches notes, reading, Library, notes, reading; `showsPage` and `zoomOf` after each switch; each switch timed from the tab click to `showsPage`, logged as `reader switch timing`, and fails above 2 s). Source: the reader host (`src/web/reader/documents.ts` `activate`) and EmbedPDF's per-document scroll and zoom state. Run 2026-11-25, pass; switches 107 to 607 ms.
+
+## Phase 6: One record for each reader tab (issue #66)
+
+- [X] T028 Reproduce MPR-066-LOAD-IDENTITY-01 in `tests/library-e2e.test.ts` with two regressions, per issue #66
+  - Evidence: commit 8338eca. Both fail on the unfixed reader at the alert assertion ("The PDF could not be opened: Failed to fetch").
+- [X] T029 Model the tab machine in `ReaderTabs.tla` with its configurations, and add `just check-reader-tabs` to `justfile`, `test-ci`, `README.md` and `specs/000-feedback-loop/spec.md`, per plan.md "Give each reader tab one record and one owner"
+  - Evidence: each configuration ends with the exit code that `test-ci` states.
+- [ ] T030 Replace the maps `held`, `titles`, `bookmarks`, `recent`, `laidOut` and `parked` by one ordered list of tab records in `src/web/reader/`, with the stale-opening repair, and add the scenarios of the plan's acceptance to `tests/library-e2e.test.ts`, per issue #66 (depends on T028, T029)
