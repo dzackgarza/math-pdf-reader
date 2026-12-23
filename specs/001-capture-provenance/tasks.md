@@ -134,7 +134,7 @@ and visible unrecovered state.
 - [X] T036 Define `tests/fixtures/recovery-cases.ts` and assert that at least 95% of fixtures with a matching original or mirror source are restored per SC-003
 - [X] T037 Align Python support metadata with the Python 3.14 implementation boundary
 - [X] T038 [US1] Report the focus failure when the desktop refuses the focus after a capture (FR-009, SC-006), visibly over the captured paper, in `desktop/src-tauri/src/follow-open-events.js` and `src/web/tabs.tsx`; the two focus cases of `tests/desktop_workflow.py` prove a refused and a granted focus
-- [X] T039 Name the CI case of each manual browser check in `specs/001-capture-provenance/quickstart.md`
+- [X] T039 Name the CI case of each manual browser check in `specs/001-capture-provenance/quickstart.md`; these cases replace the check of the installed build in T035
 
 ---
 
