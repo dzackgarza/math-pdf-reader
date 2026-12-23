@@ -287,6 +287,31 @@ test("a failed capture extraction leaves its provider error on the readable pape
   }
 });
 
+test("a plugin that a capture starts has none of the provider keys of the test process", async () => {
+  const names = ["MISTRAL_API_KEY", "MINERU_API_KEY", "MINERU_API_TOKEN", "GEMINI_API_KEY"];
+  const previous = names.map((name) => [name, process.env[name]] as const);
+  for (const name of names) process.env[name] = "key-of-the-test-process";
+  try {
+    const { root, app } = await bucketWithExtractors([{ mode: "provider-keys", maxPages: 20 }], {
+      ...config,
+      plugins: { ...config.plugins, send_extraction_chain: ["provider-keys"] },
+    });
+    try {
+      const markdown = join(root, "lattices", "lattices.md");
+      const deadline = Date.now() + 8000;
+      while (!existsSync(markdown) && Date.now() < deadline) await Bun.sleep(50);
+      expect(readFileSync(markdown, "utf8")).toBe(names.map((name) => `${name}: unset\n`).join(""));
+    } finally {
+      await app.stop();
+    }
+  } finally {
+    for (const [name, value] of previous) {
+      if (value === undefined) delete process.env[name];
+      else process.env[name] = value;
+    }
+  }
+});
+
 test("a successful run answers with the placed artifacts and their hashes", async () => {
   const { root, app } = await bucketWithExtractors([
     { mode: "record", maxPages: 20 },
