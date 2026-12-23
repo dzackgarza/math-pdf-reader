@@ -772,6 +772,57 @@ test("a send whose PDF attach fails keeps the Zotero item, and the next send att
   expect(await item(bucket, "lattices")).toBeUndefined();
 }, 30_000);
 
+const paper = join(import.meta.dir, "fixtures/arxiv-2609.21174v1.pdf");
+const highlightedPaper = join(import.meta.dir, "fixtures/arxiv-2609.21174v1-highlighted.pdf");
+
+const heldPdfs = (zotero: ZoteroStub, itemKey: string): string[] =>
+  zotero
+    .children(itemKey)
+    .filter((child) => child.data.contentType === "application/pdf")
+    .map((child) => child.key);
+
+test("a send whose old Zotero PDF cannot be trashed keeps the paper, and the next send trashes only that PDF", async () => {
+  const { bucket, zotero } = await stubbedBucket({ quota: "fail" });
+  await capture(bucket, "k3-surfaces", paper);
+  const { itemKey } = SendResponseSchema.parse(await (await send(bucket, "k3-surfaces")).json());
+  const [replaced] = heldPdfs(zotero, itemKey);
+  await capture(bucket, "k3-surfaces", highlightedPaper);
+  const before = await localPaper(bucket, "k3-surfaces");
+  zotero.refuse = (request) =>
+    request.body?.operation === "trash_item"
+      ? refusal(500, "trash_item", "Library is read-only", request.body)
+      : null;
+
+  const failed = await send(bucket, "k3-surfaces");
+
+  expect(failed.status).toBe(502);
+  expect(ApiErrorSchema.parse(await failed.json()).error).toEqual({
+    kind: "zotero_failed",
+    message: "Zotero refused trash_item (500 Internal Server Error): Library is read-only",
+  });
+  await expectPaperKept(bucket, "k3-surfaces", before);
+  const [, attached] = heldPdfs(zotero, itemKey);
+  expect(heldPdfs(zotero, itemKey)).toEqual([replaced, attached]);
+  const owed = (await item(bucket, "k3-surfaces"))?.zotero;
+  expect(owed).toMatchObject({ status: "sent", record: { itemKey } });
+  expect(owed?.status === "sent" && owed.pending).toContain("pdf");
+
+  zotero.refuse = null;
+  const retried = await send(bucket, "k3-surfaces");
+
+  expect(await retried.json()).toMatchObject({
+    itemKey,
+    created: false,
+    performed: ["pdf"],
+    kept: false,
+  });
+  expect(heldPdfs(zotero, itemKey)).toEqual([attached]);
+  expect(zotero.requests.filter(attachesPdf)).toHaveLength(2);
+  expect(zotero.items.size).toBe(1);
+  expect(zotero.writes().filter((write) => write === "import_from_url")).toHaveLength(2);
+  expect(await item(bucket, "k3-surfaces")).toBeUndefined();
+}, 30_000);
+
 test("Send to Zotero and Extract with every plugin failing sends the PDF and no Markdown", async () => {
   const { bucket, zotero } = await stubbedBucket({ quota: "fail", broken: "fail" });
   await capture(bucket, "lattices");

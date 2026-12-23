@@ -1,5 +1,7 @@
-import { readFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { pathToFileURL } from "node:url";
 
 const VERSION = readFileSync(join(import.meta.dir, "fixtures/zotero/version.json"));
 const ADDON_VERSION = "3.11.2";
@@ -103,6 +105,7 @@ export function zoteroStub(): ZoteroStub {
     return text;
   };
   const children = new Map<string, ZoteroChild[]>();
+  const storage = mkdtempSync(join(tmpdir(), "zotero-stub-storage-"));
   const stub: ZoteroStub = {
     url: "",
     requests: [],
@@ -264,6 +267,10 @@ export function zoteroStub(): ZoteroStub {
       }
       children.set(parent, [...stub.children(parent), child]);
     }
+    writeFileSync(
+      join(storage, attachmentKey),
+      Buffer.from(String(body.file_bytes_base64), "base64"),
+    );
     return json(200, {
       success: true,
       operation: "attach_file_to_item",
@@ -315,6 +322,12 @@ export function zoteroStub(): ZoteroStub {
         }
         return new Response("Not found\n", {
           status: 404,
+          headers: { "Content-Type": "text/plain" },
+        });
+      }
+      const viewed = url.pathname.match(/^\/api\/users\/0\/items\/([^/]+)\/file\/view\/url$/);
+      if (request.method === "GET" && viewed !== null) {
+        return new Response(pathToFileURL(join(storage, viewed[1])).href, {
           headers: { "Content-Type": "text/plain" },
         });
       }
