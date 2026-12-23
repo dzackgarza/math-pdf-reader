@@ -82,17 +82,24 @@ impl Database {
         self.connected(|connection| work(&*connection.transaction()?))
     }
 
-    pub fn transact<T>(
-        &self,
-        change: impl FnOnce(&Transaction<'_>) -> AppResult<T>,
-    ) -> AppResult<T> {
+    pub fn derive<T>(&self, change: impl FnOnce(&Transaction<'_>) -> AppResult<T>) -> AppResult<T> {
         self.connected(|connection| {
             let transaction =
                 connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
             let result = change(&transaction)?;
+            transaction.commit()?;
+            Ok(result)
+        })
+    }
+
+    pub fn transact<T>(
+        &self,
+        change: impl FnOnce(&Transaction<'_>) -> AppResult<T>,
+    ) -> AppResult<T> {
+        self.derive(|transaction| {
+            let result = change(transaction)?;
             #[cfg(feature = "arxiv-fixtures")]
             crate::store::test_gate("PDF_BUCKET_TEST_RECORDS_CHANGED")?;
-            transaction.commit()?;
             Ok(result)
         })
     }

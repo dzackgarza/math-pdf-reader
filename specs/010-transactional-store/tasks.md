@@ -68,7 +68,7 @@ Focused preparation: just test-prepare web
 ### Unit 3: T007
 Paths: server/**, tests/**
 Focused preparation: just test-prepare web
-- [ ] T007 id = "T007"
+- [X] T007 id = "T007"
     order = 7
     prerequisites = ["T006"]
     requirements = []

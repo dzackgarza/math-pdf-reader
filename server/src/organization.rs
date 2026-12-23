@@ -686,6 +686,7 @@ pub fn record_removed(transaction: &Transaction<'_>, item: &str) -> AppResult<()
 }
 
 pub fn add_removed(transaction: &Transaction<'_>, item: &str) -> AppResult<()> {
+    crate::catalog::forget(transaction, item)?;
     transaction.execute(
         "INSERT INTO removed_keys (item) VALUES (?1) ON CONFLICT (item) DO NOTHING",
         [item],

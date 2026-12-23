@@ -11,7 +11,6 @@ use pdf_bucket::error::AppError;
 use pdf_bucket::export::{
     export_index, forget_missing, import_index, rebuild_cache, ExportOutcome,
 };
-use pdf_bucket::index::LibraryIndex;
 use pdf_bucket::legacy::Source;
 use pdf_bucket::python::Python;
 use pdf_bucket::store::Store;
@@ -64,6 +63,8 @@ enum Command {
     ImportIndex { file: Option<PathBuf> },
     #[command(about = "Re-download every PDF the index export lists and the data root lacks")]
     RebuildCache { file: Option<PathBuf> },
+    #[command(about = "Read every stored PDF again and write the catalog from what they say")]
+    RebuildCatalog,
     #[command(
         about = "Forget an item the index export lists whose PDF the data root lost: drop its filing and write the export without it"
     )]
@@ -149,8 +150,7 @@ async fn main() -> ExitCode {
 }
 
 async fn export(store: Store, file: PathBuf) -> Result<ExitCode, Failure> {
-    let index = LibraryIndex::new(store.clone());
-    match export_index(store.records(), &index, &file).await? {
+    match export_index(&store, &file).await? {
         ExportOutcome::Written(index) => {
             println!("exported {} items to {}", index.items.len(), file.display());
             Ok(ExitCode::SUCCESS)
@@ -231,6 +231,19 @@ async fn run(command: Command) -> Result<ExitCode, Failure> {
                 ExitCode::FAILURE
             } else {
                 ExitCode::SUCCESS
+            })
+        }
+        Command::RebuildCatalog => {
+            let store = prepared_store(Source::Export(config::index_export_file())).await?;
+            let library = store.rebuild_catalog().await?;
+            println!("catalogued {} items", library.items.len());
+            for unreadable in &library.unreadable {
+                eprintln!("{}: {}", unreadable.key(), unreadable.message);
+            }
+            Ok(if library.unreadable.is_empty() {
+                ExitCode::SUCCESS
+            } else {
+                ExitCode::FAILURE
             })
         }
         Command::Forget { key, file } => {

@@ -90,9 +90,9 @@ CREATE TABLE removed_keys (
 
 CREATE TABLE catalog (
     item TEXT PRIMARY KEY,
-    inode INTEGER,
-    size INTEGER,
-    modified_ns INTEGER,
+    inode INTEGER NOT NULL,
+    size INTEGER NOT NULL,
+    modified_ns INTEGER NOT NULL,
     original_sha256 TEXT,
     edition_sha256 TEXT,
     lineage_original TEXT,

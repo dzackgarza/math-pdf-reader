@@ -51,11 +51,16 @@ pub fn origin(headers: &HeaderMap) -> AppResult<String> {
 }
 
 pub(crate) async fn store(state: &Shared, origin: &str, upload: &Upload) -> AppResult<Captured> {
-    let held = {
-        let publishing = state.records.publishing().await?;
-        state.held_keys(&publishing).await?
+    let captured = match state.store.already(upload).await? {
+        Some(captured) => captured,
+        None => {
+            let held = {
+                let publishing = state.records.publishing().await?;
+                state.held_keys(&publishing).await?
+            };
+            state.store.capture(upload, &held).await?
+        }
     };
-    let captured = state.store.capture(upload, &held).await?;
     if !captured.existing {
         #[cfg(feature = "arxiv-fixtures")]
         crate::store::blocking(|| crate::store::test_gate("PDF_BUCKET_TEST_CAPTURE_PLACED"))

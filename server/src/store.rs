@@ -16,13 +16,14 @@ use tokio::io::{AsyncReadExt, AsyncSeekExt, AsyncWriteExt};
 use tokio::sync::{Mutex, OwnedMutexGuard};
 use tokio_util::io::ReaderStream;
 
+use crate::catalog::{self, FileRead, Signature};
 use crate::config::{BucketConfig, PAGE_OUT_OF_RANGE_EXIT, PDF_HEADER_WINDOW};
 use crate::contract::{
     ApiErrorErrorKind, NonEmpty, Provenance, SourceLineage, StoredItem, Timestamp, TitleSource,
 };
 use crate::database::{Database, Publishing};
 use crate::error::{AppError, AppResult};
-use crate::index::{stored_item, CachedRead, FileRead, Signature};
+use crate::index::stored_item;
 use crate::layout::{self, candidate_keys, is_pdf, Key};
 use crate::organization::{add_removed, remove_item, stored_filing, unfiled};
 use crate::publication::{self, Removal};
@@ -80,10 +81,9 @@ pub struct OpenedPdf {
 pub(crate) struct Inner {
     records: Arc<Database>,
     pub(crate) python: Python,
-    pub(crate) reads: Mutex<HashMap<String, CachedRead>>,
+    pub(crate) cataloguing: Mutex<()>,
     placing: Mutex<()>,
     keys: std::sync::Mutex<HashMap<Key, Arc<Mutex<()>>>>,
-    hashes: std::sync::Mutex<HashMap<Key, (Signature, String)>>,
     metadata_writes: std::sync::Mutex<HashMap<Key, MetadataWrites>>,
 }
 
@@ -321,10 +321,9 @@ impl Store {
             inner: Arc::new(Inner {
                 records,
                 python,
-                reads: Mutex::new(HashMap::new()),
+                cataloguing: Mutex::new(()),
                 placing: Mutex::new(()),
                 keys: std::sync::Mutex::new(HashMap::new()),
-                hashes: std::sync::Mutex::new(HashMap::new()),
                 metadata_writes: std::sync::Mutex::new(HashMap::new()),
             }),
         }
@@ -475,6 +474,16 @@ impl Store {
     }
 
     async fn holding(&self, original_sha256: &str) -> AppResult<Option<StoredItem>> {
+        let holders = self
+            .records()
+            .read(|connection| catalog::holders(connection, original_sha256))?;
+        for key in holders {
+            if let Some(indexed) = self.item(&key).await? {
+                if *indexed.stored.provenance.original_sha256 == original_sha256 {
+                    return Ok(Some(indexed.stored));
+                }
+            }
+        }
         Ok(self
             .items()
             .await?
@@ -483,14 +492,24 @@ impl Store {
             .find(|stored| *stored.provenance.original_sha256 == original_sha256))
     }
 
-    async fn already(&self, item: StoredItem) -> AppResult<Captured> {
-        let key = Key::parse(&item.key).expect("an indexed key is a key");
-        let stored_sha256 = sha256(&tokio::fs::read(layout::pdf_path(self.root(), &key)).await?);
-        Ok(Captured {
+    pub async fn already(&self, upload: &Upload) -> AppResult<Option<Captured>> {
+        if !upload.pdf.is_pdf() {
+            return Err(not_a_pdf(
+                "the bytes carry no %PDF- header in their first 1024 bytes",
+            ));
+        }
+        let Some(item) = self.holding(&upload.pdf.sha256).await? else {
+            return Ok(None);
+        };
+        let stored = self
+            .open(&item.key)
+            .await?
+            .ok_or_else(|| AppError::unknown_item(&item.key))?;
+        Ok(Some(Captured {
             item,
-            stored_sha256,
+            stored_sha256: stored.sha256,
             existing: true,
-        })
+        }))
     }
 
     async fn require_stored(&self, key: &Key) -> AppResult<StoredItem> {
@@ -503,14 +522,6 @@ impl Store {
     }
 
     pub async fn capture(&self, upload: &Upload, held: &BTreeSet<String>) -> AppResult<Captured> {
-        if !upload.pdf.is_pdf() {
-            return Err(not_a_pdf(
-                "the bytes carry no %PDF- header in their first 1024 bytes",
-            ));
-        }
-        if let Some(item) = self.holding(&upload.pdf.sha256).await? {
-            return self.already(item).await;
-        }
         let (embedded, stored_sha256) = self.prepare_capture(upload).await?;
         self.place_capture(upload, held, embedded, stored_sha256)
             .await
@@ -765,8 +776,8 @@ impl Store {
     ) -> AppResult<Captured> {
         let original_sha256 = &upload.pdf.sha256;
         let _placing = self.inner.placing.lock().await;
-        if let Some(item) = self.holding(original_sha256).await? {
-            return self.already(item).await;
+        if let Some(captured) = self.already(upload).await? {
+            return Ok(captured);
         }
         for key in candidate_keys(upload.filename.as_deref(), original_sha256) {
             let path = layout::pdf_path(self.root(), &key);
@@ -798,27 +809,20 @@ impl Store {
             Err(error) => return Err(error.into()),
         };
         let signature = Signature::of(&file.metadata().await?);
-        let cached = self
-            .inner
-            .hashes
-            .lock()
-            .expect("the hash cache is never poisoned")
-            .get(&key)
-            .filter(|(seen, _)| *seen == signature)
-            .map(|(_, sha)| sha.clone());
-        let sha256 = match cached {
-            Some(sha) => sha,
+        let catalogued = self
+            .records()
+            .read(|connection| catalog::edition(connection, &key, &signature))?;
+        let sha256 = match catalogued {
+            Some(sha256) => sha256,
             None => {
                 let mut bytes = Vec::new();
                 file.read_to_end(&mut bytes).await?;
                 file.rewind().await?;
-                let sha = sha256(&bytes);
-                self.inner
-                    .hashes
-                    .lock()
-                    .expect("the hash cache is never poisoned")
-                    .insert(key, (signature, sha.clone()));
-                sha
+                let sha256 = sha256(&bytes);
+                self.records().derive(|transaction| {
+                    catalog::record_edition(transaction, &key, &signature, &sha256)
+                })?;
+                sha256
             }
         };
         Ok(Some(OpenedPdf { file, sha256 }))

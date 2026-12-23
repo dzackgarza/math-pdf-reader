@@ -2,6 +2,7 @@ pub mod ai;
 pub mod app;
 pub mod app_build;
 pub mod arxiv;
+mod catalog;
 pub mod config;
 pub mod contract;
 pub mod database;

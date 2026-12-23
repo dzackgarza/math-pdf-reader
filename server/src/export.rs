@@ -14,7 +14,7 @@ use crate::contract::{
 };
 use crate::database::{records_file, Database};
 use crate::error::{AppError, AppResult};
-use crate::index::{IndexedItem, LibraryIndex};
+use crate::index::IndexedItem;
 use crate::legacy::exported_filing;
 use crate::organization::{
     filing_of, holds_filing, insert_organization, organization, read_document, removed_keys,
@@ -117,31 +117,20 @@ fn exported(indexed: IndexedItem, organization: &Organization) -> ExportedItem {
     }
 }
 
-pub async fn export_index(
-    records: &Database,
-    index: &LibraryIndex,
-    export_file: &Path,
-) -> AppResult<ExportOutcome> {
+pub async fn export_index(store: &Store, export_file: &Path) -> AppResult<ExportOutcome> {
+    let records = store.records();
     let (stored, promoted_missing, removed, organization, sessions) = {
         let publishing = records.publishing().await?;
-        index.clean_pending_promotions(&publishing).await?;
-        let library = index.library().await?;
-        let present: BTreeSet<String> = library
-            .items
-            .iter()
-            .map(|item| item.stored.key.to_string())
-            .chain(library.unreadable.iter().filter_map(|item| {
-                crate::layout::pdf_key(item.file.rsplit('/').next().unwrap_or(&item.file))
-                    .map(|key| key.to_string())
-            }))
-            .collect();
-        let missing = index.missing_promotions(&present).await?;
+        store.clean_pending_promotions(&publishing).await?;
+        let library = store.library().await?;
+        let mut missing = store.missing_promotions(&library.keys()).await?;
         if let Some(unreadable) = missing.unreadable.first() {
             return Err(AppError::store_failed(format!(
                 "{}: {}",
                 unreadable.file, unreadable.message
             )));
         }
+        missing.items.extend(library.missing);
         records.read(|connection| {
             Ok((
                 library.items,
@@ -287,8 +276,7 @@ pub fn concurrency(settings: &AppConfigRebuild) -> usize {
 }
 
 pub struct IndexExporter {
-    index: Arc<LibraryIndex>,
-    records: Arc<Database>,
+    store: Store,
     export_file: PathBuf,
     state: watch::Sender<IndexExportState>,
 }
@@ -301,13 +289,12 @@ fn file_text(file: &Path) -> crate::contract::NonEmpty {
 }
 
 impl IndexExporter {
-    pub fn new(index: Arc<LibraryIndex>, records: Arc<Database>, export_file: PathBuf) -> Self {
+    pub fn new(store: Store, export_file: PathBuf) -> Self {
         let (state, _) = watch::channel(IndexExportState::Pending {
             file: file_text(&export_file),
         });
         Self {
-            index,
-            records,
+            store,
             export_file,
             state,
         }
@@ -338,7 +325,7 @@ impl IndexExporter {
 
     async fn export(&self) {
         let file = file_text(&self.export_file);
-        let state = match export_index(&self.records, &self.index, &self.export_file).await {
+        let state = match export_index(&self.store, &self.export_file).await {
             Ok(ExportOutcome::Written(index)) => IndexExportState::Written {
                 file,
                 written_at: Timestamp::now(),
@@ -374,7 +361,7 @@ impl IndexExporter {
         &self,
         stored: &BTreeSet<String>,
     ) -> AppResult<Vec<(ExportedItem, MissingItem)>> {
-        let removed = self.records.read(removed_keys)?;
+        let removed = self.store.records().read(removed_keys)?;
         let Some(index) = read_document::<IndexExport>(&self.export_file).await? else {
             return Ok(Vec::new());
         };

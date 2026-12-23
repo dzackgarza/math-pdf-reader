@@ -17,7 +17,7 @@ use crate::database::{Database, Publishing};
 use crate::error::{AppError, AppResult};
 use crate::events::Events;
 use crate::export::{concurrency, IndexExporter};
-use crate::index::{IndexedItem, LibraryIndex};
+use crate::index::{Indexed, IndexedItem};
 use crate::legacy::Source;
 use crate::organization::{
     filing_of, organization, read_document, removed_keys, stored_filing, unfiled,
@@ -31,7 +31,6 @@ pub type Shared = Arc<AppState>;
 pub struct AppState {
     pub config: BucketConfig,
     pub store: Store,
-    pub index: Arc<LibraryIndex>,
     pub records: Arc<Database>,
     pub exporter: Arc<IndexExporter>,
     pub zotero: Arc<ZoteroWriteApi>,
@@ -53,14 +52,11 @@ impl AppState {
             Arc::clone(&changed),
         ));
         let store = Store::configured(&config, Arc::clone(&records));
-        let index = Arc::new(LibraryIndex::new(store.clone()));
         let exporter = Arc::new(IndexExporter::new(
-            Arc::clone(&index),
-            Arc::clone(&records),
+            store.clone(),
             config.index_export.clone(),
         ));
         Arc::new(Self {
-            index,
             records,
             ai: Ai::new(&config),
             exporter,
@@ -105,17 +101,8 @@ impl AppState {
                 .collect(),
             None => Vec::new(),
         };
-        let library = self.index.library().await?;
-        let present: BTreeSet<String> =
-            library
-                .items
-                .iter()
-                .map(|item| item.stored.key.to_string())
-                .chain(library.unreadable.iter().filter_map(|item| {
-                    crate::layout::pdf_key(&item.file).map(|key| key.to_string())
-                }))
-                .collect();
-        let promoted = self.index.missing_promotions(&present).await?;
+        let library = self.store.library().await?;
+        let promoted = self.store.missing_promotions(&library.keys()).await?;
         if let Some(unreadable) = promoted.unreadable.first() {
             return Err(AppError::store_failed(format!(
                 "{}: {}",
@@ -127,9 +114,10 @@ impl AppState {
             .map(|key| key.to_string())
             .chain(exported)
             .chain(
-                promoted
-                    .items
+                library
+                    .missing
                     .into_iter()
+                    .chain(promoted.items)
                     .map(|item| item.stored.key.to_string()),
             )
             .filter(|key| !removed.contains(key))
@@ -141,28 +129,15 @@ impl AppState {
     }
 
     pub async fn require(&self, key: &str) -> AppResult<IndexedItem> {
-        let parsed = crate::layout::Key::parse(key).ok_or_else(|| AppError::unknown_item(key))?;
-        let library = self.store.library().await?;
-        if let Some(item) = library
-            .items
-            .into_iter()
-            .find(|item| item.stored.key.as_str() == key)
-        {
-            return Ok(item);
-        }
-        let pdf = crate::layout::pdf_path(std::path::Path::new(""), &parsed);
-        if let Some(file) = library
-            .unreadable
-            .into_iter()
-            .find(|file| std::path::Path::new(&file.file) == pdf)
-        {
-            return Err(AppError::api(
+        match self.store.lookup(key).await? {
+            Some(Indexed::Item(item)) => Ok(*item),
+            Some(Indexed::Unreadable(file)) => Err(AppError::api(
                 axum::http::StatusCode::UNPROCESSABLE_ENTITY,
                 crate::contract::ApiErrorErrorKind::UnreadablePdf,
                 format!("{}: {}", file.file, file.message),
-            ));
+            )),
+            None => Err(AppError::unknown_item(key)),
         }
-        Err(AppError::unknown_item(key))
     }
 
     pub async fn missing(

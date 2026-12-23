@@ -103,6 +103,26 @@ export async function recordMetadata(
   renameSync(`${path}.recorded`, path);
 }
 
+export async function embedLineage(
+  root: string,
+  key: string,
+  lineage: z.infer<typeof SourceLineageSchema>,
+): Promise<void> {
+  const path = join(root, key, `${key}.pdf`);
+  await runStore([
+    "embed-lineage",
+    `--original-key=${lineage.originalKey}`,
+    `--original-provenance=${JSON.stringify(lineage.originalProvenance)}`,
+    `--preferred-key=${lineage.preferredKey}`,
+    `--discovered-source-url=${lineage.discoveredSourceUrl}`,
+    `--promoted-at=${lineage.promotedAt}`,
+    "--",
+    path,
+    `${path}.lineage`,
+  ]);
+  renameSync(`${path}.lineage`, path);
+}
+
 export function recordsFile(root: string): string {
   return join(root, "bucket.sqlite");
 }
