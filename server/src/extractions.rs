@@ -341,9 +341,13 @@ async fn run(
             Some(artifacts),
         )
         .await;
-    std::fs::set_permissions(&output, std::fs::Permissions::from_mode(0o700))?;
-    staging.close()?;
+    let removed = std::fs::set_permissions(&output, std::fs::Permissions::from_mode(0o700))
+        .and_then(|()| staging.close());
+    if let (Err(_), Err(error)) = (&published, &removed) {
+        eprintln!("pdf-bucket: remove the extraction staging of {key}: {error}");
+    }
     published?;
+    removed?;
     state.stored();
     Ok(outcome)
 }
