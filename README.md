@@ -10,7 +10,7 @@ Chrome and Firefox hand PDFs to the local reading bucket, which embeds provenanc
 
 | Path | What it is |
 | --- | --- |
-| `server/` | Rust (axum) bucket server: capture endpoint, PDF and reader URLs, library API, index export, the store's file layout and every write to it, the plugin runners; `pdf-bucket` CLI (`serve`, `export-index`, `import-index`, `rebuild-cache`, `forget`) |
+| `server/` | Rust (axum) bucket server: capture endpoint, PDF and reader URLs, library API, index export, the store's file layout and every write to it, the plugin runners; `pdf-bucket` CLI (`serve`, `export-index`, `import-index`, `rebuild-cache`, `rebuild-catalog`, `forget`) |
 | `src/contract` | zod contracts for the API, the store's answers, the config and the documents; the server's Rust types are generated from them |
 | `src/web` | React library UI served by the server |
 | `src/extension` | WXT WebExtension, built for Chrome and Firefox |
@@ -22,17 +22,19 @@ Chrome and Firefox hand PDFs to the local reading bucket, which embeds provenanc
 
 ## Data
 
-Stored PDFs, the filing (`organization.json`), the reading sessions (`reading-sessions.json`) and the keys removed on purpose (`removed.json`) live in `$XDG_DATA_HOME/pdf-bucket` (`~/.local/share/pdf-bucket` when `XDG_DATA_HOME` is unset).
+Stored PDFs and the records database `bucket.sqlite` live in `$XDG_DATA_HOME/pdf-bucket` (`~/.local/share/pdf-bucket` when `XDG_DATA_HOME` is unset).
+The database holds the filing, the reading sessions, the keys removed on purpose, the catalog of the PDFs and the state of unfinished file operations. The files `bucket.sqlite-wal` and `bucket.sqlite-shm` belong to it while it is open: copy the data root while the app is stopped, or copy the three files together. The catalog is derived from the PDFs, and `pdf-bucket rebuild-catalog` reads each PDF again.
+The first start on a data root of an earlier version imports its JSON records and moves the originals to `legacy-records/`. A record file that cannot be read stops the start with its name and the reason.
 Each paper occupies `<root>/<key>/`. Its current PDF is `<key>.pdf`; its Markdown extraction is `<key>.md`; its extraction artifacts are under `<key>.extraction/`. Other paper-specific files belong in the same directory. An explicit arXiv promotion replaces the PDF under the same key and retires the old PDF and extraction after success. The new PDF carries its own provenance and the captured provenance as historical lineage. Startup moves legacy flat files into these directories by rename. A destination collision stops startup and preserves both paths.
 The index export lives beside it, in `$XDG_DATA_HOME/pdf-bucket-export/index.json`: every stored item's provenance, filing and a record of its extraction files, and the collections, saved searches and reading sessions, in key order with a fixed field order, so two exports diff line by line.
 The app rewrites it after every capture, filing change and reading session; `just export-index` writes it on demand, safely while the app runs.
 
 The export never drops an item whose PDF went missing without being deleted or sent: it refuses, and the library's status bar says so and names the items.
 Rebuild them, or forget an item that is gone for good (`DELETE /api/missing/<key>`, or `just forget <key>`), which drops its filing and lets the export go on.
-A delete or send records its key in `removed.json` before the PDF goes to the trash, so an export written after a quit or a crash still drops it.
+A delete or send records its intent in the database before the PDF goes to the trash, and the next start finishes a removal that a quit or a crash interrupted, so the export drops the item.
 
 If PDFs are lost, `just rebuild-cache` downloads each one the export lists from its recorded PDF URL into the same key, and stores it only when it hashes to the recorded original SHA-256. It prints one outcome per item (`present`, `restored`, `dead` with the HTTP status or network error, `changed` with both hashes) and exits 1 when any item was not restored.
-If the whole data root is lost, `just import-index` restores the filing and the reading sessions into the new root first (the app may already have started there: an `organization.json` with no collections, saved searches, item filing or activity counts as empty), then `just rebuild-cache` restores the PDFs.
+If the whole data root is lost, the first start in the new root imports the filing and the reading sessions from the index export, and `just rebuild-cache` then restores the PDFs. `just import-index FILE` does the same import from another export file, while the records hold no filing.
 
 ## Running
 

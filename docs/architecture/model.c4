@@ -52,15 +52,15 @@ model {
       link https://github.com/dzackgarza/math-pdf-reader/blob/64851e7c3c2d579b9207734b4d7e274498aae20d/server/src/state.rs "server/src/state.rs"
       lifecycle = subsystem "Server state and lifecycle" {
         #owned
-        description "Creates Store, LibraryIndex, OrganizationStore, SessionStore, IndexExporter, Zotero health client, AI manager, keyed send/extraction locks and download/render semaphores. Startup migrates layout and recovers pending replacements before serving. CLI recovery/export commands reuse the same stores."
+        description "Creates the records database, Store, IndexExporter, Zotero health client, AI manager, keyed send/extraction locks and download/render semaphores. Startup moves flat files into paper directories, opens the database, imports the JSON records of an earlier version when there is no database, and finishes or reverts unfinished file operations before serving. CLI export, recovery and catalog commands use the same database and Store."
         technology "Rust"
         metadata {
           sourcePaths ["server/src/lib.rs", "server/src/main.rs", "server/src/state.rs", "server/src/config.rs"]
           ownership "Repository-maintained implementation in inspected tree"
         }
-        link https://github.com/dzackgarza/math-pdf-reader/blob/64851e7c3c2d579b9207734b4d7e274498aae20d/server/src/lib.rs "server/src/lib.rs"
-        link https://github.com/dzackgarza/math-pdf-reader/blob/64851e7c3c2d579b9207734b4d7e274498aae20d/server/src/main.rs "server/src/main.rs"
-        link https://github.com/dzackgarza/math-pdf-reader/blob/64851e7c3c2d579b9207734b4d7e274498aae20d/server/src/state.rs "server/src/state.rs"
+        link https://github.com/dzackgarza/math-pdf-reader/blob/a3770befef42a7bde35900d4686003c444121b50/server/src/lib.rs "server/src/lib.rs"
+        link https://github.com/dzackgarza/math-pdf-reader/blob/a3770befef42a7bde35900d4686003c444121b50/server/src/main.rs "server/src/main.rs"
+        link https://github.com/dzackgarza/math-pdf-reader/blob/a3770befef42a7bde35900d4686003c444121b50/server/src/state.rs "server/src/state.rs"
       }
       capture = subsystem "Capture and import API" {
         #owned
@@ -111,14 +111,14 @@ model {
     }
     storage = datastore "Document storage and filing" {
       #owned
-      description "Folder-backed PDFs and sidecar documents are authoritative; in-memory indexes cache PDF observations. Storage operations coordinate item, filing and process boundaries."
+      description "PDFs and extractions are ordinary files in one directory for each paper. The SQLite database bucket.sqlite holds the filing, the reading sessions, the removed keys, the catalog of the PDFs and the state of unfinished file operations. The PDF is the authority for its provenance and lineage; the database is the authority for the filing."
       metadata {
-        sourcePaths ["server/src/store.rs", "server/src/index.rs", "server/src/organization.rs"]
+        sourcePaths ["server/src/store.rs", "server/src/database.rs", "server/src/schema.sql"]
         ownership "Repository-maintained implementation in inspected tree"
       }
-      link https://github.com/dzackgarza/math-pdf-reader/blob/64851e7c3c2d579b9207734b4d7e274498aae20d/server/src/store.rs "server/src/store.rs"
-      link https://github.com/dzackgarza/math-pdf-reader/blob/64851e7c3c2d579b9207734b4d7e274498aae20d/server/src/index.rs "server/src/index.rs"
-      link https://github.com/dzackgarza/math-pdf-reader/blob/64851e7c3c2d579b9207734b4d7e274498aae20d/server/src/organization.rs "server/src/organization.rs"
+      link https://github.com/dzackgarza/math-pdf-reader/blob/a3770befef42a7bde35900d4686003c444121b50/server/src/store.rs "server/src/store.rs"
+      link https://github.com/dzackgarza/math-pdf-reader/blob/a3770befef42a7bde35900d4686003c444121b50/server/src/database.rs "server/src/database.rs"
+      link https://github.com/dzackgarza/math-pdf-reader/blob/a3770befef42a7bde35900d4686003c444121b50/server/src/schema.sql "server/src/schema.sql"
       capture = subsystem "Staging, provenance and key allocation" {
         #owned
         description "Streams uploads to temporary files while hashing; checks PDF signature, deduplicates original hashes, derives sanitized filename/hash keys and embeds capture URL/time/original digest/title hint with Python before durable placement. Keys retained by filing/exports prevent accidental reuse."
@@ -132,35 +132,39 @@ model {
       }
       editions = subsystem "PDF editions, replacement and promotion" {
         #owned
-        description "Serializes per-key replacements, checks If-Match base hashes, permits controlled rebasing across recorded metadata-only writes, validates embedded provenance and restores lineage. arXiv replacement tracks original/preferred relationships and recovery artifacts; removal uses trash and held-key/tombstone records."
+        description "Serializes per-key replacements, checks If-Match base hashes, permits controlled rebasing across recorded metadata-only writes and validates embedded provenance. An arXiv replacement records the original and preferred relationship in the PDF and in the database. A removal records the removed key and moves the paper to the trash."
         technology "Rust"
         metadata {
-          sourcePaths ["server/src/store.rs", "server/src/layout.rs"]
+          sourcePaths ["server/src/store.rs", "server/src/publication.rs"]
           ownership "Repository-maintained implementation in inspected tree"
         }
-        link https://github.com/dzackgarza/math-pdf-reader/blob/64851e7c3c2d579b9207734b4d7e274498aae20d/server/src/store.rs "server/src/store.rs"
-        link https://github.com/dzackgarza/math-pdf-reader/blob/64851e7c3c2d579b9207734b4d7e274498aae20d/server/src/layout.rs "server/src/layout.rs"
+        link https://github.com/dzackgarza/math-pdf-reader/blob/a3770befef42a7bde35900d4686003c444121b50/server/src/store.rs "server/src/store.rs"
+        link https://github.com/dzackgarza/math-pdf-reader/blob/a3770befef42a7bde35900d4686003c444121b50/server/src/publication.rs "server/src/publication.rs"
       }
       index = subsystem "PDF inspection and extraction index" {
         #owned
-        description "Scans visible document directories, batches Python record reads and caches file-signature observations. Builds metadata/page/extraction status, reports unreadable files and reconstructs embedded promotion lineage; LibraryIndex delegates to this store-backed index."
+        description "The catalog table keeps what each PDF said when it was last read, with the file identity at that time. The library listing compares the catalog with the directories and reads only added or changed PDFs, in batches. A lookup by key, original digest or lineage uses a database index. rebuild-catalog reads each PDF again."
         technology "Rust"
         metadata {
-          sourcePaths ["server/src/index.rs"]
+          sourcePaths ["server/src/index.rs", "server/src/catalog.rs"]
           ownership "Repository-maintained implementation in inspected tree"
         }
-        link https://github.com/dzackgarza/math-pdf-reader/blob/64851e7c3c2d579b9207734b4d7e274498aae20d/server/src/index.rs "server/src/index.rs"
+        link https://github.com/dzackgarza/math-pdf-reader/blob/a3770befef42a7bde35900d4686003c444121b50/server/src/index.rs "server/src/index.rs"
+        link https://github.com/dzackgarza/math-pdf-reader/blob/a3770befef42a7bde35900d4686003c444121b50/server/src/catalog.rs "server/src/catalog.rs"
       }
       filing = datastore "Filing, collections, notes and sessions" {
         #owned
-        description "organization.json stores item filing, nested collections, smart/saved searches, notes, reading position/preferences, mirrors, source checks, activity and Zotero transfer checkpoints. A Tokio mutex plus directory file lock serialize filing writes; removed-key records distinguish intentional deletion. Reading sessions are separately upserted by UUID into reading-sessions.json."
+        description "Tables of bucket.sqlite hold item filing, nested collections, smart/saved searches, notes, reading position/preferences, mirrors, source checks, activity, Zotero transfer checkpoints, removed keys and reading sessions. Related changes of one operation are one immediate transaction. A reading session keeps a copy of its paper's description and has no reference to the paper. The first start without a database imports the JSON records of an earlier version, or the index export, in the transaction that creates the database."
         technology "Rust"
         metadata {
-          sourcePaths ["server/src/organization.rs", "server/src/sessions.rs"]
+          sourcePaths ["server/src/database.rs", "server/src/schema.sql", "server/src/organization.rs", "server/src/sessions.rs", "server/src/legacy.rs"]
           ownership "Repository-maintained implementation in inspected tree"
         }
-        link https://github.com/dzackgarza/math-pdf-reader/blob/64851e7c3c2d579b9207734b4d7e274498aae20d/server/src/organization.rs "server/src/organization.rs"
-        link https://github.com/dzackgarza/math-pdf-reader/blob/64851e7c3c2d579b9207734b4d7e274498aae20d/server/src/sessions.rs "server/src/sessions.rs"
+        link https://github.com/dzackgarza/math-pdf-reader/blob/a3770befef42a7bde35900d4686003c444121b50/server/src/database.rs "server/src/database.rs"
+        link https://github.com/dzackgarza/math-pdf-reader/blob/a3770befef42a7bde35900d4686003c444121b50/server/src/schema.sql "server/src/schema.sql"
+        link https://github.com/dzackgarza/math-pdf-reader/blob/a3770befef42a7bde35900d4686003c444121b50/server/src/organization.rs "server/src/organization.rs"
+        link https://github.com/dzackgarza/math-pdf-reader/blob/a3770befef42a7bde35900d4686003c444121b50/server/src/sessions.rs "server/src/sessions.rs"
+        link https://github.com/dzackgarza/math-pdf-reader/blob/a3770befef42a7bde35900d4686003c444121b50/server/src/legacy.rs "server/src/legacy.rs"
       }
       recovery = subsystem "Index export and source recovery" {
         #owned
@@ -174,16 +178,16 @@ model {
         link https://github.com/dzackgarza/math-pdf-reader/blob/64851e7c3c2d579b9207734b4d7e274498aae20d/server/src/sources.rs "server/src/sources.rs"
         link https://github.com/dzackgarza/math-pdf-reader/blob/64851e7c3c2d579b9207734b4d7e274498aae20d/server/src/source_routes.rs "server/src/source_routes.rs"
       }
-      publication = subsystem "Extraction publication journal" {
+      publication = subsystem "Publication of file operations" {
         #owned
-        description "Publishes Markdown and artifact directory as a coordinated update under a directory lock, makes hard-linked backups, fsyncs journal/placements, retires displaced data and restores the prior extraction on failure. Startup recovers interrupted publication."
+        description "Removal, source replacement and extraction publication commit their intent to the database before they change files, under a directory lock. Hidden directories of the paper store hold the new and the replaced files. The record changes are one transaction, and the replaced files go to the trash. The next operation or start finishes or reverts an operation whose intent is present."
         technology "Rust"
         metadata {
-          sourcePaths ["server/src/extraction_publication.rs", "server/src/store.rs"]
+          sourcePaths ["server/src/publication.rs", "server/src/legacy_operations.rs"]
           ownership "Repository-maintained implementation in inspected tree"
         }
-        link https://github.com/dzackgarza/math-pdf-reader/blob/64851e7c3c2d579b9207734b4d7e274498aae20d/server/src/extraction_publication.rs "server/src/extraction_publication.rs"
-        link https://github.com/dzackgarza/math-pdf-reader/blob/64851e7c3c2d579b9207734b4d7e274498aae20d/server/src/store.rs "server/src/store.rs"
+        link https://github.com/dzackgarza/math-pdf-reader/blob/a3770befef42a7bde35900d4686003c444121b50/server/src/publication.rs "server/src/publication.rs"
+        link https://github.com/dzackgarza/math-pdf-reader/blob/a3770befef42a7bde35900d4686003c444121b50/server/src/legacy_operations.rs "server/src/legacy_operations.rs"
       }
     }
     pdf = application "Python PDF adapter" {
@@ -496,7 +500,7 @@ model {
   }
   filesystem = externalService "Document and installation filesystem" {
     #external
-    description "Per-key PDF/Markdown/artifact directories, filing/sessions/index export, assistant state, caches and installed app/extension bundles."
+    description "Per-key PDF/Markdown/artifact directories, the records database, the index export, assistant state, caches and installed app/extension bundles."
     technology "Local files"
     metadata {
       ownership "External dependency; implementation is outside this repository"
@@ -570,7 +574,7 @@ model {
     metadata { evidence ["server/src/export.rs:export_index"] }
     link https://github.com/dzackgarza/math-pdf-reader/blob/64851e7c3c2d579b9207734b4d7e274498aae20d/server/src/export.rs "server/src/export.rs:export_index"
   }
-  project.storage.recovery -> project.storage.filing "exports/imports filing and sessions under lock" {
+  project.storage.recovery -> project.storage.filing "exports one state of the records and imports filing and sessions" {
     metadata { evidence ["server/src/export.rs:export_index and import_index"] }
     link https://github.com/dzackgarza/math-pdf-reader/blob/64851e7c3c2d579b9207734b4d7e274498aae20d/server/src/export.rs "server/src/export.rs:export_index and import_index"
   }
@@ -738,13 +742,13 @@ model {
     metadata { evidence ["server/src/store.rs"] }
     link https://github.com/dzackgarza/math-pdf-reader/blob/64851e7c3c2d579b9207734b4d7e274498aae20d/server/src/store.rs "server/src/store.rs"
   }
-  project.storage.filing -> filesystem "atomically writes filing and session JSON" {
-    metadata { evidence ["server/src/organization.rs:write_json", "server/src/sessions.rs"] }
-    link https://github.com/dzackgarza/math-pdf-reader/blob/64851e7c3c2d579b9207734b4d7e274498aae20d/server/src/organization.rs "server/src/organization.rs:write_json"
+  project.storage.filing -> filesystem "commits records to bucket.sqlite" {
+    metadata { evidence ["server/src/database.rs:derive", "server/src/organization.rs", "server/src/sessions.rs"] }
+    link https://github.com/dzackgarza/math-pdf-reader/blob/a3770befef42a7bde35900d4686003c444121b50/server/src/database.rs "server/src/database.rs:derive"
   }
-  project.storage.publication -> filesystem "journals, renames and recovers extraction pairs" {
-    metadata { evidence ["server/src/extraction_publication.rs"] }
-    link https://github.com/dzackgarza/math-pdf-reader/blob/64851e7c3c2d579b9207734b4d7e274498aae20d/server/src/extraction_publication.rs "server/src/extraction_publication.rs"
+  project.storage.publication -> filesystem "publishes, trashes and recovers the files of an operation" {
+    metadata { evidence ["server/src/publication.rs"] }
+    link https://github.com/dzackgarza/math-pdf-reader/blob/a3770befef42a7bde35900d4686003c444121b50/server/src/publication.rs "server/src/publication.rs"
   }
   project.engineering -> project.contracts "generates Rust types/validation schema during Cargo build" {
     metadata { evidence ["server/build.rs"] }

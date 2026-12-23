@@ -183,7 +183,7 @@
       ],
       "technology": "Local files",
       "description": {
-        "txt": "Per-key PDF/Markdown/artifact directories, filing/sessions/index export, assistant state, caches and installed app/extension bundles."
+        "txt": "Per-key PDF/Markdown/artifact directories, the records database, the index export, assistant state, caches and installed app/extension bundles."
       },
       "title": "Document and installation filesystem",
       "kind": "externalService",
@@ -274,8 +274,8 @@
       "metadata": {
         "sourcePaths": [
           "server/src/store.rs",
-          "server/src/index.rs",
-          "server/src/organization.rs"
+          "server/src/database.rs",
+          "server/src/schema.sql"
         ],
         "ownership": "Repository-maintained implementation in inspected tree"
       },
@@ -284,23 +284,23 @@
       },
       "links": [
         {
-          "url": "https://github.com/dzackgarza/math-pdf-reader/blob/64851e7c3c2d579b9207734b4d7e274498aae20d/server/src/store.rs",
+          "url": "https://github.com/dzackgarza/math-pdf-reader/blob/a3770befef42a7bde35900d4686003c444121b50/server/src/store.rs",
           "title": "server/src/store.rs"
         },
         {
-          "url": "https://github.com/dzackgarza/math-pdf-reader/blob/64851e7c3c2d579b9207734b4d7e274498aae20d/server/src/index.rs",
-          "title": "server/src/index.rs"
+          "url": "https://github.com/dzackgarza/math-pdf-reader/blob/a3770befef42a7bde35900d4686003c444121b50/server/src/database.rs",
+          "title": "server/src/database.rs"
         },
         {
-          "url": "https://github.com/dzackgarza/math-pdf-reader/blob/64851e7c3c2d579b9207734b4d7e274498aae20d/server/src/organization.rs",
-          "title": "server/src/organization.rs"
+          "url": "https://github.com/dzackgarza/math-pdf-reader/blob/a3770befef42a7bde35900d4686003c444121b50/server/src/schema.sql",
+          "title": "server/src/schema.sql"
         }
       ],
       "tags": [
         "owned"
       ],
       "description": {
-        "txt": "Folder-backed PDFs and sidecar documents are authoritative; in-memory indexes cache PDF observations. Storage operations coordinate item, filing and process boundaries."
+        "txt": "PDFs and extractions are ordinary files in one directory for each paper. The SQLite database bucket.sqlite holds the filing, the reading sessions, the removed keys, the catalog of the PDFs and the state of unfinished file operations. The PDF is the authority for its provenance and lineage; the database is the authority for the filing."
       },
       "title": "Document storage and filing",
       "kind": "datastore",
@@ -506,15 +506,15 @@
       "style": {},
       "links": [
         {
-          "url": "https://github.com/dzackgarza/math-pdf-reader/blob/64851e7c3c2d579b9207734b4d7e274498aae20d/server/src/lib.rs",
+          "url": "https://github.com/dzackgarza/math-pdf-reader/blob/a3770befef42a7bde35900d4686003c444121b50/server/src/lib.rs",
           "title": "server/src/lib.rs"
         },
         {
-          "url": "https://github.com/dzackgarza/math-pdf-reader/blob/64851e7c3c2d579b9207734b4d7e274498aae20d/server/src/main.rs",
+          "url": "https://github.com/dzackgarza/math-pdf-reader/blob/a3770befef42a7bde35900d4686003c444121b50/server/src/main.rs",
           "title": "server/src/main.rs"
         },
         {
-          "url": "https://github.com/dzackgarza/math-pdf-reader/blob/64851e7c3c2d579b9207734b4d7e274498aae20d/server/src/state.rs",
+          "url": "https://github.com/dzackgarza/math-pdf-reader/blob/a3770befef42a7bde35900d4686003c444121b50/server/src/state.rs",
           "title": "server/src/state.rs"
         }
       ],
@@ -523,7 +523,7 @@
       ],
       "technology": "Rust",
       "description": {
-        "txt": "Creates Store, LibraryIndex, OrganizationStore, SessionStore, IndexExporter, Zotero health client, AI manager, keyed send/extraction locks and download/render semaphores. Startup migrates layout and recovers pending replacements before serving. CLI recovery/export commands reuse the same stores."
+        "txt": "Creates the records database, Store, IndexExporter, Zotero health client, AI manager, keyed send/extraction locks and download/render semaphores. Startup moves flat files into paper directories, opens the database, imports the JSON records of an earlier version when there is no database, and finishes or reverts unfinished file operations before serving. CLI export, recovery and catalog commands use the same database and Store."
       },
       "title": "Server state and lifecycle",
       "kind": "subsystem",
@@ -694,19 +694,19 @@
       "metadata": {
         "sourcePaths": [
           "server/src/store.rs",
-          "server/src/layout.rs"
+          "server/src/publication.rs"
         ],
         "ownership": "Repository-maintained implementation in inspected tree"
       },
       "style": {},
       "links": [
         {
-          "url": "https://github.com/dzackgarza/math-pdf-reader/blob/64851e7c3c2d579b9207734b4d7e274498aae20d/server/src/store.rs",
+          "url": "https://github.com/dzackgarza/math-pdf-reader/blob/a3770befef42a7bde35900d4686003c444121b50/server/src/store.rs",
           "title": "server/src/store.rs"
         },
         {
-          "url": "https://github.com/dzackgarza/math-pdf-reader/blob/64851e7c3c2d579b9207734b4d7e274498aae20d/server/src/layout.rs",
-          "title": "server/src/layout.rs"
+          "url": "https://github.com/dzackgarza/math-pdf-reader/blob/a3770befef42a7bde35900d4686003c444121b50/server/src/publication.rs",
+          "title": "server/src/publication.rs"
         }
       ],
       "tags": [
@@ -714,7 +714,7 @@
       ],
       "technology": "Rust",
       "description": {
-        "txt": "Serializes per-key replacements, checks If-Match base hashes, permits controlled rebasing across recorded metadata-only writes, validates embedded provenance and restores lineage. arXiv replacement tracks original/preferred relationships and recovery artifacts; removal uses trash and held-key/tombstone records."
+        "txt": "Serializes per-key replacements, checks If-Match base hashes, permits controlled rebasing across recorded metadata-only writes and validates embedded provenance. An arXiv replacement records the original and preferred relationship in the PDF and in the database. A removal records the removed key and moves the paper to the trash."
       },
       "title": "PDF editions, replacement and promotion",
       "kind": "subsystem",
@@ -722,14 +722,21 @@
     },
     "project.storage.index": {
       "metadata": {
-        "sourcePaths": "server/src/index.rs",
+        "sourcePaths": [
+          "server/src/index.rs",
+          "server/src/catalog.rs"
+        ],
         "ownership": "Repository-maintained implementation in inspected tree"
       },
       "style": {},
       "links": [
         {
-          "url": "https://github.com/dzackgarza/math-pdf-reader/blob/64851e7c3c2d579b9207734b4d7e274498aae20d/server/src/index.rs",
+          "url": "https://github.com/dzackgarza/math-pdf-reader/blob/a3770befef42a7bde35900d4686003c444121b50/server/src/index.rs",
           "title": "server/src/index.rs"
+        },
+        {
+          "url": "https://github.com/dzackgarza/math-pdf-reader/blob/a3770befef42a7bde35900d4686003c444121b50/server/src/catalog.rs",
+          "title": "server/src/catalog.rs"
         }
       ],
       "tags": [
@@ -737,7 +744,7 @@
       ],
       "technology": "Rust",
       "description": {
-        "txt": "Scans visible document directories, batches Python record reads and caches file-signature observations. Builds metadata/page/extraction status, reports unreadable files and reconstructs embedded promotion lineage; LibraryIndex delegates to this store-backed index."
+        "txt": "The catalog table keeps what each PDF said when it was last read, with the file identity at that time. The library listing compares the catalog with the directories and reads only added or changed PDFs, in batches. A lookup by key, original digest or lineage uses a database index. rebuild-catalog reads each PDF again."
       },
       "title": "PDF inspection and extraction index",
       "kind": "subsystem",
@@ -746,8 +753,11 @@
     "project.storage.filing": {
       "metadata": {
         "sourcePaths": [
+          "server/src/database.rs",
+          "server/src/schema.sql",
           "server/src/organization.rs",
-          "server/src/sessions.rs"
+          "server/src/sessions.rs",
+          "server/src/legacy.rs"
         ],
         "ownership": "Repository-maintained implementation in inspected tree"
       },
@@ -756,12 +766,24 @@
       },
       "links": [
         {
-          "url": "https://github.com/dzackgarza/math-pdf-reader/blob/64851e7c3c2d579b9207734b4d7e274498aae20d/server/src/organization.rs",
+          "url": "https://github.com/dzackgarza/math-pdf-reader/blob/a3770befef42a7bde35900d4686003c444121b50/server/src/database.rs",
+          "title": "server/src/database.rs"
+        },
+        {
+          "url": "https://github.com/dzackgarza/math-pdf-reader/blob/a3770befef42a7bde35900d4686003c444121b50/server/src/schema.sql",
+          "title": "server/src/schema.sql"
+        },
+        {
+          "url": "https://github.com/dzackgarza/math-pdf-reader/blob/a3770befef42a7bde35900d4686003c444121b50/server/src/organization.rs",
           "title": "server/src/organization.rs"
         },
         {
-          "url": "https://github.com/dzackgarza/math-pdf-reader/blob/64851e7c3c2d579b9207734b4d7e274498aae20d/server/src/sessions.rs",
+          "url": "https://github.com/dzackgarza/math-pdf-reader/blob/a3770befef42a7bde35900d4686003c444121b50/server/src/sessions.rs",
           "title": "server/src/sessions.rs"
+        },
+        {
+          "url": "https://github.com/dzackgarza/math-pdf-reader/blob/a3770befef42a7bde35900d4686003c444121b50/server/src/legacy.rs",
+          "title": "server/src/legacy.rs"
         }
       ],
       "tags": [
@@ -769,7 +791,7 @@
       ],
       "technology": "Rust",
       "description": {
-        "txt": "organization.json stores item filing, nested collections, smart/saved searches, notes, reading position/preferences, mirrors, source checks, activity and Zotero transfer checkpoints. A Tokio mutex plus directory file lock serialize filing writes; removed-key records distinguish intentional deletion. Reading sessions are separately upserted by UUID into reading-sessions.json."
+        "txt": "Tables of bucket.sqlite hold item filing, nested collections, smart/saved searches, notes, reading position/preferences, mirrors, source checks, activity, Zotero transfer checkpoints, removed keys and reading sessions. Related changes of one operation are one immediate transaction. A reading session keeps a copy of its paper's description and has no reference to the paper. The first start without a database imports the JSON records of an earlier version, or the index export, in the transaction that creates the database."
       },
       "title": "Filing, collections, notes and sessions",
       "kind": "datastore",
@@ -813,20 +835,20 @@
     "project.storage.publication": {
       "metadata": {
         "sourcePaths": [
-          "server/src/extraction_publication.rs",
-          "server/src/store.rs"
+          "server/src/publication.rs",
+          "server/src/legacy_operations.rs"
         ],
         "ownership": "Repository-maintained implementation in inspected tree"
       },
       "style": {},
       "links": [
         {
-          "url": "https://github.com/dzackgarza/math-pdf-reader/blob/64851e7c3c2d579b9207734b4d7e274498aae20d/server/src/extraction_publication.rs",
-          "title": "server/src/extraction_publication.rs"
+          "url": "https://github.com/dzackgarza/math-pdf-reader/blob/a3770befef42a7bde35900d4686003c444121b50/server/src/publication.rs",
+          "title": "server/src/publication.rs"
         },
         {
-          "url": "https://github.com/dzackgarza/math-pdf-reader/blob/64851e7c3c2d579b9207734b4d7e274498aae20d/server/src/store.rs",
-          "title": "server/src/store.rs"
+          "url": "https://github.com/dzackgarza/math-pdf-reader/blob/a3770befef42a7bde35900d4686003c444121b50/server/src/legacy_operations.rs",
+          "title": "server/src/legacy_operations.rs"
         }
       ],
       "tags": [
@@ -834,9 +856,9 @@
       ],
       "technology": "Rust",
       "description": {
-        "txt": "Publishes Markdown and artifact directory as a coordinated update under a directory lock, makes hard-linked backups, fsyncs journal/placements, retires displaced data and restores the prior extraction on failure. Startup recovers interrupted publication."
+        "txt": "Removal, source replacement and extraction publication commit their intent to the database before they change files, under a directory lock. Hidden directories of the paper store hold the new and the replaced files. The record changes are one transaction, and the replaced files go to the trash. The next operation or start finishes or reverts an operation whose intent is present."
       },
-      "title": "Extraction publication journal",
+      "title": "Publication of file operations",
       "kind": "subsystem",
       "id": "project.storage.publication"
     },
@@ -1460,7 +1482,7 @@
     }
   },
   "relations": {
-    "pyg3wp": {
+    "1v8qoal": {
       "links": [
         {
           "url": "https://github.com/dzackgarza/math-pdf-reader/blob/64851e7c3c2d579b9207734b4d7e274498aae20d/desktop/src-tauri/src/lib.rs",
@@ -1476,10 +1498,10 @@
       "target": {
         "model": "project.service.lifecycle"
       },
-      "id": "pyg3wp",
+      "id": "1v8qoal",
       "title": "starts the shared Axum service in process"
     },
-    "2a7dsd": {
+    "1vcy1bt": {
       "links": [
         {
           "url": "https://github.com/dzackgarza/math-pdf-reader/blob/64851e7c3c2d579b9207734b4d7e274498aae20d/server/src/app.rs",
@@ -1495,10 +1517,10 @@
       "target": {
         "model": "project.storage.capture"
       },
-      "id": "2a7dsd",
+      "id": "1vcy1bt",
       "title": "stages, deduplicates and embeds captured PDF"
     },
-    "15eclxn": {
+    "987ytb": {
       "links": [
         {
           "url": "https://github.com/dzackgarza/math-pdf-reader/blob/64851e7c3c2d579b9207734b4d7e274498aae20d/server/src/app.rs",
@@ -1514,10 +1536,10 @@
       "target": {
         "model": "project.storage.filing"
       },
-      "id": "15eclxn",
+      "id": "987ytb",
       "title": "claims filing for new item"
     },
-    "t39x9b": {
+    "2sx3e3": {
       "links": [
         {
           "url": "https://github.com/dzackgarza/math-pdf-reader/blob/64851e7c3c2d579b9207734b4d7e274498aae20d/server/src/app.rs",
@@ -1533,10 +1555,10 @@
       "target": {
         "model": "project.workflows.extractions"
       },
-      "id": "t39x9b",
+      "id": "2sx3e3",
       "title": "starts new-item enrichment"
     },
-    "1gp8j86": {
+    "1sie8f6": {
       "links": [
         {
           "url": "https://github.com/dzackgarza/math-pdf-reader/blob/64851e7c3c2d579b9207734b4d7e274498aae20d/server/src/app.rs",
@@ -1552,10 +1574,10 @@
       "target": {
         "model": "project.workflows.metadata_ops"
       },
-      "id": "1gp8j86",
+      "id": "1sie8f6",
       "title": "resolves metadata asynchronously"
     },
-    "6onh1l": {
+    "1nzb35p": {
       "links": [
         {
           "url": "https://github.com/dzackgarza/math-pdf-reader/blob/64851e7c3c2d579b9207734b4d7e274498aae20d/server/src/app.rs",
@@ -1571,10 +1593,10 @@
       "target": {
         "model": "project.service.events"
       },
-      "id": "6onh1l",
+      "id": "1nzb35p",
       "title": "publishes reader-open and metadata outcomes"
     },
-    "djp3wy": {
+    "1iizo4m": {
       "links": [
         {
           "url": "https://github.com/dzackgarza/math-pdf-reader/blob/64851e7c3c2d579b9207734b4d7e274498aae20d/server/src/app.rs",
@@ -1590,10 +1612,10 @@
       "target": {
         "model": "project.service.capture"
       },
-      "id": "djp3wy",
+      "id": "1iizo4m",
       "title": "checks request host/origin/body before routes"
     },
-    "1er5kvl": {
+    "h546kl": {
       "links": [
         {
           "url": "https://github.com/dzackgarza/math-pdf-reader/blob/64851e7c3c2d579b9207734b4d7e274498aae20d/server/src/library.rs",
@@ -1609,10 +1631,10 @@
       "target": {
         "model": "project.storage.index"
       },
-      "id": "1er5kvl",
+      "id": "h546kl",
       "title": "projects indexed metadata and extraction state"
     },
-    "1jn41rh": {
+    "1ioq4gp": {
       "links": [
         {
           "url": "https://github.com/dzackgarza/math-pdf-reader/blob/64851e7c3c2d579b9207734b4d7e274498aae20d/server/src/library.rs",
@@ -1628,10 +1650,10 @@
       "target": {
         "model": "project.storage.filing"
       },
-      "id": "1jn41rh",
+      "id": "1ioq4gp",
       "title": "applies filing/preferences/reading mutations"
     },
-    "13ljywa": {
+    "zql1ni": {
       "links": [
         {
           "url": "https://github.com/dzackgarza/math-pdf-reader/blob/64851e7c3c2d579b9207734b4d7e274498aae20d/server/src/library.rs",
@@ -1647,10 +1669,10 @@
       "target": {
         "model": "project.storage.editions"
       },
-      "id": "13ljywa",
+      "id": "zql1ni",
       "title": "enforces annotation-save edition contract"
     },
-    "1i3nutz": {
+    "1yncc6b": {
       "links": [
         {
           "url": "https://github.com/dzackgarza/math-pdf-reader/blob/64851e7c3c2d579b9207734b4d7e274498aae20d/server/src/store.rs",
@@ -1666,10 +1688,10 @@
       "target": {
         "model": "project.workflows.processes"
       },
-      "id": "1i3nutz",
+      "id": "1yncc6b",
       "title": "embeds provenance using configured Python command"
     },
-    "1bjggsb": {
+    "xux5lb": {
       "links": [
         {
           "url": "https://github.com/dzackgarza/math-pdf-reader/blob/64851e7c3c2d579b9207734b4d7e274498aae20d/server/src/store.rs",
@@ -1685,10 +1707,10 @@
       "target": {
         "model": "project.workflows.processes"
       },
-      "id": "1bjggsb",
+      "id": "xux5lb",
       "title": "reads/rewrites PDF metadata and lineage"
     },
-    "167e0z": {
+    "1ej8xpz": {
       "links": [
         {
           "url": "https://github.com/dzackgarza/math-pdf-reader/blob/64851e7c3c2d579b9207734b4d7e274498aae20d/server/src/index.rs",
@@ -1704,10 +1726,10 @@
       "target": {
         "model": "project.workflows.processes"
       },
-      "id": "167e0z",
+      "id": "1ej8xpz",
       "title": "batches PDF metadata record reads"
     },
-    "1tg538y": {
+    "5921hi": {
       "links": [
         {
           "url": "https://github.com/dzackgarza/math-pdf-reader/blob/64851e7c3c2d579b9207734b4d7e274498aae20d/server/src/python.rs",
@@ -1723,10 +1745,10 @@
       "target": {
         "model": "project.pdf"
       },
-      "id": "1tg538y",
+      "id": "5921hi",
       "title": "runs pdfbucket CLI with bounded process group"
     },
-    "1jzns0f": {
+    "16hbxa3": {
       "links": [
         {
           "url": "https://github.com/dzackgarza/math-pdf-reader/blob/64851e7c3c2d579b9207734b4d7e274498aae20d/server/src/export.rs",
@@ -1742,10 +1764,10 @@
       "target": {
         "model": "project.storage.index"
       },
-      "id": "1jzns0f",
+      "id": "16hbxa3",
       "title": "snapshots current PDFs and checks missing items"
     },
-    "1qdmrn5": {
+    "1ld03b9": {
       "links": [
         {
           "url": "https://github.com/dzackgarza/math-pdf-reader/blob/64851e7c3c2d579b9207734b4d7e274498aae20d/server/src/export.rs",
@@ -1761,10 +1783,10 @@
       "target": {
         "model": "project.storage.filing"
       },
-      "id": "1qdmrn5",
-      "title": "exports/imports filing and sessions under lock"
+      "id": "1ld03b9",
+      "title": "exports one state of the records and imports filing and sessions"
     },
-    "mj4sbb": {
+    "dhmjmr": {
       "links": [
         {
           "url": "https://github.com/dzackgarza/math-pdf-reader/blob/64851e7c3c2d579b9207734b4d7e274498aae20d/server/src/sources.rs",
@@ -1780,10 +1802,10 @@
       "target": {
         "model": "project.storage.capture"
       },
-      "id": "mj4sbb",
+      "id": "dhmjmr",
       "title": "restores hash-matching source bytes"
     },
-    "8qlf0q": {
+    "1qwqvsu": {
       "links": [
         {
           "url": "https://github.com/dzackgarza/math-pdf-reader/blob/64851e7c3c2d579b9207734b4d7e274498aae20d/server/src/sources.rs",
@@ -1799,10 +1821,10 @@
       "target": {
         "model": "providers"
       },
-      "id": "8qlf0q",
+      "id": "1qwqvsu",
       "title": "checks/downloads original or mirror URLs"
     },
-    "1cmsu7l": {
+    "1mzw64l": {
       "links": [
         {
           "url": "https://github.com/dzackgarza/math-pdf-reader/blob/64851e7c3c2d579b9207734b4d7e274498aae20d/server/src/titles.rs",
@@ -1818,10 +1840,10 @@
       "target": {
         "model": "project.workflows.zotero"
       },
-      "id": "1cmsu7l",
+      "id": "1mzw64l",
       "title": "resolves URL to CSL without saving"
     },
-    "1oud2dy": {
+    "krs3ky": {
       "links": [
         {
           "url": "https://github.com/dzackgarza/math-pdf-reader/blob/64851e7c3c2d579b9207734b4d7e274498aae20d/server/src/guesses.rs",
@@ -1837,10 +1859,10 @@
       "target": {
         "model": "project.workflows.processes"
       },
-      "id": "1oud2dy",
+      "id": "krs3ky",
       "title": "runs structured metadata inference"
     },
-    "qgucct": {
+    "13ju48p": {
       "links": [
         {
           "url": "https://github.com/dzackgarza/math-pdf-reader/blob/64851e7c3c2d579b9207734b4d7e274498aae20d/src/pdfbucket/metadata_guess.py",
@@ -1856,10 +1878,10 @@
       "target": {
         "model": "providers"
       },
-      "id": "qgucct",
+      "id": "13ju48p",
       "title": "calls Gemini then Ollama fallback"
     },
-    "1cxqa0": {
+    "v3cd6k": {
       "links": [
         {
           "url": "https://github.com/dzackgarza/math-pdf-reader/blob/64851e7c3c2d579b9207734b4d7e274498aae20d/server/src/arxiv.rs",
@@ -1875,10 +1897,10 @@
       "target": {
         "model": "providers"
       },
-      "id": "1cxqa0",
+      "id": "v3cd6k",
       "title": "queries Atom and downloads selected PDF"
     },
-    "t4n0a8": {
+    "1pb729w": {
       "links": [
         {
           "url": "https://github.com/dzackgarza/math-pdf-reader/blob/64851e7c3c2d579b9207734b4d7e274498aae20d/server/src/arxiv.rs",
@@ -1894,10 +1916,10 @@
       "target": {
         "model": "project.storage.editions"
       },
-      "id": "t4n0a8",
+      "id": "1pb729w",
       "title": "coordinates preferred-source replacement and lineage"
     },
-    "1dqw08g": {
+    "tsfts4": {
       "links": [
         {
           "url": "https://github.com/dzackgarza/math-pdf-reader/blob/64851e7c3c2d579b9207734b4d7e274498aae20d/server/src/arxiv.rs",
@@ -1913,10 +1935,10 @@
       "target": {
         "model": "project.workflows.extractions"
       },
-      "id": "1dqw08g",
+      "id": "tsfts4",
       "title": "starts enrichment for promoted edition"
     },
-    "stbcoo": {
+    "14hlnt8": {
       "links": [
         {
           "url": "https://github.com/dzackgarza/math-pdf-reader/blob/64851e7c3c2d579b9207734b4d7e274498aae20d/server/src/extractions.rs",
@@ -1932,10 +1954,10 @@
       "target": {
         "model": "project.workflows.processes"
       },
-      "id": "stbcoo",
+      "id": "14hlnt8",
       "title": "spawns manifest command with timeout"
     },
-    "1u22od0": {
+    "1a0qe1s": {
       "links": [
         {
           "url": "https://github.com/dzackgarza/math-pdf-reader/blob/64851e7c3c2d579b9207734b4d7e274498aae20d/plugins/manifests/extractions.json",
@@ -1951,10 +1973,10 @@
       "target": {
         "model": "project.workflows.providers"
       },
-      "id": "1u22od0",
+      "id": "1a0qe1s",
       "title": "runs configured local extraction adapter"
     },
-    "104gmle": {
+    "1kcamdy": {
       "links": [
         {
           "url": "https://github.com/dzackgarza/math-pdf-reader/blob/64851e7c3c2d579b9207734b4d7e274498aae20d/server/src/extractions.rs",
@@ -1973,10 +1995,10 @@
       "target": {
         "model": "project.storage.publication"
       },
-      "id": "104gmle",
+      "id": "1kcamdy",
       "title": "validates and places extraction output"
     },
-    "1ht5cg3": {
+    "59pvav": {
       "links": [
         {
           "url": "https://github.com/dzackgarza/math-pdf-reader/blob/64851e7c3c2d579b9207734b4d7e274498aae20d/src/pdfbucket_extractors/mineru_precise.py",
@@ -1996,10 +2018,10 @@
       "target": {
         "model": "providers"
       },
-      "id": "1ht5cg3",
+      "id": "59pvav",
       "title": "uploads/chunks/polls/downloads provider output"
     },
-    "1gj2n9": {
+    "hikj9t": {
       "links": [
         {
           "url": "https://github.com/dzackgarza/math-pdf-reader/blob/64851e7c3c2d579b9207734b4d7e274498aae20d/server/src/send.rs",
@@ -2015,10 +2037,10 @@
       "target": {
         "model": "project.workflows.zotero"
       },
-      "id": "1gj2n9",
+      "id": "hikj9t",
       "title": "imports and attaches PDF/Markdown/source/notes"
     },
-    "130z5ad": {
+    "12r9ey9": {
       "links": [
         {
           "url": "https://github.com/dzackgarza/math-pdf-reader/blob/64851e7c3c2d579b9207734b4d7e274498aae20d/server/src/send.rs",
@@ -2034,10 +2056,10 @@
       "target": {
         "model": "project.storage.filing"
       },
-      "id": "130z5ad",
+      "id": "12r9ey9",
       "title": "persists completed transfer steps and keep-offline policy"
     },
-    "25a7rc": {
+    "1c9r6kc": {
       "links": [
         {
           "url": "https://github.com/dzackgarza/math-pdf-reader/blob/64851e7c3c2d579b9207734b4d7e274498aae20d/server/src/send.rs",
@@ -2053,10 +2075,10 @@
       "target": {
         "model": "project.workflows.extractions"
       },
-      "id": "25a7rc",
+      "id": "1c9r6kc",
       "title": "runs extraction chain for send-and-extract"
     },
-    "2qb8kv": {
+    "5d278b": {
       "links": [
         {
           "url": "https://github.com/dzackgarza/math-pdf-reader/blob/64851e7c3c2d579b9207734b4d7e274498aae20d/server/src/zotero.rs",
@@ -2072,10 +2094,10 @@
       "target": {
         "model": "zotero"
       },
-      "id": "2qb8kv",
+      "id": "5d278b",
       "title": "calls local addon and watches capabilities"
     },
-    "30yqkj": {
+    "15nrm0n": {
       "links": [
         {
           "url": "https://github.com/dzackgarza/math-pdf-reader/blob/64851e7c3c2d579b9207734b4d7e274498aae20d/server/src/ai.rs",
@@ -2091,10 +2113,10 @@
       "target": {
         "model": "opencode"
       },
-      "id": "30yqkj",
+      "id": "15nrm0n",
       "title": "spawns/reuses server, pairs and creates document sessions"
     },
-    "1380c92": {
+    "16uka9e": {
       "links": [
         {
           "url": "https://github.com/dzackgarza/math-pdf-reader/blob/64851e7c3c2d579b9207734b4d7e274498aae20d/server/src/ai.rs",
@@ -2110,10 +2132,10 @@
       "target": {
         "model": "project.storage.index"
       },
-      "id": "1380c92",
+      "id": "16uka9e",
       "title": "binds chat and current-page context to PDF edition"
     },
-    "1km6na1": {
+    "iqn19p": {
       "links": [
         {
           "url": "https://github.com/dzackgarza/math-pdf-reader/blob/64851e7c3c2d579b9207734b4d7e274498aae20d/src/web/useLibraryApi.ts",
@@ -2129,10 +2151,10 @@
       "target": {
         "model": "project.service.library"
       },
-      "id": "1km6na1",
+      "id": "iqn19p",
       "title": "requests and mutates typed library payload"
     },
-    "o08jz6": {
+    "24x2c6": {
       "links": [
         {
           "url": "https://github.com/dzackgarza/math-pdf-reader/blob/64851e7c3c2d579b9207734b4d7e274498aae20d/src/web/Workspace.tsx",
@@ -2148,10 +2170,10 @@
       "target": {
         "model": "project.web.query"
       },
-      "id": "o08jz6",
+      "id": "24x2c6",
       "title": "filters/renders library and tracks table selection"
     },
-    "kuxtsr": {
+    "1jgc14f": {
       "links": [
         {
           "url": "https://github.com/dzackgarza/math-pdf-reader/blob/64851e7c3c2d579b9207734b4d7e274498aae20d/src/web/bucketEvents.ts",
@@ -2170,10 +2192,10 @@
       "target": {
         "model": "project.service.events"
       },
-      "id": "kuxtsr",
+      "id": "1jgc14f",
       "title": "shares SSE and refreshes after export/metadata events"
     },
-    "oz836d": {
+    "zl6vfl": {
       "links": [
         {
           "url": "https://github.com/dzackgarza/math-pdf-reader/blob/64851e7c3c2d579b9207734b4d7e274498aae20d/src/web/libraryActions.ts",
@@ -2189,10 +2211,10 @@
       "target": {
         "model": "project.workflows.transfer"
       },
-      "id": "oz836d",
+      "id": "zl6vfl",
       "title": "sends chosen PDFs to Zotero"
     },
-    "50utd7": {
+    "3c4owv": {
       "links": [
         {
           "url": "https://github.com/dzackgarza/math-pdf-reader/blob/64851e7c3c2d579b9207734b4d7e274498aae20d/src/web/libraryActions.ts",
@@ -2208,10 +2230,10 @@
       "target": {
         "model": "project.workflows.arxiv"
       },
-      "id": "50utd7",
+      "id": "3c4owv",
       "title": "searches and promotes source candidates"
     },
-    "1rgkjre": {
+    "uyp1by": {
       "links": [
         {
           "url": "https://github.com/dzackgarza/math-pdf-reader/blob/64851e7c3c2d579b9207734b4d7e274498aae20d/src/web/useExtractionPlugins.ts",
@@ -2230,10 +2252,10 @@
       "target": {
         "model": "project.workflows.extractions"
       },
-      "id": "1rgkjre",
+      "id": "uyp1by",
       "title": "discovers/runs extraction providers"
     },
-    "12t007g": {
+    "1kdpud4": {
       "links": [
         {
           "url": "https://github.com/dzackgarza/math-pdf-reader/blob/64851e7c3c2d579b9207734b4d7e274498aae20d/src/web/reader/documents.ts",
@@ -2249,10 +2271,10 @@
       "target": {
         "model": "project.web.viewer"
       },
-      "id": "12t007g",
+      "id": "1kdpud4",
       "title": "opens/closes/parks substrate documents"
     },
-    "1az5q9p": {
+    "1r4m0eh": {
       "links": [
         {
           "url": "https://github.com/dzackgarza/math-pdf-reader/blob/64851e7c3c2d579b9207734b4d7e274498aae20d/src/web/reader/documents.ts",
@@ -2271,10 +2293,10 @@
       "target": {
         "model": "project.web.saving"
       },
-      "id": "1az5q9p",
+      "id": "1r4m0eh",
       "title": "settles pending annotations before close/sleep/quit"
     },
-    "18968gq": {
+    "e78cku": {
       "links": [
         {
           "url": "https://github.com/dzackgarza/math-pdf-reader/blob/64851e7c3c2d579b9207734b4d7e274498aae20d/src/web/reader/viewer.ts",
@@ -2293,10 +2315,10 @@
       "target": {
         "model": "embedpdf"
       },
-      "id": "18968gq",
+      "id": "e78cku",
       "title": "wires document, annotation, export and viewport APIs"
     },
-    "4pu0qy": {
+    "17sp132": {
       "links": [
         {
           "url": "https://github.com/dzackgarza/math-pdf-reader/blob/64851e7c3c2d579b9207734b4d7e274498aae20d/src/web/reader/viewer.ts",
@@ -2312,10 +2334,10 @@
       "target": {
         "model": "project.web.saving"
       },
-      "id": "4pu0qy",
+      "id": "17sp132",
       "title": "reports committed edits and page/zoom changes"
     },
-    "1vrm877": {
+    "w0wshj": {
       "links": [
         {
           "url": "https://github.com/dzackgarza/math-pdf-reader/blob/64851e7c3c2d579b9207734b4d7e274498aae20d/src/web/reader/documentStorage.ts",
@@ -2331,10 +2353,10 @@
       "target": {
         "model": "project.service.library"
       },
-      "id": "1vrm877",
+      "id": "w0wshj",
       "title": "PUTs PDF with If-Match and records position"
     },
-    "z3jomw": {
+    "19wypqk": {
       "links": [
         {
           "url": "https://github.com/dzackgarza/math-pdf-reader/blob/64851e7c3c2d579b9207734b4d7e274498aae20d/src/web/reader/readingSession.ts",
@@ -2353,10 +2375,10 @@
       "target": {
         "model": "project.storage.filing"
       },
-      "id": "z3jomw",
+      "id": "19wypqk",
       "title": "posts cumulative reading-session reports"
     },
-    "98uynv": {
+    "1v8s367": {
       "links": [
         {
           "url": "https://github.com/dzackgarza/math-pdf-reader/blob/64851e7c3c2d579b9207734b4d7e274498aae20d/src/web/reader/pointerInput.ts",
@@ -2372,10 +2394,10 @@
       "target": {
         "model": "project.web.viewer"
       },
-      "id": "98uynv",
+      "id": "1v8s367",
       "title": "switches tools and deletes hit annotations"
     },
-    "14qx62o": {
+    "14ps73o": {
       "links": [
         {
           "url": "https://github.com/dzackgarza/math-pdf-reader/blob/64851e7c3c2d579b9207734b4d7e274498aae20d/src/web/AiPane.tsx",
@@ -2391,10 +2413,10 @@
       "target": {
         "model": "project.workflows.assistant"
       },
-      "id": "14qx62o",
+      "id": "14ps73o",
       "title": "requests document pairing/session URLs"
     },
-    "1rpzdi1": {
+    "1miquct": {
       "links": [
         {
           "url": "https://github.com/dzackgarza/math-pdf-reader/blob/64851e7c3c2d579b9207734b4d7e274498aae20d/src/web/AiPane.tsx",
@@ -2410,10 +2432,10 @@
       "target": {
         "model": "opencode"
       },
-      "id": "1rpzdi1",
+      "id": "1miquct",
       "title": "embeds paired chat session UI"
     },
-    "1io8vu2": {
+    "hq8y8u": {
       "links": [
         {
           "url": "https://github.com/dzackgarza/math-pdf-reader/blob/64851e7c3c2d579b9207734b4d7e274498aae20d/src/extension/entrypoints/background.ts",
@@ -2429,10 +2451,10 @@
       "target": {
         "model": "project.capture.interception"
       },
-      "id": "1io8vu2",
+      "id": "hq8y8u",
       "title": "captures navigation/download bytes and applies exemptions"
     },
-    "18vkfvq": {
+    "1xoky4y": {
       "links": [
         {
           "url": "https://github.com/dzackgarza/math-pdf-reader/blob/64851e7c3c2d579b9207734b4d7e274498aae20d/src/extension/entrypoints/background.ts",
@@ -2448,10 +2470,10 @@
       "target": {
         "model": "project.capture.transport"
       },
-      "id": "18vkfvq",
+      "id": "1xoky4y",
       "title": "posts capture and records outcome"
     },
-    "1amt60y": {
+    "1igwxi": {
       "links": [
         {
           "url": "https://github.com/dzackgarza/math-pdf-reader/blob/64851e7c3c2d579b9207734b4d7e274498aae20d/src/extension/capture.ts",
@@ -2467,10 +2489,10 @@
       "target": {
         "model": "project.service.capture"
       },
-      "id": "1amt60y",
+      "id": "1igwxi",
       "title": "posts received bytes or saved download path"
     },
-    "1piwb7x": {
+    "g260c9": {
       "links": [
         {
           "url": "https://github.com/dzackgarza/math-pdf-reader/blob/64851e7c3c2d579b9207734b4d7e274498aae20d/src/extension/firefox-interception.ts",
@@ -2490,10 +2512,10 @@
       "target": {
         "model": "browser_runtime"
       },
-      "id": "1piwb7x",
+      "id": "g260c9",
       "title": "uses DNR, downloads and Firefox StreamFilter"
     },
-    "qq6ftj": {
+    "1tqj9k3": {
       "links": [
         {
           "url": "https://github.com/dzackgarza/math-pdf-reader/blob/64851e7c3c2d579b9207734b4d7e274498aae20d/desktop/src-tauri/src/stylus.rs",
@@ -2512,10 +2534,10 @@
       "target": {
         "model": "project.web.input"
       },
-      "id": "qq6ftj",
+      "id": "1tqj9k3",
       "title": "bridges pen/eraser pointer sequences and mode events"
     },
-    "17c3jty": {
+    "1co8vrm": {
       "links": [
         {
           "url": "https://github.com/dzackgarza/math-pdf-reader/blob/64851e7c3c2d579b9207734b4d7e274498aae20d/desktop/src-tauri/src/follow-open-events.js",
@@ -2534,10 +2556,10 @@
       "target": {
         "model": "project.web.tabs"
       },
-      "id": "17c3jty",
+      "id": "1co8vrm",
       "title": "requests and awaits quit save settlement"
     },
-    "bsvyh7": {
+    "h377nj": {
       "links": [
         {
           "url": "https://github.com/dzackgarza/math-pdf-reader/blob/64851e7c3c2d579b9207734b4d7e274498aae20d/desktop/src-tauri/src/lib.rs",
@@ -2553,10 +2575,10 @@
       "target": {
         "model": "browser_runtime"
       },
-      "id": "bsvyh7",
+      "id": "h377nj",
       "title": "hosts window/tray and origin-specific IPC capabilities"
     },
-    "1naesgv": {
+    "pobhnv": {
       "links": [
         {
           "url": "https://github.com/dzackgarza/math-pdf-reader/blob/64851e7c3c2d579b9207734b4d7e274498aae20d/server/src/store.rs",
@@ -2572,19 +2594,20 @@
       "target": {
         "model": "filesystem"
       },
-      "id": "1naesgv",
+      "id": "pobhnv",
       "title": "persists document PDF and provenance"
     },
-    "3l77gf": {
+    "7coymj": {
       "links": [
         {
-          "url": "https://github.com/dzackgarza/math-pdf-reader/blob/64851e7c3c2d579b9207734b4d7e274498aae20d/server/src/organization.rs",
-          "title": "server/src/organization.rs:write_json"
+          "url": "https://github.com/dzackgarza/math-pdf-reader/blob/a3770befef42a7bde35900d4686003c444121b50/server/src/database.rs",
+          "title": "server/src/database.rs:derive"
         }
       ],
       "metadata": {
         "evidence": [
-          "server/src/organization.rs:write_json",
+          "server/src/database.rs:derive",
+          "server/src/organization.rs",
           "server/src/sessions.rs"
         ]
       },
@@ -2594,18 +2617,18 @@
       "target": {
         "model": "filesystem"
       },
-      "id": "3l77gf",
-      "title": "atomically writes filing and session JSON"
+      "id": "7coymj",
+      "title": "commits records to bucket.sqlite"
     },
-    "1h4v7sx": {
+    "1bu75yt": {
       "links": [
         {
-          "url": "https://github.com/dzackgarza/math-pdf-reader/blob/64851e7c3c2d579b9207734b4d7e274498aae20d/server/src/extraction_publication.rs",
-          "title": "server/src/extraction_publication.rs"
+          "url": "https://github.com/dzackgarza/math-pdf-reader/blob/a3770befef42a7bde35900d4686003c444121b50/server/src/publication.rs",
+          "title": "server/src/publication.rs"
         }
       ],
       "metadata": {
-        "evidence": "server/src/extraction_publication.rs"
+        "evidence": "server/src/publication.rs"
       },
       "source": {
         "model": "project.storage.publication"
@@ -2613,10 +2636,10 @@
       "target": {
         "model": "filesystem"
       },
-      "id": "1h4v7sx",
-      "title": "journals, renames and recovers extraction pairs"
+      "id": "1bu75yt",
+      "title": "publishes, trashes and recovers the files of an operation"
     },
-    "1nf0nzd": {
+    "18xx7fh": {
       "links": [
         {
           "url": "https://github.com/dzackgarza/math-pdf-reader/blob/64851e7c3c2d579b9207734b4d7e274498aae20d/server/build.rs",
@@ -2632,7 +2655,7 @@
       "target": {
         "model": "project.contracts"
       },
-      "id": "1nf0nzd",
+      "id": "18xx7fh",
       "title": "generates Rust types/validation schema during Cargo build"
     }
   },
@@ -2662,7 +2685,7 @@
           "target": "embedpdf",
           "label": "wires document, annotation, export and viewport APIs",
           "relations": [
-            "18968gq"
+            "e78cku"
           ],
           "color": "gray",
           "line": "dashed",
@@ -2675,7 +2698,7 @@
           "target": "zotero",
           "label": "calls local addon and watches capabilities",
           "relations": [
-            "2qb8kv"
+            "5d278b"
           ],
           "color": "gray",
           "line": "dashed",
@@ -2688,10 +2711,10 @@
           "target": "providers",
           "label": "[...]",
           "relations": [
-            "8qlf0q",
-            "qgucct",
-            "1cxqa0",
-            "1ht5cg3"
+            "1qwqvsu",
+            "13ju48p",
+            "v3cd6k",
+            "59pvav"
           ],
           "color": "gray",
           "line": "dashed",
@@ -2704,8 +2727,8 @@
           "target": "opencode",
           "label": "[...]",
           "relations": [
-            "30yqkj",
-            "1rpzdi1"
+            "15nrm0n",
+            "1miquct"
           ],
           "color": "gray",
           "line": "dashed",
@@ -2718,9 +2741,9 @@
           "target": "filesystem",
           "label": "[...]",
           "relations": [
-            "1naesgv",
-            "3l77gf",
-            "1h4v7sx"
+            "pobhnv",
+            "7coymj",
+            "1bu75yt"
           ],
           "color": "gray",
           "line": "dashed",
@@ -2733,8 +2756,8 @@
           "target": "browser_runtime",
           "label": "[...]",
           "relations": [
-            "1piwb7x",
-            "bsvyh7"
+            "g260c9",
+            "h377nj"
           ],
           "color": "gray",
           "line": "dashed",
@@ -2933,7 +2956,7 @@
             "size": "md"
           },
           "description": {
-            "txt": "Per-key PDF/Markdown/artifact directories, filing/sessions/index export, assistant state, caches and installed app/extension bundles."
+            "txt": "Per-key PDF/Markdown/artifact directories, the records database, the index export, assistant state, caches and installed app/extension bundles."
           },
           "tags": [
             "external"
@@ -2974,7 +2997,7 @@
           "kind": "externalService"
         }
       ],
-      "hash": "FgEIiwZC8H6jQk6tpeo9lxJ2Wwy9MxuvTEemL9hdrak"
+      "hash": "lVLRwPP1beQEQMQR0imYyVYoJj7h_3tRI4uwsCIWk_0"
     },
     "subsystems": {
       "_type": "element",
@@ -2997,11 +3020,11 @@
           "target": "project.storage",
           "label": "[...]",
           "relations": [
-            "2a7dsd",
-            "15eclxn",
-            "1er5kvl",
-            "1jn41rh",
-            "13ljywa"
+            "1vcy1bt",
+            "987ytb",
+            "h546kl",
+            "1ioq4gp",
+            "zql1ni"
           ],
           "color": "gray",
           "line": "dashed",
@@ -3014,8 +3037,8 @@
           "target": "project.workflows",
           "label": "[...]",
           "relations": [
-            "t39x9b",
-            "1gp8j86"
+            "2sx3e3",
+            "1sie8f6"
           ],
           "color": "gray",
           "line": "dashed",
@@ -3028,9 +3051,9 @@
           "target": "project.workflows",
           "label": "[...]",
           "relations": [
-            "1i3nutz",
-            "1bjggsb",
-            "167e0z"
+            "1yncc6b",
+            "xux5lb",
+            "1ej8xpz"
           ],
           "color": "gray",
           "line": "dashed",
@@ -3043,10 +3066,10 @@
           "target": "project.storage",
           "label": "[...]",
           "relations": [
-            "t4n0a8",
-            "104gmle",
-            "130z5ad",
-            "1380c92"
+            "1pb729w",
+            "1kcamdy",
+            "12r9ey9",
+            "16uka9e"
           ],
           "color": "gray",
           "line": "dashed",
@@ -3059,7 +3082,7 @@
           "target": "project.pdf",
           "label": "runs pdfbucket CLI with bounded process group",
           "relations": [
-            "1tg538y"
+            "5921hi"
           ],
           "color": "gray",
           "line": "dashed",
@@ -3072,9 +3095,9 @@
           "target": "project.service",
           "label": "[...]",
           "relations": [
-            "1km6na1",
-            "kuxtsr",
-            "1vrm877"
+            "iqn19p",
+            "1jgc14f",
+            "w0wshj"
           ],
           "color": "gray",
           "line": "dashed",
@@ -3087,7 +3110,7 @@
           "target": "project.storage",
           "label": "posts cumulative reading-session reports",
           "relations": [
-            "z3jomw"
+            "19wypqk"
           ],
           "color": "gray",
           "line": "dashed",
@@ -3100,10 +3123,10 @@
           "target": "project.workflows",
           "label": "[...]",
           "relations": [
-            "oz836d",
-            "50utd7",
-            "1rgkjre",
-            "14qx62o"
+            "zl6vfl",
+            "3c4owv",
+            "uyp1by",
+            "14ps73o"
           ],
           "color": "gray",
           "line": "dashed",
@@ -3116,7 +3139,7 @@
           "target": "project.service",
           "label": "posts received bytes or saved download path",
           "relations": [
-            "1amt60y"
+            "1igwxi"
           ],
           "color": "gray",
           "line": "dashed",
@@ -3129,7 +3152,7 @@
           "target": "project.service",
           "label": "starts the shared Axum service in process",
           "relations": [
-            "pyg3wp"
+            "1v8qoal"
           ],
           "color": "gray",
           "line": "dashed",
@@ -3142,8 +3165,8 @@
           "target": "project.web",
           "label": "[...]",
           "relations": [
-            "qq6ftj",
-            "17c3jty"
+            "1tqj9k3",
+            "1co8vrm"
           ],
           "color": "gray",
           "line": "dashed",
@@ -3156,7 +3179,7 @@
           "target": "project.contracts",
           "label": "generates Rust types/validation schema during Cargo build",
           "relations": [
-            "1nf0nzd"
+            "18xx7fh"
           ],
           "color": "gray",
           "line": "dashed",
@@ -3457,7 +3480,7 @@
             "size": "md"
           },
           "description": {
-            "txt": "Folder-backed PDFs and sidecar documents are authoritative; in-memory indexes cache PDF observations. Storage operations coordinate item, filing and process boundaries."
+            "txt": "PDFs and extractions are ordinary files in one directory for each paper. The SQLite database bucket.sqlite holds the filing, the reading sessions, the removed keys, the catalog of the PDFs and the state of unfinished file operations. The PDF is the authority for its provenance and lineage; the database is the authority for the filing."
           },
           "tags": [
             "owned"
@@ -3465,23 +3488,23 @@
           "metadata": {
             "sourcePaths": [
               "server/src/store.rs",
-              "server/src/index.rs",
-              "server/src/organization.rs"
+              "server/src/database.rs",
+              "server/src/schema.sql"
             ],
             "ownership": "Repository-maintained implementation in inspected tree"
           },
           "links": [
             {
-              "url": "https://github.com/dzackgarza/math-pdf-reader/blob/64851e7c3c2d579b9207734b4d7e274498aae20d/server/src/store.rs",
+              "url": "https://github.com/dzackgarza/math-pdf-reader/blob/a3770befef42a7bde35900d4686003c444121b50/server/src/store.rs",
               "title": "server/src/store.rs"
             },
             {
-              "url": "https://github.com/dzackgarza/math-pdf-reader/blob/64851e7c3c2d579b9207734b4d7e274498aae20d/server/src/index.rs",
-              "title": "server/src/index.rs"
+              "url": "https://github.com/dzackgarza/math-pdf-reader/blob/a3770befef42a7bde35900d4686003c444121b50/server/src/database.rs",
+              "title": "server/src/database.rs"
             },
             {
-              "url": "https://github.com/dzackgarza/math-pdf-reader/blob/64851e7c3c2d579b9207734b4d7e274498aae20d/server/src/organization.rs",
-              "title": "server/src/organization.rs"
+              "url": "https://github.com/dzackgarza/math-pdf-reader/blob/a3770befef42a7bde35900d4686003c444121b50/server/src/schema.sql",
+              "title": "server/src/schema.sql"
             }
           ],
           "kind": "datastore"
@@ -3587,7 +3610,7 @@
           "kind": "application"
         }
       ],
-      "hash": "4Ka54YMux4k8Pkz02qDMESSf-ndVE46-r-UaK23sZ70"
+      "hash": "ZmZtLfBdAYPFkL5W2_0dIl-CvIJgkYvzB3k1pkjB4tE"
     },
     "capture_flow": {
       "_type": "element",
@@ -3609,7 +3632,7 @@
           "target": "project.capture.interception",
           "label": "captures navigation/download bytes and applies exemptions",
           "relations": [
-            "1io8vu2"
+            "hq8y8u"
           ],
           "color": "gray",
           "line": "dashed",
@@ -3622,7 +3645,7 @@
           "target": "project.capture.transport",
           "label": "posts capture and records outcome",
           "relations": [
-            "18vkfvq"
+            "1xoky4y"
           ],
           "color": "gray",
           "line": "dashed",
@@ -3635,7 +3658,7 @@
           "target": "project.service.capture",
           "label": "posts received bytes or saved download path",
           "relations": [
-            "1amt60y"
+            "1igwxi"
           ],
           "color": "gray",
           "line": "dashed",
@@ -3648,7 +3671,7 @@
           "target": "project.service.events",
           "label": "publishes reader-open and metadata outcomes",
           "relations": [
-            "6onh1l"
+            "1nzb35p"
           ],
           "color": "gray",
           "line": "dashed",
@@ -3661,7 +3684,7 @@
           "target": "project.storage.capture",
           "label": "stages, deduplicates and embeds captured PDF",
           "relations": [
-            "2a7dsd"
+            "1vcy1bt"
           ],
           "color": "gray",
           "line": "dashed",
@@ -3674,7 +3697,7 @@
           "target": "project.service.events",
           "label": "shares SSE and refreshes after export/metadata events",
           "relations": [
-            "kuxtsr"
+            "1jgc14f"
           ],
           "color": "gray",
           "line": "dashed",
@@ -3743,7 +3766,7 @@
             "size": "md"
           },
           "description": {
-            "txt": "Folder-backed PDFs and sidecar documents are authoritative; in-memory indexes cache PDF observations. Storage operations coordinate item, filing and process boundaries."
+            "txt": "PDFs and extractions are ordinary files in one directory for each paper. The SQLite database bucket.sqlite holds the filing, the reading sessions, the removed keys, the catalog of the PDFs and the state of unfinished file operations. The PDF is the authority for its provenance and lineage; the database is the authority for the filing."
           },
           "tags": [
             "owned"
@@ -3751,23 +3774,23 @@
           "metadata": {
             "sourcePaths": [
               "server/src/store.rs",
-              "server/src/index.rs",
-              "server/src/organization.rs"
+              "server/src/database.rs",
+              "server/src/schema.sql"
             ],
             "ownership": "Repository-maintained implementation in inspected tree"
           },
           "links": [
             {
-              "url": "https://github.com/dzackgarza/math-pdf-reader/blob/64851e7c3c2d579b9207734b4d7e274498aae20d/server/src/store.rs",
+              "url": "https://github.com/dzackgarza/math-pdf-reader/blob/a3770befef42a7bde35900d4686003c444121b50/server/src/store.rs",
               "title": "server/src/store.rs"
             },
             {
-              "url": "https://github.com/dzackgarza/math-pdf-reader/blob/64851e7c3c2d579b9207734b4d7e274498aae20d/server/src/index.rs",
-              "title": "server/src/index.rs"
+              "url": "https://github.com/dzackgarza/math-pdf-reader/blob/a3770befef42a7bde35900d4686003c444121b50/server/src/database.rs",
+              "title": "server/src/database.rs"
             },
             {
-              "url": "https://github.com/dzackgarza/math-pdf-reader/blob/64851e7c3c2d579b9207734b4d7e274498aae20d/server/src/organization.rs",
-              "title": "server/src/organization.rs"
+              "url": "https://github.com/dzackgarza/math-pdf-reader/blob/a3770befef42a7bde35900d4686003c444121b50/server/src/schema.sql",
+              "title": "server/src/schema.sql"
             }
           ],
           "kind": "datastore",
@@ -3789,19 +3812,26 @@
             "size": "md"
           },
           "description": {
-            "txt": "Scans visible document directories, batches Python record reads and caches file-signature observations. Builds metadata/page/extraction status, reports unreadable files and reconstructs embedded promotion lineage; LibraryIndex delegates to this store-backed index."
+            "txt": "The catalog table keeps what each PDF said when it was last read, with the file identity at that time. The library listing compares the catalog with the directories and reads only added or changed PDFs, in batches. A lookup by key, original digest or lineage uses a database index. rebuild-catalog reads each PDF again."
           },
           "tags": [
             "owned"
           ],
           "metadata": {
-            "sourcePaths": "server/src/index.rs",
+            "sourcePaths": [
+              "server/src/index.rs",
+              "server/src/catalog.rs"
+            ],
             "ownership": "Repository-maintained implementation in inspected tree"
           },
           "links": [
             {
-              "url": "https://github.com/dzackgarza/math-pdf-reader/blob/64851e7c3c2d579b9207734b4d7e274498aae20d/server/src/index.rs",
+              "url": "https://github.com/dzackgarza/math-pdf-reader/blob/a3770befef42a7bde35900d4686003c444121b50/server/src/index.rs",
               "title": "server/src/index.rs"
+            },
+            {
+              "url": "https://github.com/dzackgarza/math-pdf-reader/blob/a3770befef42a7bde35900d4686003c444121b50/server/src/catalog.rs",
+              "title": "server/src/catalog.rs"
             }
           ],
           "technology": "Rust",
@@ -4238,7 +4268,7 @@
           "kind": "subsystem"
         }
       ],
-      "hash": "qN_PqduSGq_cryHKj4KkFGmtJAdgJOtNO90vWgcNHRM"
+      "hash": "V-9hena4mCxI9OEgi4bbLPFPl0tZ828D7ZjR4Mgz43k"
     },
     "reader_flow": {
       "_type": "element",
@@ -4260,7 +4290,7 @@
           "target": "project.web.viewer",
           "label": "opens/closes/parks substrate documents",
           "relations": [
-            "12t007g"
+            "1kdpud4"
           ],
           "color": "gray",
           "line": "dashed",
@@ -4273,7 +4303,7 @@
           "target": "project.web.saving",
           "label": "settles pending annotations before close/sleep/quit",
           "relations": [
-            "1az5q9p"
+            "1r4m0eh"
           ],
           "color": "gray",
           "line": "dashed",
@@ -4286,7 +4316,7 @@
           "target": "project.web.saving",
           "label": "reports committed edits and page/zoom changes",
           "relations": [
-            "4pu0qy"
+            "17sp132"
           ],
           "color": "gray",
           "line": "dashed",
@@ -4299,7 +4329,7 @@
           "target": "project.web.viewer",
           "label": "switches tools and deletes hit annotations",
           "relations": [
-            "98uynv"
+            "1v8s367"
           ],
           "color": "gray",
           "line": "dashed",
@@ -4312,7 +4342,7 @@
           "target": "project.web.tabs",
           "label": "requests and awaits quit save settlement",
           "relations": [
-            "17c3jty"
+            "1co8vrm"
           ],
           "color": "gray",
           "line": "dashed",
@@ -4325,7 +4355,7 @@
           "target": "project.web.input",
           "label": "bridges pen/eraser pointer sequences and mode events",
           "relations": [
-            "qq6ftj"
+            "1tqj9k3"
           ],
           "color": "gray",
           "line": "dashed",
@@ -4338,7 +4368,7 @@
           "target": "project.service.library",
           "label": "PUTs PDF with If-Match and records position",
           "relations": [
-            "1vrm877"
+            "w0wshj"
           ],
           "color": "gray",
           "line": "dashed",
@@ -4351,7 +4381,7 @@
           "target": "project.storage.editions",
           "label": "enforces annotation-save edition contract",
           "relations": [
-            "13ljywa"
+            "zql1ni"
           ],
           "color": "gray",
           "line": "dashed",
@@ -4364,7 +4394,7 @@
           "target": "embedpdf",
           "label": "wires document, annotation, export and viewport APIs",
           "relations": [
-            "18968gq"
+            "e78cku"
           ],
           "color": "gray",
           "line": "dashed",
@@ -4956,7 +4986,7 @@
             "size": "md"
           },
           "description": {
-            "txt": "Folder-backed PDFs and sidecar documents are authoritative; in-memory indexes cache PDF observations. Storage operations coordinate item, filing and process boundaries."
+            "txt": "PDFs and extractions are ordinary files in one directory for each paper. The SQLite database bucket.sqlite holds the filing, the reading sessions, the removed keys, the catalog of the PDFs and the state of unfinished file operations. The PDF is the authority for its provenance and lineage; the database is the authority for the filing."
           },
           "tags": [
             "owned"
@@ -4964,23 +4994,23 @@
           "metadata": {
             "sourcePaths": [
               "server/src/store.rs",
-              "server/src/index.rs",
-              "server/src/organization.rs"
+              "server/src/database.rs",
+              "server/src/schema.sql"
             ],
             "ownership": "Repository-maintained implementation in inspected tree"
           },
           "links": [
             {
-              "url": "https://github.com/dzackgarza/math-pdf-reader/blob/64851e7c3c2d579b9207734b4d7e274498aae20d/server/src/store.rs",
+              "url": "https://github.com/dzackgarza/math-pdf-reader/blob/a3770befef42a7bde35900d4686003c444121b50/server/src/store.rs",
               "title": "server/src/store.rs"
             },
             {
-              "url": "https://github.com/dzackgarza/math-pdf-reader/blob/64851e7c3c2d579b9207734b4d7e274498aae20d/server/src/index.rs",
-              "title": "server/src/index.rs"
+              "url": "https://github.com/dzackgarza/math-pdf-reader/blob/a3770befef42a7bde35900d4686003c444121b50/server/src/database.rs",
+              "title": "server/src/database.rs"
             },
             {
-              "url": "https://github.com/dzackgarza/math-pdf-reader/blob/64851e7c3c2d579b9207734b4d7e274498aae20d/server/src/organization.rs",
-              "title": "server/src/organization.rs"
+              "url": "https://github.com/dzackgarza/math-pdf-reader/blob/a3770befef42a7bde35900d4686003c444121b50/server/src/schema.sql",
+              "title": "server/src/schema.sql"
             }
           ],
           "kind": "datastore",
@@ -5004,7 +5034,7 @@
             "size": "md"
           },
           "description": {
-            "txt": "Serializes per-key replacements, checks If-Match base hashes, permits controlled rebasing across recorded metadata-only writes, validates embedded provenance and restores lineage. arXiv replacement tracks original/preferred relationships and recovery artifacts; removal uses trash and held-key/tombstone records."
+            "txt": "Serializes per-key replacements, checks If-Match base hashes, permits controlled rebasing across recorded metadata-only writes and validates embedded provenance. An arXiv replacement records the original and preferred relationship in the PDF and in the database. A removal records the removed key and moves the paper to the trash."
           },
           "tags": [
             "owned"
@@ -5012,25 +5042,25 @@
           "metadata": {
             "sourcePaths": [
               "server/src/store.rs",
-              "server/src/layout.rs"
+              "server/src/publication.rs"
             ],
             "ownership": "Repository-maintained implementation in inspected tree"
           },
           "links": [
             {
-              "url": "https://github.com/dzackgarza/math-pdf-reader/blob/64851e7c3c2d579b9207734b4d7e274498aae20d/server/src/store.rs",
+              "url": "https://github.com/dzackgarza/math-pdf-reader/blob/a3770befef42a7bde35900d4686003c444121b50/server/src/store.rs",
               "title": "server/src/store.rs"
             },
             {
-              "url": "https://github.com/dzackgarza/math-pdf-reader/blob/64851e7c3c2d579b9207734b4d7e274498aae20d/server/src/layout.rs",
-              "title": "server/src/layout.rs"
+              "url": "https://github.com/dzackgarza/math-pdf-reader/blob/a3770befef42a7bde35900d4686003c444121b50/server/src/publication.rs",
+              "title": "server/src/publication.rs"
             }
           ],
           "technology": "Rust",
           "kind": "subsystem"
         }
       ],
-      "hash": "kWaM1YlRWIGD0Pkwzz6c8Nu3ehTHRy_015PPumQpvSI"
+      "hash": "RWJJ3uc-OhgFZhPBFP5M30ne62dv8QdWFhr0FXR6dwk"
     },
     "enrichment_flow": {
       "_type": "element",
@@ -5052,7 +5082,7 @@
           "target": "project.workflows.extractions",
           "label": "starts enrichment for promoted edition",
           "relations": [
-            "1dqw08g"
+            "tsfts4"
           ],
           "color": "gray",
           "line": "dashed",
@@ -5065,7 +5095,7 @@
           "target": "project.workflows.providers",
           "label": "runs configured local extraction adapter",
           "relations": [
-            "1u22od0"
+            "1a0qe1s"
           ],
           "color": "gray",
           "line": "dashed",
@@ -5078,7 +5108,7 @@
           "target": "project.workflows.extractions",
           "label": "runs extraction chain for send-and-extract",
           "relations": [
-            "25a7rc"
+            "1c9r6kc"
           ],
           "color": "gray",
           "line": "dashed",
@@ -5091,7 +5121,7 @@
           "target": "project.workflows.zotero",
           "label": "resolves URL to CSL without saving",
           "relations": [
-            "1cmsu7l"
+            "1mzw64l"
           ],
           "color": "gray",
           "line": "dashed",
@@ -5104,7 +5134,7 @@
           "target": "project.workflows.zotero",
           "label": "imports and attaches PDF/Markdown/source/notes",
           "relations": [
-            "1gj2n9"
+            "hikj9t"
           ],
           "color": "gray",
           "line": "dashed",
@@ -5117,7 +5147,7 @@
           "target": "project.storage.publication",
           "label": "validates and places extraction output",
           "relations": [
-            "104gmle"
+            "1kcamdy"
           ],
           "color": "gray",
           "line": "dashed",
@@ -5130,7 +5160,7 @@
           "target": "providers",
           "label": "calls Gemini then Ollama fallback",
           "relations": [
-            "qgucct"
+            "13ju48p"
           ],
           "color": "gray",
           "line": "dashed",
@@ -5143,7 +5173,7 @@
           "target": "providers",
           "label": "queries Atom and downloads selected PDF",
           "relations": [
-            "1cxqa0"
+            "v3cd6k"
           ],
           "color": "gray",
           "line": "dashed",
@@ -5156,7 +5186,7 @@
           "target": "providers",
           "label": "uploads/chunks/polls/downloads provider output",
           "relations": [
-            "1ht5cg3"
+            "59pvav"
           ],
           "color": "gray",
           "line": "dashed",
@@ -5169,7 +5199,7 @@
           "target": "zotero",
           "label": "calls local addon and watches capabilities",
           "relations": [
-            "2qb8kv"
+            "5d278b"
           ],
           "color": "gray",
           "line": "dashed",
@@ -5569,7 +5599,7 @@
             "size": "md"
           },
           "description": {
-            "txt": "Folder-backed PDFs and sidecar documents are authoritative; in-memory indexes cache PDF observations. Storage operations coordinate item, filing and process boundaries."
+            "txt": "PDFs and extractions are ordinary files in one directory for each paper. The SQLite database bucket.sqlite holds the filing, the reading sessions, the removed keys, the catalog of the PDFs and the state of unfinished file operations. The PDF is the authority for its provenance and lineage; the database is the authority for the filing."
           },
           "tags": [
             "owned"
@@ -5577,23 +5607,23 @@
           "metadata": {
             "sourcePaths": [
               "server/src/store.rs",
-              "server/src/index.rs",
-              "server/src/organization.rs"
+              "server/src/database.rs",
+              "server/src/schema.sql"
             ],
             "ownership": "Repository-maintained implementation in inspected tree"
           },
           "links": [
             {
-              "url": "https://github.com/dzackgarza/math-pdf-reader/blob/64851e7c3c2d579b9207734b4d7e274498aae20d/server/src/store.rs",
+              "url": "https://github.com/dzackgarza/math-pdf-reader/blob/a3770befef42a7bde35900d4686003c444121b50/server/src/store.rs",
               "title": "server/src/store.rs"
             },
             {
-              "url": "https://github.com/dzackgarza/math-pdf-reader/blob/64851e7c3c2d579b9207734b4d7e274498aae20d/server/src/index.rs",
-              "title": "server/src/index.rs"
+              "url": "https://github.com/dzackgarza/math-pdf-reader/blob/a3770befef42a7bde35900d4686003c444121b50/server/src/database.rs",
+              "title": "server/src/database.rs"
             },
             {
-              "url": "https://github.com/dzackgarza/math-pdf-reader/blob/64851e7c3c2d579b9207734b4d7e274498aae20d/server/src/organization.rs",
-              "title": "server/src/organization.rs"
+              "url": "https://github.com/dzackgarza/math-pdf-reader/blob/a3770befef42a7bde35900d4686003c444121b50/server/src/schema.sql",
+              "title": "server/src/schema.sql"
             }
           ],
           "kind": "datastore",
@@ -5668,7 +5698,7 @@
             "1fadiih"
           ],
           "outEdges": [],
-          "title": "Extraction publication journal",
+          "title": "Publication of file operations",
           "modelRef": "project.storage.publication",
           "shape": "rectangle",
           "color": "primary",
@@ -5677,33 +5707,33 @@
             "size": "md"
           },
           "description": {
-            "txt": "Publishes Markdown and artifact directory as a coordinated update under a directory lock, makes hard-linked backups, fsyncs journal/placements, retires displaced data and restores the prior extraction on failure. Startup recovers interrupted publication."
+            "txt": "Removal, source replacement and extraction publication commit their intent to the database before they change files, under a directory lock. Hidden directories of the paper store hold the new and the replaced files. The record changes are one transaction, and the replaced files go to the trash. The next operation or start finishes or reverts an operation whose intent is present."
           },
           "tags": [
             "owned"
           ],
           "metadata": {
             "sourcePaths": [
-              "server/src/extraction_publication.rs",
-              "server/src/store.rs"
+              "server/src/publication.rs",
+              "server/src/legacy_operations.rs"
             ],
             "ownership": "Repository-maintained implementation in inspected tree"
           },
           "links": [
             {
-              "url": "https://github.com/dzackgarza/math-pdf-reader/blob/64851e7c3c2d579b9207734b4d7e274498aae20d/server/src/extraction_publication.rs",
-              "title": "server/src/extraction_publication.rs"
+              "url": "https://github.com/dzackgarza/math-pdf-reader/blob/a3770befef42a7bde35900d4686003c444121b50/server/src/publication.rs",
+              "title": "server/src/publication.rs"
             },
             {
-              "url": "https://github.com/dzackgarza/math-pdf-reader/blob/64851e7c3c2d579b9207734b4d7e274498aae20d/server/src/store.rs",
-              "title": "server/src/store.rs"
+              "url": "https://github.com/dzackgarza/math-pdf-reader/blob/a3770befef42a7bde35900d4686003c444121b50/server/src/legacy_operations.rs",
+              "title": "server/src/legacy_operations.rs"
             }
           ],
           "technology": "Rust",
           "kind": "subsystem"
         }
       ],
-      "hash": "uGnIoY08vC1nsZ77Z0HHKuhFg0OXcTdP0SU4iGg1848"
+      "hash": "TUGrVpBmyk4bhqokwoXbk46lm9lTTk24lBh4tEidgJk"
     },
     "recovery_flow": {
       "_type": "element",
@@ -5725,7 +5755,7 @@
           "target": "project.storage.capture",
           "label": "restores hash-matching source bytes",
           "relations": [
-            "mj4sbb"
+            "dhmjmr"
           ],
           "color": "gray",
           "line": "dashed",
@@ -5738,7 +5768,7 @@
           "target": "project.storage.index",
           "label": "snapshots current PDFs and checks missing items",
           "relations": [
-            "1jzns0f"
+            "16hbxa3"
           ],
           "color": "gray",
           "line": "dashed",
@@ -5749,9 +5779,9 @@
           "parent": "project.storage",
           "source": "project.storage.recovery",
           "target": "project.storage.filing",
-          "label": "exports/imports filing and sessions under lock",
+          "label": "exports one state of the records and imports filing and sessions",
           "relations": [
-            "1qdmrn5"
+            "1ld03b9"
           ],
           "color": "gray",
           "line": "dashed",
@@ -5764,7 +5794,7 @@
           "target": "filesystem",
           "label": "persists document PDF and provenance",
           "relations": [
-            "1naesgv"
+            "pobhnv"
           ],
           "color": "gray",
           "line": "dashed",
@@ -5775,9 +5805,9 @@
           "parent": null,
           "source": "project.storage.filing",
           "target": "filesystem",
-          "label": "atomically writes filing and session JSON",
+          "label": "commits records to bucket.sqlite",
           "relations": [
-            "3l77gf"
+            "7coymj"
           ],
           "color": "gray",
           "line": "dashed",
@@ -5788,9 +5818,9 @@
           "parent": null,
           "source": "project.storage.publication",
           "target": "filesystem",
-          "label": "journals, renames and recovers extraction pairs",
+          "label": "publishes, trashes and recovers the files of an operation",
           "relations": [
-            "1h4v7sx"
+            "1bu75yt"
           ],
           "color": "gray",
           "line": "dashed",
@@ -5882,7 +5912,7 @@
             "size": "md"
           },
           "description": {
-            "txt": "Folder-backed PDFs and sidecar documents are authoritative; in-memory indexes cache PDF observations. Storage operations coordinate item, filing and process boundaries."
+            "txt": "PDFs and extractions are ordinary files in one directory for each paper. The SQLite database bucket.sqlite holds the filing, the reading sessions, the removed keys, the catalog of the PDFs and the state of unfinished file operations. The PDF is the authority for its provenance and lineage; the database is the authority for the filing."
           },
           "tags": [
             "owned"
@@ -5890,23 +5920,23 @@
           "metadata": {
             "sourcePaths": [
               "server/src/store.rs",
-              "server/src/index.rs",
-              "server/src/organization.rs"
+              "server/src/database.rs",
+              "server/src/schema.sql"
             ],
             "ownership": "Repository-maintained implementation in inspected tree"
           },
           "links": [
             {
-              "url": "https://github.com/dzackgarza/math-pdf-reader/blob/64851e7c3c2d579b9207734b4d7e274498aae20d/server/src/store.rs",
+              "url": "https://github.com/dzackgarza/math-pdf-reader/blob/a3770befef42a7bde35900d4686003c444121b50/server/src/store.rs",
               "title": "server/src/store.rs"
             },
             {
-              "url": "https://github.com/dzackgarza/math-pdf-reader/blob/64851e7c3c2d579b9207734b4d7e274498aae20d/server/src/index.rs",
-              "title": "server/src/index.rs"
+              "url": "https://github.com/dzackgarza/math-pdf-reader/blob/a3770befef42a7bde35900d4686003c444121b50/server/src/database.rs",
+              "title": "server/src/database.rs"
             },
             {
-              "url": "https://github.com/dzackgarza/math-pdf-reader/blob/64851e7c3c2d579b9207734b4d7e274498aae20d/server/src/organization.rs",
-              "title": "server/src/organization.rs"
+              "url": "https://github.com/dzackgarza/math-pdf-reader/blob/a3770befef42a7bde35900d4686003c444121b50/server/src/schema.sql",
+              "title": "server/src/schema.sql"
             }
           ],
           "kind": "datastore",
@@ -5928,7 +5958,7 @@
             "size": "md"
           },
           "description": {
-            "txt": "Serializes per-key replacements, checks If-Match base hashes, permits controlled rebasing across recorded metadata-only writes, validates embedded provenance and restores lineage. arXiv replacement tracks original/preferred relationships and recovery artifacts; removal uses trash and held-key/tombstone records."
+            "txt": "Serializes per-key replacements, checks If-Match base hashes, permits controlled rebasing across recorded metadata-only writes and validates embedded provenance. An arXiv replacement records the original and preferred relationship in the PDF and in the database. A removal records the removed key and moves the paper to the trash."
           },
           "tags": [
             "owned"
@@ -5936,18 +5966,18 @@
           "metadata": {
             "sourcePaths": [
               "server/src/store.rs",
-              "server/src/layout.rs"
+              "server/src/publication.rs"
             ],
             "ownership": "Repository-maintained implementation in inspected tree"
           },
           "links": [
             {
-              "url": "https://github.com/dzackgarza/math-pdf-reader/blob/64851e7c3c2d579b9207734b4d7e274498aae20d/server/src/store.rs",
+              "url": "https://github.com/dzackgarza/math-pdf-reader/blob/a3770befef42a7bde35900d4686003c444121b50/server/src/store.rs",
               "title": "server/src/store.rs"
             },
             {
-              "url": "https://github.com/dzackgarza/math-pdf-reader/blob/64851e7c3c2d579b9207734b4d7e274498aae20d/server/src/layout.rs",
-              "title": "server/src/layout.rs"
+              "url": "https://github.com/dzackgarza/math-pdf-reader/blob/a3770befef42a7bde35900d4686003c444121b50/server/src/publication.rs",
+              "title": "server/src/publication.rs"
             }
           ],
           "technology": "Rust",
@@ -6012,7 +6042,7 @@
           "outEdges": [
             "10rc9o9"
           ],
-          "title": "Extraction publication journal",
+          "title": "Publication of file operations",
           "modelRef": "project.storage.publication",
           "shape": "rectangle",
           "color": "primary",
@@ -6021,26 +6051,26 @@
             "size": "md"
           },
           "description": {
-            "txt": "Publishes Markdown and artifact directory as a coordinated update under a directory lock, makes hard-linked backups, fsyncs journal/placements, retires displaced data and restores the prior extraction on failure. Startup recovers interrupted publication."
+            "txt": "Removal, source replacement and extraction publication commit their intent to the database before they change files, under a directory lock. Hidden directories of the paper store hold the new and the replaced files. The record changes are one transaction, and the replaced files go to the trash. The next operation or start finishes or reverts an operation whose intent is present."
           },
           "tags": [
             "owned"
           ],
           "metadata": {
             "sourcePaths": [
-              "server/src/extraction_publication.rs",
-              "server/src/store.rs"
+              "server/src/publication.rs",
+              "server/src/legacy_operations.rs"
             ],
             "ownership": "Repository-maintained implementation in inspected tree"
           },
           "links": [
             {
-              "url": "https://github.com/dzackgarza/math-pdf-reader/blob/64851e7c3c2d579b9207734b4d7e274498aae20d/server/src/extraction_publication.rs",
-              "title": "server/src/extraction_publication.rs"
+              "url": "https://github.com/dzackgarza/math-pdf-reader/blob/a3770befef42a7bde35900d4686003c444121b50/server/src/publication.rs",
+              "title": "server/src/publication.rs"
             },
             {
-              "url": "https://github.com/dzackgarza/math-pdf-reader/blob/64851e7c3c2d579b9207734b4d7e274498aae20d/server/src/store.rs",
-              "title": "server/src/store.rs"
+              "url": "https://github.com/dzackgarza/math-pdf-reader/blob/a3770befef42a7bde35900d4686003c444121b50/server/src/legacy_operations.rs",
+              "title": "server/src/legacy_operations.rs"
             }
           ],
           "technology": "Rust",
@@ -6109,19 +6139,26 @@
             "size": "md"
           },
           "description": {
-            "txt": "Scans visible document directories, batches Python record reads and caches file-signature observations. Builds metadata/page/extraction status, reports unreadable files and reconstructs embedded promotion lineage; LibraryIndex delegates to this store-backed index."
+            "txt": "The catalog table keeps what each PDF said when it was last read, with the file identity at that time. The library listing compares the catalog with the directories and reads only added or changed PDFs, in batches. A lookup by key, original digest or lineage uses a database index. rebuild-catalog reads each PDF again."
           },
           "tags": [
             "owned"
           ],
           "metadata": {
-            "sourcePaths": "server/src/index.rs",
+            "sourcePaths": [
+              "server/src/index.rs",
+              "server/src/catalog.rs"
+            ],
             "ownership": "Repository-maintained implementation in inspected tree"
           },
           "links": [
             {
-              "url": "https://github.com/dzackgarza/math-pdf-reader/blob/64851e7c3c2d579b9207734b4d7e274498aae20d/server/src/index.rs",
+              "url": "https://github.com/dzackgarza/math-pdf-reader/blob/a3770befef42a7bde35900d4686003c444121b50/server/src/index.rs",
               "title": "server/src/index.rs"
+            },
+            {
+              "url": "https://github.com/dzackgarza/math-pdf-reader/blob/a3770befef42a7bde35900d4686003c444121b50/server/src/catalog.rs",
+              "title": "server/src/catalog.rs"
             }
           ],
           "technology": "Rust",
@@ -6147,26 +6184,41 @@
             "size": "md"
           },
           "description": {
-            "txt": "organization.json stores item filing, nested collections, smart/saved searches, notes, reading position/preferences, mirrors, source checks, activity and Zotero transfer checkpoints. A Tokio mutex plus directory file lock serialize filing writes; removed-key records distinguish intentional deletion. Reading sessions are separately upserted by UUID into reading-sessions.json."
+            "txt": "Tables of bucket.sqlite hold item filing, nested collections, smart/saved searches, notes, reading position/preferences, mirrors, source checks, activity, Zotero transfer checkpoints, removed keys and reading sessions. Related changes of one operation are one immediate transaction. A reading session keeps a copy of its paper's description and has no reference to the paper. The first start without a database imports the JSON records of an earlier version, or the index export, in the transaction that creates the database."
           },
           "tags": [
             "owned"
           ],
           "metadata": {
             "sourcePaths": [
+              "server/src/database.rs",
+              "server/src/schema.sql",
               "server/src/organization.rs",
-              "server/src/sessions.rs"
+              "server/src/sessions.rs",
+              "server/src/legacy.rs"
             ],
             "ownership": "Repository-maintained implementation in inspected tree"
           },
           "links": [
             {
-              "url": "https://github.com/dzackgarza/math-pdf-reader/blob/64851e7c3c2d579b9207734b4d7e274498aae20d/server/src/organization.rs",
+              "url": "https://github.com/dzackgarza/math-pdf-reader/blob/a3770befef42a7bde35900d4686003c444121b50/server/src/database.rs",
+              "title": "server/src/database.rs"
+            },
+            {
+              "url": "https://github.com/dzackgarza/math-pdf-reader/blob/a3770befef42a7bde35900d4686003c444121b50/server/src/schema.sql",
+              "title": "server/src/schema.sql"
+            },
+            {
+              "url": "https://github.com/dzackgarza/math-pdf-reader/blob/a3770befef42a7bde35900d4686003c444121b50/server/src/organization.rs",
               "title": "server/src/organization.rs"
             },
             {
-              "url": "https://github.com/dzackgarza/math-pdf-reader/blob/64851e7c3c2d579b9207734b4d7e274498aae20d/server/src/sessions.rs",
+              "url": "https://github.com/dzackgarza/math-pdf-reader/blob/a3770befef42a7bde35900d4686003c444121b50/server/src/sessions.rs",
               "title": "server/src/sessions.rs"
+            },
+            {
+              "url": "https://github.com/dzackgarza/math-pdf-reader/blob/a3770befef42a7bde35900d4686003c444121b50/server/src/legacy.rs",
+              "title": "server/src/legacy.rs"
             }
           ],
           "technology": "Rust",
@@ -6192,7 +6244,7 @@
             "size": "md"
           },
           "description": {
-            "txt": "Per-key PDF/Markdown/artifact directories, filing/sessions/index export, assistant state, caches and installed app/extension bundles."
+            "txt": "Per-key PDF/Markdown/artifact directories, the records database, the index export, assistant state, caches and installed app/extension bundles."
           },
           "tags": [
             "external"
@@ -6204,7 +6256,7 @@
           "kind": "externalService"
         }
       ],
-      "hash": "mbwgpe30lXi4ymep8RG7e09QE4jEZPewAf_wyjra3mE"
+      "hash": "9N54rBsehf9B8XW1-YF2g27ON2887nf1KKxP4vIMdLA"
     },
     "assistant_flow": {
       "_type": "element",
@@ -6226,7 +6278,7 @@
           "target": "project.workflows.assistant",
           "label": "requests document pairing/session URLs",
           "relations": [
-            "14qx62o"
+            "14ps73o"
           ],
           "color": "gray",
           "line": "dashed",
@@ -6239,7 +6291,7 @@
           "target": "opencode",
           "label": "embeds paired chat session UI",
           "relations": [
-            "1rpzdi1"
+            "1miquct"
           ],
           "color": "gray",
           "line": "dashed",
@@ -6252,7 +6304,7 @@
           "target": "opencode",
           "label": "spawns/reuses server, pairs and creates document sessions",
           "relations": [
-            "30yqkj"
+            "15nrm0n"
           ],
           "color": "gray",
           "line": "dashed",
@@ -6265,7 +6317,7 @@
           "target": "project.storage.index",
           "label": "binds chat and current-page context to PDF edition",
           "relations": [
-            "1380c92"
+            "16uka9e"
           ],
           "color": "gray",
           "line": "dashed",
@@ -6560,7 +6612,7 @@
             "size": "md"
           },
           "description": {
-            "txt": "Folder-backed PDFs and sidecar documents are authoritative; in-memory indexes cache PDF observations. Storage operations coordinate item, filing and process boundaries."
+            "txt": "PDFs and extractions are ordinary files in one directory for each paper. The SQLite database bucket.sqlite holds the filing, the reading sessions, the removed keys, the catalog of the PDFs and the state of unfinished file operations. The PDF is the authority for its provenance and lineage; the database is the authority for the filing."
           },
           "tags": [
             "owned"
@@ -6568,23 +6620,23 @@
           "metadata": {
             "sourcePaths": [
               "server/src/store.rs",
-              "server/src/index.rs",
-              "server/src/organization.rs"
+              "server/src/database.rs",
+              "server/src/schema.sql"
             ],
             "ownership": "Repository-maintained implementation in inspected tree"
           },
           "links": [
             {
-              "url": "https://github.com/dzackgarza/math-pdf-reader/blob/64851e7c3c2d579b9207734b4d7e274498aae20d/server/src/store.rs",
+              "url": "https://github.com/dzackgarza/math-pdf-reader/blob/a3770befef42a7bde35900d4686003c444121b50/server/src/store.rs",
               "title": "server/src/store.rs"
             },
             {
-              "url": "https://github.com/dzackgarza/math-pdf-reader/blob/64851e7c3c2d579b9207734b4d7e274498aae20d/server/src/index.rs",
-              "title": "server/src/index.rs"
+              "url": "https://github.com/dzackgarza/math-pdf-reader/blob/a3770befef42a7bde35900d4686003c444121b50/server/src/database.rs",
+              "title": "server/src/database.rs"
             },
             {
-              "url": "https://github.com/dzackgarza/math-pdf-reader/blob/64851e7c3c2d579b9207734b4d7e274498aae20d/server/src/organization.rs",
-              "title": "server/src/organization.rs"
+              "url": "https://github.com/dzackgarza/math-pdf-reader/blob/a3770befef42a7bde35900d4686003c444121b50/server/src/schema.sql",
+              "title": "server/src/schema.sql"
             }
           ],
           "kind": "datastore",
@@ -6608,19 +6660,26 @@
             "size": "md"
           },
           "description": {
-            "txt": "Scans visible document directories, batches Python record reads and caches file-signature observations. Builds metadata/page/extraction status, reports unreadable files and reconstructs embedded promotion lineage; LibraryIndex delegates to this store-backed index."
+            "txt": "The catalog table keeps what each PDF said when it was last read, with the file identity at that time. The library listing compares the catalog with the directories and reads only added or changed PDFs, in batches. A lookup by key, original digest or lineage uses a database index. rebuild-catalog reads each PDF again."
           },
           "tags": [
             "owned"
           ],
           "metadata": {
-            "sourcePaths": "server/src/index.rs",
+            "sourcePaths": [
+              "server/src/index.rs",
+              "server/src/catalog.rs"
+            ],
             "ownership": "Repository-maintained implementation in inspected tree"
           },
           "links": [
             {
-              "url": "https://github.com/dzackgarza/math-pdf-reader/blob/64851e7c3c2d579b9207734b4d7e274498aae20d/server/src/index.rs",
+              "url": "https://github.com/dzackgarza/math-pdf-reader/blob/a3770befef42a7bde35900d4686003c444121b50/server/src/index.rs",
               "title": "server/src/index.rs"
+            },
+            {
+              "url": "https://github.com/dzackgarza/math-pdf-reader/blob/a3770befef42a7bde35900d4686003c444121b50/server/src/catalog.rs",
+              "title": "server/src/catalog.rs"
             }
           ],
           "technology": "Rust",
@@ -6672,7 +6731,7 @@
           "kind": "subsystem"
         }
       ],
-      "hash": "AS9FezrR2wC1_-Zjz7SkNipu1uB4MJtMOjXZtLZImpY"
+      "hash": "-g8xONchQUQnGnKFpI_daGIHBe7-NzzH40iO8iO1Uq4"
     }
   },
   "deployments": {
