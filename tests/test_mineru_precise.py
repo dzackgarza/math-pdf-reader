@@ -25,11 +25,12 @@ PLUGIN = Path(sys.executable).with_name("pdfbucket-mineru-precise")
 ANCHOR = re.compile(r"<!-- page (\d+) -->")
 
 
-def result_zip(result: Path) -> bytes:
+def result_zip(result: Path, batch: str) -> bytes:
     buffer = io.BytesIO()
     with zipfile.ZipFile(buffer, "w") as archive:
         for name in ("full.md", "content_list.json", "layout.json"):
             archive.write(result / name, f"result/{name}")
+        archive.writestr(f"result/images/{batch}.jpg", f"image of {batch}")
     return buffer.getvalue()
 
 
@@ -61,6 +62,8 @@ class MinerU:
     busy_first_download: bool = False
     first_upload: Literal["answered", "killed before it lands", "killed after it lands", "answer lost"] = "answered"
     upload_urls_expired: bool = False
+    lose_first_batch_answer: bool = False
+    refuse_token: bool = False
     plugin: subprocess.Popen[str] | None = None
     submissions: list[str] = field(default_factory=list)
     uploads: set[str] = field(default_factory=set)
@@ -99,9 +102,15 @@ def handler(mineru: MinerU) -> type[BaseHTTPRequestHandler]:
         def do_POST(self) -> None:
             assert self.path == "/api/v4/file-urls/batch"
             assert self.headers["Authorization"] == "Bearer test-token"
+            if mineru.refuse_token:
+                self.answer(401, b'{"msgCode":"A0202","msg":"user authenticate failed"}')
+                return
             request = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
             batch = f"batch-{len(mineru.submissions)}"
             mineru.submissions.append(request["files"][0]["data_id"])
+            if mineru.lose_first_batch_answer and batch == "batch-0":
+                self.close_connection = True
+                return
             self.envelope({"batch_id": batch, "file_urls": [f"{mineru.origin}/upload/{batch}?signature=upload-secret"]})
 
         def do_PUT(self) -> None:
@@ -128,11 +137,12 @@ def handler(mineru: MinerU) -> type[BaseHTTPRequestHandler]:
 
         def do_GET(self) -> None:
             if self.path.startswith("/zip/"):
-                mineru.downloads[self.path.removeprefix("/zip/")] += 1
+                batch = self.path.removeprefix("/zip/")
+                mineru.downloads[batch] += 1
                 if mineru.busy_first_download and mineru.downloads.total() == 1:
                     self.answer(503, b"busy", "text/plain")
                     return
-                self.answer(200, result_zip(mineru.result), "application/zip")
+                self.answer(200, result_zip(mineru.result, batch), "application/zip")
                 return
             batch = self.path.removeprefix("/api/v4/extract-results/batch/")
             mineru.polls[batch] += 1
@@ -252,7 +262,7 @@ def test_a_run_killed_before_its_upload_landed_uploads_to_that_batch(mineru: Min
     assert mineru.upload_requests == ["batch-0", "batch-0"]
 
 
-def test_a_batch_whose_upload_url_expired_unused_is_reported_and_the_next_run_submits_again(mineru: MinerU, tmp_path: Path) -> None:
+def test_a_batch_whose_upload_url_expired_unused_is_replaced_in_the_same_run(mineru: MinerU, tmp_path: Path) -> None:
     mineru.first_upload = "killed before it lands"
     mineru.upload_urls_expired = True
     cache = tmp_path / "cache"
@@ -260,16 +270,70 @@ def test_a_batch_whose_upload_url_expired_unused_is_reported_and_the_next_run_su
 
     second = run_plugin(mineru, tmp_path / "second", cache, TEN_PAGE_NOTES)
 
-    assert second.returncode != 0
-    assert "pages 1-10: HTTP 403 from 127.0.0.1: Request has expired" in second.stderr
-    assert "upload-secret" not in second.stderr
-    assert len(mineru.submissions) == 1
-
-    third = run_plugin(mineru, tmp_path / "third", cache, TEN_PAGE_NOTES)
-
-    assert third.returncode == 0, third.stderr
+    assert second.returncode == 0, second.stderr
+    assert mineru.upload_requests == ["batch-0", "batch-0", "batch-1"]
     assert len(mineru.submissions) == 2
     assert mineru.uploads == {"batch-1"}
+
+
+def test_a_refused_upload_is_reported_without_its_signed_url(mineru: MinerU, tmp_path: Path) -> None:
+    mineru.upload_urls_expired = True
+
+    completed = run_plugin(mineru, tmp_path / "output", tmp_path / "cache", TEN_PAGE_NOTES)
+
+    assert completed.returncode != 0
+    assert "pages 1-10: HTTP 403 from 127.0.0.1: Request has expired" in completed.stderr
+    assert "upload-secret" not in completed.stderr
+    assert len(mineru.submissions) == 1
+
+
+def test_a_lost_batch_creation_answer_is_reported_as_unknown_and_not_repeated(mineru: MinerU, tmp_path: Path) -> None:
+    mineru.lose_first_batch_answer = True
+    cache = tmp_path / "cache"
+
+    first = run_plugin(mineru, tmp_path / "first", cache, TEN_PAGE_NOTES)
+
+    assert first.returncode != 0
+    assert "pages 1-10: the answer to the batch creation was lost, so its outcome is unknown; no file was sent" in first.stderr
+    assert len(mineru.submissions) == 1
+    assert mineru.upload_requests == []
+
+    second = run_plugin(mineru, tmp_path / "second", cache, TEN_PAGE_NOTES)
+
+    assert second.returncode == 0, second.stderr
+    assert len(mineru.submissions) == 2
+
+
+def test_a_refused_token_is_reported_with_minerus_reason(mineru: MinerU, tmp_path: Path) -> None:
+    mineru.refuse_token = True
+
+    completed = run_plugin(mineru, tmp_path / "output", tmp_path / "cache", TEN_PAGE_NOTES)
+
+    assert completed.returncode != 0
+    assert "pages 1-10: HTTP 401 from 127.0.0.1" in completed.stderr
+    assert "user authenticate failed" in completed.stderr
+    assert "test-token" not in completed.stderr
+
+
+def test_a_two_chunk_result_keeps_every_block_page_and_image_across_a_rerun(mineru: MinerU, tmp_path: Path) -> None:
+    mineru.fail_first_batch_of = {"0201-0210"}
+    cache = tmp_path / "cache"
+    assert run_plugin(mineru, tmp_path / "first", cache).returncode != 0
+
+    completed = run_plugin(mineru, tmp_path / "output", cache)
+
+    assert completed.returncode == 0, completed.stderr
+    assert mineru.downloads == {"batch-0": 1, "batch-2": 1}
+    artifacts = tmp_path / "output" / "artifacts"
+    blocks = json.loads((MINERU / "content_list.json").read_text())
+    assert json.loads((artifacts / "content_list.json").read_text()) == [{**block, "page_idx": block["page_idx"] + start} for start in (0, 200) for block in blocks]
+    layout = json.loads((MINERU / "layout.json").read_text())
+    pages = [{**page, "page_idx": page["page_idx"] + start} for start in (0, 200) for page in layout["pdf_info"]]
+    assert json.loads((artifacts / "layout.json").read_text()) == {**layout, "pdf_info": pages}
+    assert {image.name: image.read_text() for image in (artifacts / "images").iterdir()} == {
+        "batch-0.jpg": "image of batch-0",
+        "batch-2.jpg": "image of batch-2",
+    }
 
 
 def test_each_page_gets_its_anchor_and_the_markdown_without_anchors_is_minerus_full_md(mineru: MinerU, tmp_path: Path) -> None:
