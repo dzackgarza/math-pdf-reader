@@ -965,15 +965,13 @@ test("the server runs the Mistral OCR provider against a local OCR service", asy
       if (request.method === "POST" && path === "/v1/ocr") {
         return Response.json({
           model: "mistral-ocr-latest",
-          pages: [
-            {
-              index: 0,
-              markdown: "# OCR fixture\n\nStructured mathematics.",
-              images: [],
-              dimensions: null,
-            },
-          ],
-          usage_info: { pages_processed: 1 },
+          pages: Array.from({ length: 10 }, (_, index) => ({
+            index,
+            markdown: `# OCR page ${index + 1}\n\nStructured mathematics.`,
+            images: [],
+            dimensions: null,
+          })),
+          usage_info: { pages_processed: 10 },
         });
       }
       if (request.method === "DELETE" && path === "/v1/files/file-1") {

@@ -8,49 +8,14 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
-import { z } from "zod";
+import { join } from "node:path";
 import { ApiErrorSchema, ArxivSearchResponseSchema, LibraryPayloadSchema } from "../src/contract/library";
 import { AiSessionSchema } from "../src/contract/ai";
 import { CONFIG_PATH, loadAppConfig } from "../src/contract/config";
 import { ExtractionOutcomeSchema } from "../src/contract/extraction";
+import { askAssistant, assistantClient, freePort, MessagesSchema } from "./assistant-turn";
 import { closedPortUrl, serveBucket } from "./bucket";
 import { recordMetadata } from "./store";
-
-const MessagesSchema = z.object({
-  data: z.array(
-    z.object({
-      content: z.array(
-        z
-          .object({
-            type: z.string(),
-            text: z.string().optional(),
-            name: z.string().optional(),
-            state: z
-              .object({
-                status: z.string(),
-                content: z
-                  .array(z.object({ text: z.string().optional() }))
-                  .optional(),
-              })
-              .passthrough()
-              .optional(),
-          })
-          .passthrough(),
-      ),
-    }),
-  ),
-});
-
-function freePort(): number {
-  const server = Bun.serve({ port: 0, fetch: () => new Response() });
-  const port = server.port;
-  server.stop(true);
-  if (port === undefined) {
-    throw new Error("the temporary listener did not bind a port");
-  }
-  return port;
-}
 
 test("the assistant inspects the original PDF with the shell and discovers a new artifact in the same chat", async () => {
   const root = mkdtempSync(join(tmpdir(), "pdf-bucket-ai-live-"));
@@ -150,45 +115,10 @@ test("the assistant inspects the original PDF with the shell and discovers a new
     });
     expect(opened.status).toBe(200);
     const addresses = AiSessionSchema.parse(await opened.json());
-    const assistantOrigin = new URL(addresses.pairUrl).origin;
+    const assistantRequest = assistantClient(app.indexExport, addresses.pairUrl);
     const sessionID = addresses.sessionUrl.split("/session/").at(-1)!;
-    const password = readFileSync(
-      join(dirname(app.indexExport), "ai/password"),
-      "utf8",
-    ).trim();
-    const authorization = `Basic ${Buffer.from(`opencode:${password}`).toString("base64")}`;
-    const assistantRequest = (path: string, init?: RequestInit) =>
-      fetch(`${assistantOrigin}${path}`, {
-        ...init,
-        headers: { ...init?.headers, Authorization: authorization },
-      });
-
-    async function ask(text: string, chat = sessionID) {
-      const prompt = await assistantRequest(
-        `/api/session/${chat}/prompt`,
-        {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ text }),
-        },
-      );
-      expect(prompt.status).toBe(200);
-      const waited = await assistantRequest(
-        `/api/experimental/session/${chat}/wait`,
-        {
-          method: "POST",
-          signal: AbortSignal.timeout(300_000),
-        },
-      );
-      expect(waited.status).toBe(204);
-      const messages = await assistantRequest(
-        `/api/session/${chat}/message?type=assistant&order=desc&limit=1`,
-      );
-      expect(messages.status).toBe(200);
-      return MessagesSchema.parse(await messages.json()).data.flatMap(
-        (message) => message.content,
-      );
-    }
+    const ask = (text: string, chat = sessionID) =>
+      askAssistant(assistantRequest, chat, text);
 
     let stage = "original prompt";
     let currentChat = sessionID;
@@ -200,11 +130,15 @@ test("the assistant inspects the original PDF with the shell and discovers a new
             { signal: AbortSignal.timeout(5_000) },
           );
           const messages = MessagesSchema.parse(await response.json());
-          const trace = messages.data.flatMap((message) => message.content).map((part) => ({
-            type: part.type,
-            name: part.name,
-            status: part.state?.status,
-            hasPublishedPassage: part.state?.content?.some((block) => block.text?.includes(passage) === true),
+          const trace = messages.data.map((message) => ({
+            error: message.error,
+            retry: message.retry,
+            parts: message.content.map((part) => ({
+              type: part.type,
+              name: part.name,
+              status: part.state?.status,
+              hasPublishedPassage: part.state?.content?.some((block) => block.text?.includes(passage) === true),
+            })),
           }));
           process.stderr.write(`assistant-live stalled at ${stage}: ${JSON.stringify(trace)}\n`);
         } catch (error) {

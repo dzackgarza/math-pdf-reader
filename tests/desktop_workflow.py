@@ -1647,10 +1647,13 @@ def test_an_error_answer_of_the_bucket_is_in_the_app_log(
     """The reader address of a paper the library does not hold shows the bucket's error, and the
     run's log holds its message."""
     app.get(f"{ORIGIN}/read/no-such-paper")
-    body = WebDriverWait(app, 30).until(
-        lambda d: d.find_element(By.TAG_NAME, "body").text
+    answer = WebDriverWait(app, 30).until(
+        lambda d: (
+            d.current_url == f"{ORIGIN}/read/no-such-paper"
+            and d.find_element(By.XPATH, "//body[starts-with(normalize-space(), '{')]").text
+        )
     )
-    shown = json.loads(body)["error"]["message"]
+    shown = json.loads(answer)["error"]["message"]
     wait_for_logged(app, tmp_path, shown)
 
 
