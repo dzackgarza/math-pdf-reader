@@ -22,7 +22,7 @@ earlier tests that create its state (see `quickstart.md`).
 
 - [X] T001 Define the library contract (`BucketItemSchema`, `CollectionSchema`, `RuleSchema`, `SavedSearchSchema`, `ActivitySchema`, `LibraryPayloadSchema`) in `src/contract/library.ts`
   Evidence: `src/contract/library.ts:35`, `:46`, `:97`, `:129`, `:314`, `:456`; every API test parses the payload with `LibraryPayloadSchema` (`tests/library-api.test.ts:76`).
-- [X] T002 Persist the filing across a server restart, and keep every PDF and its provenance when the filing is lost, in `server/src/organization.rs`
+- [X] T002 Persist the filing in `organization.json` across a server restart, and keep every PDF and its provenance when the filing file is lost, in `server/src/organization.rs`
   Evidence: `server/src/organization.rs:25` (`organization_file`), `:175` (`file_many`); `tests/library-api.test.ts:319` ("filing survives a server restart, and deleting the filing leaves every item intact").
 - [X] T003 [FR-001] List every stored PDF under its store key with its reading state, and show the reading state in the table, in `server/src/library.rs` and `src/web/components/LibraryTable.tsx`
   Evidence: `server/src/library.rs:113` (`library`), `:268` (`reading`), `src/web/format.ts:25` (`readingText`), `src/web/components/LibraryTable.tsx:121`; `tests/library-api.test.ts:106`, `tests/library-api.test.ts:742`, `tests/library-e2e.test.ts:2215` (table shows "4 / 10" and "Unread").
