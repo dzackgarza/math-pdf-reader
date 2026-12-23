@@ -745,7 +745,11 @@ beforeEach(async () => {
   context = await browser.createBrowserContext();
   await context.overridePermissions(bucket.origin, ["clipboard-read", "clipboard-sanitized-write"]);
   page = await context.newPage();
-  page.on("console", (message) => console.info("browser console", message.type(), message.text()));
+  page.on("console", (message) => {
+    void Promise.all(message.args().map((argument) => argument.jsonValue().catch(String))).then(
+      (values) => console.info("browser console", message.type(), JSON.stringify(values)),
+    );
+  });
 });
 
 afterEach(async () => {
@@ -1237,8 +1241,15 @@ test("a PDF with no outline and no text shows an empty outline and finds nothing
     await page.keyboard.down("Control");
     await page.keyboard.press("f");
     await page.keyboard.up("Control");
-    await page.waitForSelector(
-      inViewer(key, '[data-sidebar-id="search-panel"] input[type="text"]'),
+    await page.waitForFunction(
+      (css) =>
+        document
+          .querySelector(css)
+          ?.shadowRoot?.activeElement?.matches(
+            '[data-sidebar-id="search-panel"] input[type="text"]',
+          ) === true,
+      {},
+      viewerOf(key),
     );
     await page.keyboard.type("lattice");
     const searched = await page
@@ -1256,7 +1267,14 @@ test("a PDF with no outline and no text shows an empty outline and finds nothing
         viewerOf(key),
       )
       .then(async (handle) => await handle.jsonValue())
-      .catch(() => "no finished search");
+      .catch(() =>
+        page.evaluate(async (css) => {
+          const viewer = document.querySelector<EmbedPdfContainer>(css);
+          const { query, loading, total } =
+            (await viewer?.registry)?.getPlugin<SearchPlugin>("search")?.provides().getState() ?? {};
+          return { query, loading, total };
+        }, viewerOf(key)),
+      );
     expect(searched).toEqual({ total: 0 });
     await shot("reader-no-outline-no-text");
     expect({
@@ -1293,8 +1311,10 @@ test("a link in the PDF to another page is a jump that back returns from, to the
   const scale = corner.width / 612;
   await page.mouse.click(corner.x + 249 * scale, corner.y - (left.top - top) + 165 * scale);
   await showsPage(key, 3);
-  await scrollSettled(key);
+  console.info("reader test jump", { stage: "arrived", left, at: await scrollSettled(key) });
   await page.click(readerButton(key, "back"));
+  console.info("reader test jump", { stage: "sent back", at: await scrollSettled(key) });
+  await shot("reader-link-back");
   await showsPage(key, 1);
   await scrollSettled(key);
   expect((await scrollOf(key)).top).toBeCloseTo(left.top, 0);
@@ -2007,7 +2027,9 @@ test("the status bar shows Zotero's state; a capture's reader opened before Retr
 test("a failure that a notice of the library shows is an error on the page's console", async () => {
   const errors: string[] = [];
   page.on("console", (message) => {
-    if (message.type() === "error") errors.push(message.text());
+    if (message.type() === "error") {
+      errors.push(message.text());
+    }
   });
   await openRoot();
   const form = new FormData();
