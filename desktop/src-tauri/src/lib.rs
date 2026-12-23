@@ -24,18 +24,16 @@ use tauri::{
 use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
 use tauri_plugin_opener::OpenerExt;
 
-/// A failure of a window operation after startup: the process is the bucket's server too, so it
-/// is shown in a dialog and the app carries on.
 fn report(app: &AppHandle, what: &str, error: impl fmt::Display) {
+    let message = format!("{what}: {error}");
+    eprintln!("pdf-bucket: {message}");
     app.dialog()
-        .message(format!("{what}: {error}"))
+        .message(message)
         .title("Math PDF Reader")
         .kind(MessageDialogKind::Error)
         .show(|_| {});
 }
 
-/// Unhide, unminimize and focus the main window: the tray's Show item and a second launch.
-/// Pattern: Tauri's system-tray guide (tauri-apps/tauri-docs, learn/system-tray.mdx).
 fn show_main_window(app: &AppHandle) -> tauri::Result<()> {
     let window = app
         .get_webview_window("main")
@@ -51,9 +49,6 @@ fn show_or_report(app: &AppHandle) {
     }
 }
 
-/// The app's own page (src/index.html) with REPORT in its fragment, which the page shows, so a
-/// bucket that does not serve is never silent. The URL parser drops newlines from a fragment,
-/// so the report travels percent-encoded.
 fn failure_page(page: &Url, report: &str) -> Url {
     let mut url = page.clone();
     url.set_fragment(Some(
@@ -62,8 +57,8 @@ fn failure_page(page: &Url, report: &str) -> Url {
     url
 }
 
-/// - When the app's own page never loaded, it cannot show the report: the dialog does.
 fn show_failure(app: &AppHandle, page: Option<&Url>, failure: &str) {
+    eprintln!("pdf-bucket: {failure}");
     let navigated = match (app.get_webview_window("main"), page) {
         (Some(window), Some(page)) => window.navigate(failure_page(page, failure)),
         (None, _) => Err(tauri::Error::WindowNotFound),
@@ -79,7 +74,6 @@ fn show_failure(app: &AppHandle, page: Option<&Url>, failure: &str) {
     show_or_report(app);
 }
 
-/// Why the bucket does not serve.
 enum StartFailure {
     Envrc(process_config::EnvrcFailure),
     Root(PathBuf, std::io::Error),
@@ -118,8 +112,6 @@ impl fmt::Display for StartFailure {
     }
 }
 
-/// The bucket is this process: its port is bound here, on Tauri's tokio runtime, before the
-/// window loads it, so the window finds a bucket that already answers.
 fn start(config: &AppConfig) -> Result<Serving, StartFailure> {
     let bucket =
         BucketConfig::configured(process_config::process_env().map_err(StartFailure::Envrc)?);
@@ -136,8 +128,6 @@ fn start(config: &AppConfig) -> Result<Serving, StartFailure> {
         .map_err(|error| StartFailure::Bind(format!("http://{host}:{port}"), error))
 }
 
-/// What the library answers `quit-requested` with (follow-open-events.js): every open reader
-/// saved its annotations, or one could not.
 #[derive(Deserialize)]
 #[serde(tag = "status", rename_all = "lowercase")]
 enum QuitSettled {
@@ -145,9 +135,8 @@ enum QuitSettled {
     Failed { message: String },
 }
 
-/// Asks before quitting with work that is not saved; the window stays open unless the user
-/// chooses Quit.
 fn ask_before_quitting(app: &AppHandle, reason: &str) {
+    eprintln!("pdf-bucket: {reason}");
     show_or_report(app);
     let quitting = app.clone();
     app.dialog()
@@ -167,10 +156,6 @@ fn ask_before_quitting(app: &AppHandle, reason: &str) {
         });
 }
 
-/// The tray's Quit: the library settles every open reader's pending saves first and answers
-/// `quit-settled`; the app exits then, or asks when a save failed or no answer came in time.
-///
-/// - A late answer is dropped: the wait timed out and the question is already asked.
 fn quit(app: &AppHandle) {
     let (settled, answer) = tokio::sync::oneshot::channel::<String>();
     let settled = Mutex::new(Some(settled));
@@ -214,37 +199,6 @@ fn quit(app: &AppHandle) {
     });
 }
 
-/// - Diagnostics are recorded first, so every later line, the WebKit processes' included, reaches
-///   the run's log file.
-/// - The single-instance plugin is registered first, as it requires: a second launch (the
-///   desktop entry while the app runs) exits before binding the bucket's port and brings back this process's window.
-/// - Closing the window hides it; the process, the bucket it serves and the tray icon stay, and the
-///   tray's Quit item exits. Pattern: Tauri's `CloseRequested` + `prevent_close`.
-/// - The follower script calls these window commands from the bucket's pages.
-/// - Quit: the follower hears `quit-requested` and answers `quit-settled`.
-/// - The library's Open in Browser and Show in Folder (@tauri-apps/plugin-opener): http(s) URLs in
-///   the default browser, files in the file manager.
-/// - Add Folder's Browse button: the system folder chooser.
-/// - The follower script file is one function expression statement; binding it in a block keeps
-///   the call valid whatever the statement's terminator.
-/// - The diagnostics script (diagnostics.rs's page-side half) and the pen bridge script
-///   (stylus.rs's) are built the same way.
-/// - tauri.conf.json declares the window with `create: false`; it is built here so that it carries
-///   the follower script. It opens on the app's own page, whose URL is where a failure report goes,
-///   and goes on once that page has loaded: to the bucket, or to the page with the reason the bucket
-///   does not serve. A navigation made before the first load finishes can lose to that load.
-/// - A link that asks for a new window (a PDF's external link in a reader tab, a PDF URL on the
-///   Timeline) opens in the default browser; the window keeps its tabs.
-/// - The first finished load is the app's own page, and `pending` is taken once, so this runs once.
-/// - WebKitGTK reports pen events as mouse input. GDK identifies tablet tools: View pen input and
-///   the Annotate eraser use the bridge; other pens stay native.
-/// - The server runs for the life of the process; if it ever stops, say why.
-/// - The tray host shows the StatusNotifierItem Title, which libappindicator takes from GLib's
-///   application name when no title is set; tray-icon's own title is a label beside the icon, and
-///   its tooltip does nothing on Linux.
-/// - Linux tray icons (StatusNotifierItem through libappindicator) report no clicks, so
-///   every click opens this menu.
-/// - A bucket that does not serve has no library, so no reader to wait for.
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() -> tauri::Result<()> {
     #[cfg(target_os = "linux")]
@@ -302,7 +256,10 @@ pub fn run() -> tauri::Result<()> {
 
             let pending = Mutex::new(Some(match &started {
                 Ok(serving) => Ok(serving.origin.parse::<Url>()?),
-                Err(failure) => Err(failure.to_string()),
+                Err(failure) => {
+                    eprintln!("pdf-bucket: {failure}");
+                    Err(failure.to_string())
+                }
             }));
             let page = Arc::new(OnceLock::<Url>::new());
             let loaded = Arc::clone(&page);

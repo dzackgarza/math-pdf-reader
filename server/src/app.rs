@@ -240,6 +240,24 @@ fn nonempty(text: String) -> NonEmpty {
     text.try_into().expect("the text is never empty")
 }
 
+async fn import_logged(
+    state: &Shared,
+    origin: &str,
+    folder: &FsPath,
+    name: String,
+) -> FolderImportResponseFilesItem {
+    let outcome = import_one(state, origin, folder, name).await;
+    if let FolderImportResponseFilesItem::Failed { file, message } = &outcome {
+        eprintln!(
+            "pdf-bucket: Add Folder {}: {}: {:?}",
+            folder.display(),
+            file.as_str(),
+            message.as_str()
+        );
+    }
+    outcome
+}
+
 async fn import_one(
     state: &Shared,
     origin: &str,
@@ -306,7 +324,7 @@ async fn import_folder(
     }
     let names = pdf_names_in_folder(folder).await?;
     let files = stream::iter(names)
-        .map(|name| import_one(&state, &origin, folder, name))
+        .map(|name| import_logged(&state, &origin, folder, name))
         .buffered(concurrency(&state.config.app.rebuild))
         .collect()
         .await;

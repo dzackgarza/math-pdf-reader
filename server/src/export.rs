@@ -377,6 +377,15 @@ impl IndexExporter {
                     .expect("an error's text is not empty"),
             },
         };
+        if matches!(
+            state,
+            IndexExportState::Refused { .. } | IndexExportState::Failed { .. }
+        ) {
+            eprintln!(
+                "pdf-bucket: the index export was not written: {}",
+                serde_json::json!(state)
+            );
+        }
         self.state.send_replace(state);
     }
 

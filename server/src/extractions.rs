@@ -348,7 +348,44 @@ async fn run(
     Ok(outcome)
 }
 
+fn log_shortfall(outcome: &ExtractionOutcome) {
+    let (key, plugin_id, reason) = match outcome {
+        ExtractionOutcome::Succeeded { .. } => return,
+        ExtractionOutcome::Failed {
+            key,
+            plugin_id,
+            exit_code,
+            stderr,
+        } => (key, plugin_id, format!("exit code {exit_code}: {stderr:?}")),
+        ExtractionOutcome::TimedOut {
+            key,
+            plugin_id,
+            seconds,
+        } => (key, plugin_id, format!("timed out after {seconds} seconds")),
+        ExtractionOutcome::Rejected {
+            key,
+            plugin_id,
+            violations,
+        } => (
+            key,
+            plugin_id,
+            format!("rejected: {}", serde_json::json!(violations)),
+        ),
+    };
+    eprintln!(
+        "pdf-bucket: extraction of {} by {}: {reason}",
+        key.as_str(),
+        plugin_id.as_str()
+    );
+}
+
 async fn extract_with(state: &Shared, key: &str, plugin_id: &str) -> AppResult<ExtractionOutcome> {
+    let outcome = attempt(state, key, plugin_id).await?;
+    log_shortfall(&outcome);
+    Ok(outcome)
+}
+
+async fn attempt(state: &Shared, key: &str, plugin_id: &str) -> AppResult<ExtractionOutcome> {
     let indexed = state.require(key).await?;
     let manifest = manifest(state).await?;
     let Some(plugin) = manifest
@@ -461,7 +498,15 @@ async fn enrich(state: &Shared, item: &crate::contract::StoredItem) -> AppResult
         let source_error = matches!(plugin.source_kind, ExtractionSourceKind::ArxivLatex)
             && !matches!(&outcome, Ok(ExtractionOutcome::Failed { exit_code: 2, .. }));
         let reason = match outcome {
-            Ok(ExtractionOutcome::Succeeded { .. }) => return Ok(()),
+            Ok(ExtractionOutcome::Succeeded { .. }) => {
+                for failure in &failures {
+                    eprintln!(
+                        "pdf-bucket: extraction of {}: {failure:?}",
+                        item.key.as_str()
+                    );
+                }
+                return Ok(());
+            }
             Ok(ExtractionOutcome::Failed {
                 exit_code, stderr, ..
             }) => format!("exit {exit_code}: {stderr}"),
@@ -504,6 +549,11 @@ async fn enrich_and_record(state: &Shared, item: &crate::contract::StoredItem) {
         return;
     }
     if let Err(error) = enrich(state, item).await {
+        eprintln!(
+            "pdf-bucket: extraction of {}: {:?}",
+            item.key.as_str(),
+            error.message()
+        );
         if let Err(write_error) = state
             .store
             .record_enrichment_failure(item, error.message())
