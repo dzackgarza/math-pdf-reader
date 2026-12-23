@@ -109,7 +109,7 @@ Focused preparation: just test-prepare web
 ### Unit 6: T012
 Paths: server/src/store.rs, server/src/arxiv.rs, server/src/legacy_operations.rs, tests/bucket.ts, tests/library-api.test.ts, tests/server-send.test.ts, tests/server-sources.test.ts, tests/server-store.test.ts, tests/store.ts, tests/zotero-stub.ts, specs/010-transactional-store/tasks.md
 Focused preparation: just test-prepare web
-- [ ] T012 id = "T012"
+- [x] T012 id = "T012"
     order = 11
     prerequisites = ["T009","T010"]
     requirements = []
