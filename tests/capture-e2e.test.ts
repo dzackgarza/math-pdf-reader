@@ -8,6 +8,7 @@ import {
 } from "bun:test";
 import { createHash } from "node:crypto";
 import {
+  cpSync,
   mkdirSync,
   mkdtempSync,
   readdirSync,
@@ -16,7 +17,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import puppeteer, {
   type Browser,
   type Frame,
@@ -110,19 +111,50 @@ async function buildExtension(
   return join(outDir, engine === "chrome" ? "chrome-mv3" : "firefox-mv2");
 }
 
+function manifestVersion(extension: string): string {
+  return z
+    .object({ version: z.string() })
+    .parse(
+      JSON.parse(readFileSync(join(extension, "manifest.json"), "utf8")),
+    ).version;
+}
+
+function buildWithVersion(extension: string, version: string): string {
+  const own = manifestVersion(extension);
+  const copy = join(
+    mkdtempSync(join(tmpdir(), "pdf-bucket-e2e-other-build-")),
+    basename(extension),
+  );
+  cpSync(extension, copy, { recursive: true });
+  for (const name of readdirSync(copy, { recursive: true, encoding: "utf8" })) {
+    if (name.endsWith(".js") || name === "manifest.json") {
+      const path = join(copy, name);
+      writeFileSync(path, readFileSync(path, "utf8").replaceAll(own, version));
+    }
+  }
+  return copy;
+}
+
 const FIREFOX_EXTENSION_UUID = "5d1c2a8e-3f47-4b6e-9a0d-7c41e2b9f613";
 
 function launch(
   engine: Engine,
   extension: string,
   downloads: string,
+  profile: string,
 ): Promise<Browser> {
   if (engine === "chrome") {
+    mkdirSync(join(profile, "Default"));
+    writeFileSync(
+      join(profile, "Default", "Preferences"),
+      JSON.stringify({ extensions: { ui: { developer_mode: true } } }),
+    );
     return puppeteer.launch({
       browser: "chrome",
       executablePath: executable("chromium"),
       headless: true,
       enableExtensions: [extension],
+      userDataDir: profile,
       defaultViewport: viewport,
       dumpio: true,
     });
@@ -231,6 +263,7 @@ describe.each<Engine>(["chrome", "firefox"])("capture in %s", (engine) => {
   let browser: Browser;
   let extensionOrigin: string;
   let downloads: string;
+  let profile: string;
   let extension: string | null = null;
   let page: Page;
   const workerConsole: string[] = [];
@@ -482,13 +515,52 @@ describe.each<Engine>(["chrome", "firefox"])("capture in %s", (engine) => {
   const served = () =>
     site.requests.map((request) => `${request.method} ${request.path}`);
 
+  const statusPageReloadsChromeExtension = async () => {
+    const restarted = new Promise<void>((resolve) => {
+      const started = (target: Target) => {
+        if (target.type() === "service_worker") {
+          browser.off("targetcreated", started);
+          resolve();
+        }
+      };
+      browser.on("targetcreated", started);
+    });
+    const session = await browser.target().createCDPSession();
+    await session.send("Target.createTarget", {
+      url: `${extensionOrigin}/popup.html`,
+    });
+    await step("extension reload", restarted);
+    await session.detach();
+  };
+  const replaceLoadedBuild = async (build: string) => {
+    if (engine === "firefox") {
+      await browser.installExtension(build);
+      page = await browser.newPage();
+      return;
+    }
+    await page.goto("about:blank");
+    cpSync(build, extension ?? "", { recursive: true });
+    await statusPageReloadsChromeExtension();
+  };
+  const loadedVersion = async () =>
+    z
+      .string()
+      .parse(
+        await page.evaluate(
+          engine === "chrome"
+            ? "chrome.runtime.getManifest().version"
+            : "browser.runtime.getManifest().version",
+        ),
+      );
+
   beforeAll(async () => {
     mkdirSync(screenshots, { recursive: true });
     site = await startFixtureSite();
     bucket = await startBucket();
     extension = await buildExtension(engine, bucket.port);
     downloads = mkdtempSync(join(tmpdir(), "pdf-bucket-e2e-downloads-"));
-    browser = await launch(engine, extension, downloads);
+    profile = mkdtempSync(join(tmpdir(), "pdf-bucket-e2e-profile-"));
+    browser = await launch(engine, extension, downloads, profile);
     extensionOrigin = await extensionReady(
       engine,
       browser,
@@ -508,6 +580,7 @@ describe.each<Engine>(["chrome", "firefox"])("capture in %s", (engine) => {
     await bucket.stop();
     await browser.close();
     rmSync(downloads, { recursive: true, force: true });
+    rmSync(profile, { recursive: true, force: true });
     rmSync(bucket.extensions, { recursive: true, force: true });
     if (extension !== null) {
       rmSync(dirname(extension), { recursive: true, force: true });
@@ -556,11 +629,7 @@ describe.each<Engine>(["chrome", "firefox"])("capture in %s", (engine) => {
   });
 
   test("a build other than the provisioned one shows OLD with its replacement and refuses a PDF link and Send tabs; the link is stored once the provisioned build is the loaded one", async () => {
-    const own = z
-      .object({ version: z.string() })
-      .parse(
-        JSON.parse(readFileSync(join(extension ?? "", "manifest.json"), "utf8")),
-      ).version;
+    const own = manifestVersion(extension ?? "");
     if (engine === "chrome") {
       await chromeReloadedFor("0.0.1");
     }
@@ -606,6 +675,53 @@ describe.each<Engine>(["chrome", "firefox"])("capture in %s", (engine) => {
       expect(bucket.files()).toContain("2401.00001/2401.00001.pdf");
     } finally {
       bucket.unprovision();
+    }
+  });
+
+  test("with the provisioned version unchanged, a loaded build of another version refuses a PDF link; after the provisioned build is loaded, the same link is stored and its reader opens", async () => {
+    const provisioned = manifestVersion(extension ?? "");
+    const provisionedBuild = buildWithVersion(extension ?? "", provisioned);
+    const other = buildWithVersion(provisionedBuild, "0.0.1");
+    await replaceLoadedBuild(other);
+    bucket.provision(provisioned);
+    if (engine === "chrome") {
+      await statusPageReloadsChromeExtension();
+    }
+    try {
+      await openStatus("stale");
+      expect(await loadedVersion()).toBe("0.0.1");
+      expect(await badge()).toBe("OLD");
+      expect(await details()).toEqual({
+        Address: bucket.origin,
+        "This build": "0.0.1",
+        Provisioned: provisioned,
+        Replacement:
+          engine === "chrome"
+            ? "Chromium loads this extension from another directory; load it unpacked from the installed app's extensions/chrome-mv3"
+            : "Firefox installs it from Math PDF Reader at its next add-on update check, within a few minutes",
+      });
+
+      const before = bucket.files();
+      await followLinkToFailure("/teaching.html");
+      expect(await text("#details")).toContain("it captures nothing until it is replaced");
+      expect(bucket.files()).toEqual(before);
+
+      await replaceLoadedBuild(provisionedBuild);
+      await openStatus("ready");
+      expect(await loadedVersion()).toBe(provisioned);
+      await badgeBecomes("ON");
+
+      const readerUrl = await captureInPlace("/teaching.html");
+      expect(readerUrl).toBe(`${bucket.origin}/read/lecture-notes`);
+      expect(bucket.files()).toEqual(
+        [...before, "lecture-notes/lecture-notes.pdf"].sort(),
+      );
+      await page.goto(readerUrl);
+      await page.waitForSelector("embedpdf-container");
+    } finally {
+      bucket.unprovision();
+      rmSync(dirname(other), { recursive: true, force: true });
+      rmSync(dirname(provisionedBuild), { recursive: true, force: true });
     }
   });
 

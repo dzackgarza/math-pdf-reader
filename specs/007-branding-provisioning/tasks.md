@@ -246,9 +246,11 @@ that is not `[X]` maps to a task here.
     (2026-11-26). In Chrome the test first sets storage `reloadedFor` to the provisioned
     version, the state of a stale build after Chrome reloaded an unpacked folder that
     still held it, so `reloadStaleBuild` does not reload.
-  - The `chrome.runtime.reload()` call itself has no Chrome test: in Chromium 156 and
-    Chrome for Testing 158.0.8127.88 an unpacked extension that Puppeteer loaded does not
-    come back after it (tests/TRAPS.md, capture suite).
+  - "with the provisioned version unchanged, a loaded build of another version refuses a
+    PDF link; after the provisioned build is loaded, the same link is stored and its reader
+    opens" replaces the loaded build. In Chrome it writes the build over the loaded
+    directory and the extension reloads itself; the profile has developer mode on
+    (tests/TRAPS.md, capture suite). In Firefox it installs the build over the loaded one.
 - [X] T031 Test the product name on each surface: `productName` and the window title in
   `desktop/src-tauri/tauri.conf.json`, the tray item labels and dialog titles in
   `desktop/src-tauri/src/lib.rs`, `Name=` in `desktop/pdf-bucket-desktop.desktop`, the

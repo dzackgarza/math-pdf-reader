@@ -72,12 +72,22 @@ type Script = str | int | float | bool | None | list[Script] | dict[str, Script]
 
 
 def headless_display(stack: ExitStack) -> str:
-    """Start a headless Weston for the run; return its Wayland socket name."""
+    """Start a headless Weston for the run; return its Wayland socket name. It has no seat, so it
+    gives no window the focus."""
+    return weston_display(stack, ["weston", "--backend=headless"])
+
+
+def seated_display(stack: ExitStack) -> str:
+    """Start a Weston in a virtual X screen for the run; return its Wayland socket name. It has the
+    screen's keyboard and pointer, so it gives a window the focus when the window appears."""
+    return weston_display(stack, ["xvfb-run", "-a", "weston", "--backend=x11"])
+
+
+def weston_display(stack: ExitStack, command: list[str]) -> str:
     socket = f"pdf-bucket-workflow-{os.getpid()}"
     weston = subprocess.Popen(
         [
-            "weston",
-            "--backend=headless",
+            *command,
             "--shell=kiosk",
             "--renderer=pixman",
             "--width=1400",
@@ -110,7 +120,10 @@ def data_home(tmp_path: Path) -> Path:
 
 
 def open_window(
-    stack: ExitStack, data_home: Path, tmp_path: Path
+    stack: ExitStack,
+    data_home: Path,
+    tmp_path: Path,
+    display: Callable[[ExitStack], str] = headless_display,
 ) -> webdriver.WebKitGTK:
     """The app starts as autostart starts it: outside any shell that has loaded the `.envrc`.
 
@@ -126,7 +139,7 @@ def open_window(
             for name, value in os.environ.items()
             if not name.startswith("DIRENV_")
         },
-        "WAYLAND_DISPLAY": headless_display(stack),
+        "WAYLAND_DISPLAY": display(stack),
         "GDK_BACKEND": "wayland",
         "GSETTINGS_BACKEND": "memory",
         "XDG_DATA_HOME": str(data_home),
@@ -1920,6 +1933,48 @@ def tray() -> tuple[str, str, str, list[tuple[int, str]]]:
         )
     )
     return name, title["data"], menu["data"], menu_items(layout["data"][1])
+
+
+def test_a_capture_whose_window_gets_no_focus_reports_the_focus_failure_and_keeps_the_paper(
+    app: webdriver.WebKitGTK, data_home: Path
+) -> None:
+    assert app.execute_script("return document.hasFocus()") is False
+    key = capture(app, "ten-page-notes.pdf")
+    alert = WebDriverWait(app, 10).until(
+        lambda d: d.find_element(
+            By.XPATH,
+            "//*[@role='alert'][contains(., 'could not focus its window')]",
+        )
+    )
+    assert "Use the tray Show action or click the window to focus it." in str(
+        alert.get_attribute("textContent")
+    )
+    assert [item.name for item in (data_home / "pdf-bucket").rglob("*.pdf")] == [
+        f"{key}.pdf"
+    ]
+
+
+def test_a_capture_with_the_window_hidden_shows_the_window_with_the_focus_and_reports_no_failure(
+    data_home: Path, tmp_path: Path
+) -> None:
+    with ExitStack() as stack:
+        driver = open_window(stack, data_home, tmp_path, seated_display)
+        WebDriverWait(driver, 60).until(lambda d: d.current_url.startswith(ORIGIN))
+        driver.minimize_window()
+        WebDriverWait(driver, 10).until(
+            lambda d: d.execute_script(
+                "return document.visibilityState === 'hidden' && !document.hasFocus()"
+            )
+        )
+        capture(driver, "ten-page-notes.pdf")
+        WebDriverWait(driver, 10).until(
+            lambda d: d.execute_script(
+                "return document.visibilityState === 'visible' && document.hasFocus()"
+            )
+        )
+        time.sleep(SETTLE)
+        logs = (tmp_path / "state/pdf-bucket/logs").glob("*.log")
+        assert not any("could not focus its window" in log.read_text() for log in logs)
 
 
 def test_the_tray_item_and_its_menu_name_math_pdf_reader(
