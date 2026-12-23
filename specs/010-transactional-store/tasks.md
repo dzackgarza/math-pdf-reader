@@ -90,7 +90,7 @@ Focused preparation: just test-prepare web
 ### Unit 5: T010, T011
 Paths: tests/**, README.md, ARCHITECTURE.md, docs/**, specs/**, server/**
 Focused preparation: just test-prepare web
-- [ ] T010 id = "T010"
+- [X] T010 id = "T010"
     order = 9
     prerequisites = []
     requirements = []
@@ -98,7 +98,7 @@ Focused preparation: just test-prepare web
     goals = []
     description = "Extend the held metadata answer case of tests/server-send.test.ts with a PDF that has no identifier and no embedded metadata. (FR-010)"
     acceptance = "The case opens, serves, files and tags the paper before the answer, then receives an unidentified answer, and the Zotero stub has no write."
-- [ ] T011 id = "T011"
+- [X] T011 id = "T011"
     order = 10
     prerequisites = ["T009"]
     requirements = []

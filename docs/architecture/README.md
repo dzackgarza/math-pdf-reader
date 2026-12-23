@@ -175,7 +175,7 @@ graph TB
       Project.Workflows.Providers@{ shape: rectangle, label: "Structured extraction adapters" }
     end
     subgraph Project.Storage["`Document storage and filing`"]
-      Project.Storage.Publication@{ shape: rectangle, label: "Extraction publication journal" }
+      Project.Storage.Publication@{ shape: rectangle, label: "Publication of file operations" }
     end
   end
   Zotero@{ shape: rectangle, label: "Zotero local addon" }
@@ -214,7 +214,7 @@ graph TB
     subgraph Project.Storage["`Document storage and filing`"]
       Project.Storage.Editions@{ shape: rectangle, label: "PDF editions, replacement and promotion" }
       Project.Storage.Recovery@{ shape: rectangle, label: "Index export and source recovery" }
-      Project.Storage.Publication@{ shape: rectangle, label: "Extraction publication journal" }
+      Project.Storage.Publication@{ shape: rectangle, label: "Publication of file operations" }
       Project.Storage.Capture@{ shape: rectangle, label: "Staging, provenance and key allocation" }
       Project.Storage.Index@{ shape: rectangle, label: "PDF inspection and extraction index" }
       Project.Storage.Filing@{ shape: cylinder, label: "Filing, collections, notes and sessions" }
@@ -225,14 +225,13 @@ graph TB
 matching source bytes`" .-> Project.Storage.Capture
   Project.Storage.Recovery -. "`snapshots current PDFs
 and checks missing items`" .-> Project.Storage.Index
-  Project.Storage.Recovery -. "`exports/imports filing
-and sessions under lock`" .-> Project.Storage.Filing
+  Project.Storage.Recovery -. "`exports one state of the records
+and imports filing and sessions`" .-> Project.Storage.Filing
   Project.Storage.Capture -. "`persists document
 PDF and provenance`" .-> Filesystem
-  Project.Storage.Filing -. "`atomically writes filing
-and session JSON`" .-> Filesystem
-  Project.Storage.Publication -. "`journals, renames and
-recovers extraction pairs`" .-> Filesystem
+  Project.Storage.Filing -. "`commits records to bucket.sqlite`" .-> Filesystem
+  Project.Storage.Publication -. "`publishes, trashes and recovers
+the files of an operation`" .-> Filesystem
   classDef primary fill:#3b82f6,stroke:#2563eb,color:#eff6ff
   class Project.Storage.Editions,Project.Storage.Recovery,Project.Storage.Publication,Project.Storage.Capture,Project.Storage.Index,Project.Storage.Filing,Filesystem primary
   linkStyle 0,1,2,3,4,5 stroke:#8D8D8D,stroke-dasharray:8 4

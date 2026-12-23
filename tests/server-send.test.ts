@@ -4,7 +4,7 @@ import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { request as httpRequest } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { CaptureResponseSchema } from "../src/contract/capture";
+import { CaptureResponseSchema, MetadataEventSchema } from "../src/contract/capture";
 import { CONFIG_PATH, loadAppConfig } from "../src/contract/config";
 import {
   ApiErrorSchema,
@@ -14,7 +14,13 @@ import {
   SendResponseSchema,
   type ZoteroRecord,
 } from "../src/contract/library";
-import { closedPortUrl, EXTRACTIONS_MANIFEST, serveBucket } from "./bucket";
+import {
+  closedPortUrl,
+  EXTRACTIONS_MANIFEST,
+  type Bucket as ServedBucket,
+  serveBucket,
+  subscribeEvents,
+} from "./bucket";
 import { captureBytes, recordZotero } from "./store";
 import { refusal, type ZoteroStub, zoteroStub } from "./zotero-stub";
 
@@ -429,7 +435,7 @@ test("a standalone PDF in Zotero owes nothing more, and every send of it is refu
 async function stubbedBucket(
   chain: Record<string, string> = { markdown: "markdown" },
   options: { arxivPlugin?: string; existingPaper?: boolean } = {},
-): Promise<{ bucket: Bucket; zotero: ZoteroStub }> {
+): Promise<{ app: ServedBucket; bucket: Bucket; zotero: ZoteroStub }> {
   const zotero = zoteroStub();
   const root = mkdtempSync(join(tmpdir(), "pdf-bucket-send-"));
   const manifestPath = join(
@@ -470,6 +476,7 @@ async function stubbedBucket(
     },
   });
   return {
+    app,
     bucket: { root, origin: app.origin, request: app.request },
     zotero,
   };
@@ -559,6 +566,51 @@ test("capture, reading, annotation, extraction, filing, Retrieve Metadata and de
     "resolve_url",
     "resolve_url",
   ]);
+  expect(zotero.items.size).toBe(0);
+  expect(zotero.standalone).toEqual([]);
+}, 30_000);
+
+test("a paper without identifiers opens and is filed while Zotero holds its metadata answer, and an unidentified answer writes nothing", async () => {
+  const { app, bucket, zotero } = await stubbedBucket();
+  const events = await subscribeEvents(app);
+  const asked = Promise.withResolvers<void>();
+  const release = Promise.withResolvers<void>();
+  const unidentified = readFileSync(
+    join(import.meta.dir, "fixtures/zotero/resolve-unidentified.json"),
+    "utf8",
+  );
+  zotero.refuse = (request) => {
+    if (request.body?.operation !== "resolve_url") return null;
+    asked.resolve();
+    return release.promise.then(
+      () =>
+        new Response(unidentified, {
+          status: 422,
+          headers: { "Content-Type": "application/json" },
+        }),
+    );
+  };
+
+  await capture(bucket, "problems", problemSet);
+  await asked.promise;
+  expect((await bucket.request("/read/problems")).status).toBe(200);
+  await file(bucket, "problems");
+  const waiting = await localPaper(bucket, "problems");
+  expect(waiting).toEqual({
+    served: waiting.stored,
+    stored: waiting.stored,
+    collections: [expect.any(String)],
+    tags: ["topic:Lattices"],
+    notes: ["Section 3 proves the bound."],
+  });
+  expect(zotero.writes()).toEqual(["resolve_url"]);
+
+  release.resolve();
+  const answer = await events.next("metadata", MetadataEventSchema);
+
+  expect(answer).toMatchObject({ key: "problems", outcome: { status: "unidentified" } });
+  await expectPaperKept(bucket, "problems", waiting);
+  expect(zotero.writes()).toEqual(["resolve_url"]);
   expect(zotero.items.size).toBe(0);
   expect(zotero.standalone).toEqual([]);
 }, 30_000);
