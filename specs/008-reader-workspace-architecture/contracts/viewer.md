@@ -55,7 +55,7 @@ of `@embedpdf/react-pdf-viewer` 2.15.1.
 
 - A PDF laid out for the first time opens where its open request says, and its reading
   session starts:
-  - at a saved position (a sleeping tab's bookmark): that page, place and zoom;
+  - at a saved position (where a sleeping tab was): that page, place and zoom;
   - else at the page asked for (`#page=N`), else at the reading record's page, else page 1;
     at the reading record's zoom when the record has one, else at the viewer's default zoom.
 - EmbedPDF's page controls read the page count when they mount, then only at a page change,
@@ -97,7 +97,8 @@ of `@embedpdf/react-pdf-viewer` 2.15.1.
   or beside the page, in page units: EmbedPDF's `scrollToPage` adds the viewport's gap to the
   place the coordinates name (plugin-scroll's `getScrollPositionForPage`).
 - EmbedPDF shows no page of a PDF that is not the active one, so the place of an inactive PDF
-  is the position it had at its last scroll while it was active (`parked`).
+  is the position it had at its last scroll while it was active. A PDF that was never laid out has
+  no position; its place is where its opening asked.
 - A page change starts before the viewport moves, so at its start the position is still the
   one the jump leaves; that position goes into the PDF's back/forward history. A smooth page
   change may never report its end.
@@ -147,4 +148,4 @@ A page or zoom change is recorded after a 1 s pause. When the page unloads (`pag
 
 ## Opening page
 
-A PDF opens at its bookmark's exact position, else at the page the address or the caller names, else at its reading record, else at page 1. A page past the PDF's last page, or an address fragment that names no page, opens page 1 instead: the reader's status names the page asked for and the page count (FR-007), and page 1 is recorded at once.
+A PDF opens at the exact position where its tab slept, else at the page the address or the caller names, else at its reading record, else at page 1. A page past the PDF's last page, or an address fragment that names no page, opens page 1 instead: the reader's status names the page asked for and the page count (FR-007), and page 1 is recorded at once.

@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
 import { fakeAssistant } from "./assistant-fixture";
+import { askAssistant, assistantClient, freePort } from "./assistant-turn";
 import {
   existsSync,
   mkdirSync,
@@ -10,7 +11,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { AiSessionRequestSchema } from "../src/contract/ai";
+import { AiSessionRequestSchema, AiSessionSchema } from "../src/contract/ai";
 import { ProvenanceSchema } from "../src/contract/capture";
 import { CONFIG_PATH, loadAppConfig } from "../src/contract/config";
 import { ExtractionManifestSchema, ExtractionOutcomeSchema } from "../src/contract/extraction";
@@ -1141,3 +1142,106 @@ test("the assistant's chat is told the reader's page as soon as the reader repor
   await app.stop();
   assistant.stop();
 });
+
+test("a turn that gives no answer is reported with the result that the assistant recorded", async () => {
+  let answer = "The answer.";
+  let refused = false;
+  const model = Bun.serve({
+    hostname: "127.0.0.1",
+    port: 0,
+    fetch() {
+      if (refused) {
+        return Response.json(
+          {
+            type: "error",
+            error: {
+              type: "FreeUsageLimitError",
+              message: "Rate limit exceeded. Please try again later.",
+            },
+          },
+          { status: 429 },
+        );
+      }
+      const event = (delta: { content?: string }, finish: "stop" | null) =>
+        `data: ${JSON.stringify({
+          id: "completion",
+          object: "chat.completion.chunk",
+          created: 1,
+          model: "fixture",
+          choices: [{ index: 0, delta, finish_reason: finish }],
+        })}\n\n`;
+      return new Response(
+        `${event({ content: answer }, null)}${event({}, "stop")}data: [DONE]\n\n`,
+        { headers: { "Content-Type": "text/event-stream" } },
+      );
+    },
+  });
+  const home = mkdtempSync(join(tmpdir(), "pdf-bucket-ai-home-"));
+  mkdirSync(join(home, ".config/opencode"), { recursive: true });
+  writeFileSync(
+    join(home, ".config/opencode/opencode.json"),
+    JSON.stringify({
+      providers: {
+        opencode: { settings: { baseURL: new URL("/v1", model.url).href } },
+      },
+    }),
+  );
+  const config = loadAppConfig(CONFIG_PATH);
+  const app = await storedBucket(
+    config.ai.binary,
+    undefined,
+    freePort(),
+    fixtureExtractionManifest(),
+    {
+      HOME: home,
+      XDG_CONFIG_HOME: join(home, ".config"),
+      XDG_DATA_HOME: join(home, ".local/share"),
+      HTTP_PROXY: closedPortUrl(),
+      HTTPS_PROXY: closedPortUrl(),
+      NO_PROXY: "127.0.0.1,localhost",
+    },
+    config,
+  );
+  try {
+    const opened = await app.request("/api/ai/session", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ key: "long-notes" }),
+    });
+    expect(opened.status).toBe(200);
+    const { pairUrl, sessionUrl } = AiSessionSchema.parse(await opened.json());
+    const assistantRequest = assistantClient(app.indexExport, pairUrl);
+    const chat = sessionUrl.split("/session/").at(-1)!;
+    const turn = () =>
+      askAssistant(assistantRequest, chat, "What is on the cover?").then(
+        (parts) => parts.map((part) => part.text).join(""),
+        (error: Error) => error.message,
+      );
+
+    const answered = await turn();
+    refused = true;
+    const refusal = await turn();
+    refused = false;
+    answer = "";
+    const silence = await turn();
+    const selected = await assistantRequest(`/api/session/${chat}/model`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        model: { id: "absent-model", providerID: "opencode" },
+      }),
+    });
+    expect(selected.status).toBe(204);
+    const unavailable = await turn();
+
+    expect({ answered, refusal, silence, unavailable }).toEqual({
+      answered: "The answer.",
+      refusal: expect.stringMatching(/failed: provider\.free-limit \(429\)/),
+      silence: expect.stringMatching(/without text.*stop/),
+      unavailable: expect.stringMatching(/failed: .*opencode\/absent-model/),
+    });
+  } finally {
+    await app.stop();
+    model.stop(true);
+  }
+}, 30_000);

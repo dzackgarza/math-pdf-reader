@@ -287,6 +287,31 @@ test("a failed capture extraction leaves its provider error on the readable pape
   }
 });
 
+test("a plugin that a capture starts has none of the provider keys of the test process", async () => {
+  const names = ["MISTRAL_API_KEY", "MINERU_API_KEY", "MINERU_API_TOKEN", "GEMINI_API_KEY"];
+  const previous = names.map((name) => [name, process.env[name]] as const);
+  for (const name of names) process.env[name] = "key-of-the-test-process";
+  try {
+    const { root, app } = await bucketWithExtractors([{ mode: "provider-keys", maxPages: 20 }], {
+      ...config,
+      plugins: { ...config.plugins, send_extraction_chain: ["provider-keys"] },
+    });
+    try {
+      const markdown = join(root, "lattices", "lattices.md");
+      const deadline = Date.now() + 8000;
+      while (!existsSync(markdown) && Date.now() < deadline) await Bun.sleep(50);
+      expect(readFileSync(markdown, "utf8")).toBe(names.map((name) => `${name}: unset\n`).join(""));
+    } finally {
+      await app.stop();
+    }
+  } finally {
+    for (const [name, value] of previous) {
+      if (value === undefined) delete process.env[name];
+      else process.env[name] = value;
+    }
+  }
+});
+
 test("a successful run answers with the placed artifacts and their hashes", async () => {
   const { root, app } = await bucketWithExtractors([
     { mode: "record", maxPages: 20 },
@@ -940,15 +965,13 @@ test("the server runs the Mistral OCR provider against a local OCR service", asy
       if (request.method === "POST" && path === "/v1/ocr") {
         return Response.json({
           model: "mistral-ocr-latest",
-          pages: [
-            {
-              index: 0,
-              markdown: "# OCR fixture\n\nStructured mathematics.",
-              images: [],
-              dimensions: null,
-            },
-          ],
-          usage_info: { pages_processed: 1 },
+          pages: Array.from({ length: 10 }, (_, index) => ({
+            index,
+            markdown: `# OCR page ${index + 1}\n\nStructured mathematics.`,
+            images: [],
+            dimensions: null,
+          })),
+          usage_info: { pages_processed: 10 },
         });
       }
       if (request.method === "DELETE" && path === "/v1/files/file-1") {
@@ -993,19 +1016,12 @@ test("the server runs the Mistral OCR provider against a local OCR service", asy
     pdfUrl: "https://example.org/ocr.pdf",
     titleHint: "OCR fixture",
   });
-  const previous = process.env.MISTRAL_API_KEY;
-  process.env.MISTRAL_API_KEY = "fixture-key";
-  let app: Awaited<ReturnType<typeof serveBucket>>;
-  try {
-    app = await serveBucket({
-      root,
-      zoteroUrl: closedPortUrl(),
-      extractionsManifest: manifestPath,
-    });
-  } finally {
-    if (previous === undefined) delete process.env.MISTRAL_API_KEY;
-    else process.env.MISTRAL_API_KEY = previous;
-  }
+  const app = await serveBucket({
+    root,
+    zoteroUrl: closedPortUrl(),
+    extractionsManifest: manifestPath,
+    env: { MISTRAL_API_KEY: "fixture-key" },
+  });
   try {
     const response = await app.request(
       "/api/items/ocr/extractions/mistral-ocr",

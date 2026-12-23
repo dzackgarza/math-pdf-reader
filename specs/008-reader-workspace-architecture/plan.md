@@ -13,10 +13,7 @@ One EmbedPDF viewer per window holds every awake PDF. Its DocumentManagerPlugin 
 activates, orders and closes documents. The application adds four parts that EmbedPDF
 2.15.1 does not supply: a tab row with a Library tab, sleep and wake of PDFs past five
 awake tabs, back and forward navigation history, and shortcut scoping while the Library
-is shown. Saves and reading records are application-owned and complete. The work that
-remains is to make the tab row a projection of manager state only, to make the window
-address follow the reader in tab mode, to restore tabs and zoom after a reload, and to
-prove multi-paper page and zoom restore with an end-to-end test.
+is shown. Saves and reading records are application-owned.
 
 ## Technical Context
 
@@ -50,7 +47,7 @@ instance per window.
 | Rule (Constitution 5.0.0) | Status |
 | --- | --- |
 | Application owns wiring only; EmbedPDF renders | Pass: one `PDFViewer`; no own renderer. The app-owned sleep, navigation history and tab row are wiring around features EmbedPDF 2.15.1 does not have. |
-| Stable local URL for every PDF and reader page | Pass for `/read/<key>`. Partial in tab mode: the library window address does not follow the reader (FR-006). |
+| Stable local URL for every PDF and reader page | Pass: `/read/<key>`, and the library window's address follows the shown reader (FR-006). |
 | Failing focused test first; provision before a user-visible change counts | Applies to every convergence task. |
 
 No violation needs a Complexity Tracking entry.
@@ -72,7 +69,7 @@ src/web/
 ├── readerTabs.ts            # ReaderTabsApi the library uses to open and close readers
 └── reader/
     ├── Reader.tsx           # One PDFViewer per window; projection(); scopeShortcuts; conflict bar
-    ├── readerHost.ts        # ReaderControl, ReaderProjection, Held, Bookmark, host state
+    ├── readerHost.ts        # ReaderControl, ReaderProjection, PaperTab, Opening, host state
     ├── documents.ts         # load, openDocumentBuffer, activate, sleep, wake, close, reload
     ├── documentStorage.ts   # Position, Positions (history), DocumentStorage (saves, reading)
     ├── positions.ts         # positionOf, placeOf, restore, restoreOnceSized
@@ -91,36 +88,36 @@ No new module is added.
 
 ## Current Architecture
 
-- **One manager (FR-001).** `Reader.tsx:253` renders one `PDFViewer`. `viewer.ts:258`
-  sets `tabBar: "never"` and `viewer.ts:277` starts with no documents. Every awake PDF is
-  one document in the one DocumentManagerPlugin (`documents.ts:142-146`).
+- **One manager (FR-001).** `Reader.tsx` renders one `PDFViewer`. `viewerConfig` in
+  `viewer.ts` sets `tabBar: "never"` and starts with no documents. Every awake PDF is
+  one document in the one DocumentManagerPlugin (`openLoaded` in `documents.ts`).
 - **Tab row (FR-003, FR-004).** `tabs.tsx` draws `ReaderProjection` from
-  `Reader.tsx:99-119`. The projection merges `getDocumentOrder()` with app-held entries:
-  loading and failed PDFs (`host.held`) and sleeping PDFs (`host.bookmarks`). Its
-  `active` is `host.focus`, which the app sets (`documents.ts:193`, `:225`), not
-  `getActiveDocumentId()`. The Library tab is fixed first (`tabs.tsx:30`, `:68`).
-- **Sleep (FR-005, FR-009).** Past `AWAKE_READERS = 5` (`documents.ts:35`) the tab shown
-  longest ago settles its save, closes in the manager and keeps a `Bookmark` with its
-  `Position {pageNumber, x, y, zoom}` (`documents.ts:304-318`). Wake reopens it and
+  `Reader.tsx`. The projection is the host's `tabs`, one record for each PDF tab in tab order
+  (data-model.md, Workspace Tab). Its `active` is `host.focus`, the PDF asked for last, not
+  `getActiveDocumentId()`. The Library tab is fixed first.
+- **Sleep (FR-005, FR-009).** Past `AWAKE_READERS = 5` (`documents.ts`) the tab shown
+  longest ago settles its save and closes in the manager; its record keeps its
+  `Position {pageNumber, x, y, zoom}`. Wake reopens it and
   `positions.ts` restores the place once the zoom gate opens. EmbedPDF 2.15.1 has no
   suspend.
-- **Navigation history (FR-002).** `Positions` (`documentStorage.ts:70`) follows the
-  PDF.js PDFHistory model. `viewer.ts:505` records a jump; `commands.ts:31`, `:79` step.
+- **Navigation history (FR-002).** `Positions` (`documentStorage.ts`) follows the
+  PDF.js PDFHistory model. `viewer.ts` records a jump; the back and forward commands of `commands.ts` step.
   EmbedPDF's history plugin is annotation undo, not navigation.
-- **Shortcut scope.** EmbedPDF's shortcuts listen on `document`. `Reader.tsx:138-155`
-  disables every shortcut category while the Library is shown. `tabs.tsx:204` adds
+- **Shortcut scope.** EmbedPDF's shortcuts listen on `document`. `Reader.tsx`
+  disables every shortcut category while the Library is shown. `tabs.tsx` adds
   capture-phase keys for tab stepping and close.
 - **URL (FR-006).** The standalone page writes `#page=N` (`reader/main.tsx`). In the
   library window `tabs.tsx` passes `onPage` to `Reader`, and `windowAddress.ts` writes
   `/read/<key>#page=N` while a PDF's tab shows and the library route while the Library
   shows (contracts/reader-control.md, Window address).
 - **Saves (FR-007).** `DocumentStorage` PUTs the exported bytes with `If-Match`
-  (`documentStorage.ts:154`); a 412 sets the conflict (`:171`), which `Reader.tsx:222-245`
+  (`documentStorage.ts`); a 412 sets the conflict, which `Reader.tsx`
   shows with "Save my copy over it" and "Discard my copy".
-- **Reading record (FR-008).** `documentStorage.ts:266-282` PUTs page, pages and edition
-  to `/api/items/<key>/reading`. The record holds no zoom (`src/contract/library.ts:138`).
-- **Reload (FR-009).** `/read/<key>` opens at the recorded page (`viewer.ts:59`). The
-  library window restores no open tabs after a reload.
+- **Reading record (FR-008).** `documentStorage.ts` PUTs page, pages, zoom and edition
+  to `/api/items/<key>/reading`.
+- **Reload (FR-009).** `/read/<key>` opens at the recorded page (`viewer.ts`). The
+  library window restores its tabs after a reload (contracts/reader-control.md, Window tabs
+  across a reload).
 
 ## Task Plan
 
@@ -148,6 +145,27 @@ No new module is added.
 - **Obligation**: FR-008, FR-009, US3/AC3, Key Entity Reading Record (page, zoom).
 - **Change**: Add zoom to the reading record; record the open tab set and reopen it.
 
+### Give each reader tab one record and one owner
+
+- **Obligation**: issue #66 with its comment MPR-066-LOAD-IDENTITY-01; FR-001, FR-003, FR-005, FR-009.
+- **Reference**: the browsers' own tab record, one object with index, title, status and discarded
+  flag ([Firefox](https://developer.mozilla.org/en-US/docs/Mozilla/Add-ons/WebExtensions/API/tabs/Tab),
+  [Chrome](https://developer.chrome.com/docs/extensions/reference/api/tabs)).
+- **Change**: `readerHost.ts` holds one ordered list of `PaperTab` records with one lifecycle state
+  each; `documents.ts` implements the machine of [ReaderTabs.tla](ReaderTabs.tla); `Reader.tsx`,
+  `viewer.ts`, `positions.ts` and `commands.ts` read the record. The maps `held`, `titles`,
+  `bookmarks`, `recent`, `laidOut` and `parked` go. The session-storage format, `ReaderControl`,
+  `ReaderProjection` and `DocumentStorage` stay.
+- **Acceptance**: the two regressions of commit 8338eca pass; new browser scenarios for nonadjacent
+  sleeping tabs woken in another order, a sleeping and a loading tab closed, a title that arrives
+  while a tab sleeps or loads, overlapping loads, sleeps and closes, a reload, a reload while a
+  sleeping tab wakes, and a document that EmbedPDF moves. They verify what the issue lists: no
+  duplicate tab, no closed record that comes back, a stable logical order, the correct open
+  documents and the saved positions, also after a restore. Each `just check-reader-tabs`
+  configuration passes, and the existing reader scenarios of `tests/library-e2e.test.ts` pass
+  unchanged.
+- **Commit boundary**: the model with its recipe, then the record with its scenarios.
+
 ### Measure the switch time
 
 - **Obligation**: SC-005.
@@ -164,6 +182,16 @@ No new module is added.
   Rationale: The online docs describe `layout.tabs`, a Stage view-state API and
   viewer-scoped shortcuts that the installed package lacks.
   Date/author: 2026-11-25, planning.
+
+- Decision: The place of a tab is stable while it sleeps, wakes and loads.
+  Rationale: Before, a waking tab stood after the awake tabs until its PDF opened, and a sleeping tab
+  kept an old index when an earlier tab closed. Two PDFs that load together keep their order; before,
+  the one that arrived first came first.
+  Date/author: 2026-12-23, issue #66.
+- Decision: Wait for EmbedPDF to finish with a PDF's earlier document before it opens that PDF again.
+  Rationale: EmbedPDF 2.15.1 applies load and close results by document id. The model finds a tab
+  without a document when the two overlap (`OpensWhileClosing.cfg`).
+  Date/author: 2026-12-23, issue #66.
 
 ## Revision Notes
 
