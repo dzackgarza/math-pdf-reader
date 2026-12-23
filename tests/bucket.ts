@@ -6,6 +6,12 @@ import { type AppConfig, CONFIG_PATH, REPO_ROOT } from "../src/contract/config";
 
 export const SERVER_BINARY = join(REPO_ROOT, "target/debug/pdf-bucket");
 export const EXTRACTIONS_MANIFEST = join(REPO_ROOT, "plugins/manifests/extractions.json");
+const WITHOUT_PROVIDER_KEYS = {
+  MISTRAL_API_KEY: undefined,
+  MINERU_API_KEY: undefined,
+  MINERU_API_TOKEN: undefined,
+  GEMINI_API_KEY: undefined,
+};
 
 const verifiedRuntime = new Set<string>();
 
@@ -88,7 +94,7 @@ export async function serveBucket(options: BucketOptions): Promise<Bucket> {
     stdin: "pipe",
     stdout: "pipe",
     stderr: options.log === undefined ? "inherit" : Bun.file(options.log),
-    env: { ...process.env, ...options.env },
+    env: { ...process.env, ...WITHOUT_PROVIDER_KEYS, ...options.env },
   });
   const reader = server.stdout.getReader();
   let printed = "";

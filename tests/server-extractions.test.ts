@@ -1016,19 +1016,12 @@ test("the server runs the Mistral OCR provider against a local OCR service", asy
     pdfUrl: "https://example.org/ocr.pdf",
     titleHint: "OCR fixture",
   });
-  const previous = process.env.MISTRAL_API_KEY;
-  process.env.MISTRAL_API_KEY = "fixture-key";
-  let app: Awaited<ReturnType<typeof serveBucket>>;
-  try {
-    app = await serveBucket({
-      root,
-      zoteroUrl: closedPortUrl(),
-      extractionsManifest: manifestPath,
-    });
-  } finally {
-    if (previous === undefined) delete process.env.MISTRAL_API_KEY;
-    else process.env.MISTRAL_API_KEY = previous;
-  }
+  const app = await serveBucket({
+    root,
+    zoteroUrl: closedPortUrl(),
+    extractionsManifest: manifestPath,
+    env: { MISTRAL_API_KEY: "fixture-key" },
+  });
   try {
     const response = await app.request(
       "/api/items/ocr/extractions/mistral-ocr",
