@@ -2020,8 +2020,8 @@ test("a failure that a notice of the library shows is an error on the page's con
   const shown = await page.waitForSelector(
     `[role="alert"] span::-p-text(Retrieve metadata for ${key}: )`,
   );
-  const text = await shown?.evaluate((element) => element.textContent);
-  expect(errors).toContain(text);
+  if (shown === null) throw new Error("the library shows no notice");
+  expect(errors).toContain(await shown.evaluate((element) => element.textContent));
 });
 
 test("a PDF that asks for its outline opens with the outline closed, unless the setting opens it", async () => {
