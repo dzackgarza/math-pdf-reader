@@ -16,8 +16,8 @@
 - **Page index**: `<root>/<key>/<key>.extraction/pages.json`, an array of
   `{"page", "first_line", "last_line"}` (1-based, inclusive), one entry for each page
   section in page order.
-- **Extracted images**: The provider's image files in `<key>.extraction/`, under
-  `pages-AAAA-BBBB/images/` for a MinerU chunk and `page-NNNN/` for a Mistral OCR page.
+- **Extracted images**: The provider's image files in `<key>.extraction/images/`, under
+  `page-NNNN/` for a Mistral OCR page.
 - **Extraction artifacts**: `<root>/<key>/<key>.extraction/` when the plugin wrote
   artifacts. Other paper-specific files can occur anywhere beneath the document
   directory.

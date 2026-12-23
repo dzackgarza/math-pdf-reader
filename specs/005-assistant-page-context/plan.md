@@ -57,8 +57,8 @@ keeps the text and the anchors as they are.
 - `pages.py` gains one function that takes the page numbers with their Markdown, writes
   `extraction.md` and `artifacts/pages.json`, and counts lines as it writes (FR-020).
 - `mineru_precise.py` checks each chunk against its page count before it keeps the
-  chunk's result (FR-021) and carries the files under `images/` of each result archive
-  to `artifacts/` (FR-022).
+  chunk's result (FR-021), links the Markdown to the published images, and refuses two different
+  images of one name (FR-022).
 - `mistral_ocr.py` asks for `include_image_base64`, checks the page indices and writes
   the decoded images.
 - Tests: `tests/test_mineru_precise.py` and `tests/test_mistral_ocr.py` run each plugin

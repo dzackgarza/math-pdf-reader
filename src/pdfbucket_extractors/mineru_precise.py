@@ -7,10 +7,12 @@ environment; the API base URL is the third argument.
 Each chunk's receipt (batch id and upload URL) is kept under the user cache directory, per PDF
 digest, before the chunk is uploaded, and its complete result as soon as MinerU has it. A failed
 chunk does not stop the others; the run then fails naming every failed chunk. A rerun on the same
-PDF reuses the finished chunks and the batches that it can still use. The cache for a PDF is
+PDF reuses the finished chunks and the batches that it can still use. A result that does not
+cover every page of its chunk is a failure. The cache for a PDF is
 removed once its extraction is written.
 
-The Markdown is written from the joined `content_list.json` and `layout.json`: the line
+The Markdown is written from the joined `content_list.json` and `layout.json`, and
+`pages.json` holds the lines of each page: the line
 `<!-- page N -->` heads the body blocks of PDF page N, and
 `<!-- page N continues the last text paragraph before this anchor -->` follows the anchor of
 a page whose first paragraph MinerU merged into an earlier page.
@@ -21,7 +23,7 @@ from __future__ import annotations
 import os
 import shutil
 import time
-from collections import defaultdict
+from collections import Counter, defaultdict
 from hashlib import sha256
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -34,7 +36,7 @@ from platformdirs import user_cache_path
 from pydantic import BaseModel, ConfigDict, Field, TypeAdapter
 from tenacity import retry, retry_if_exception, stop_after_attempt, wait_exponential
 
-from pdfbucket_extractors.pages import page_count, page_ranges, split_pdf
+from pdfbucket_extractors.pages import page_count, page_ranges, published_link, split_pdf, write_pages
 
 MODEL_VERSION = "vlm"
 MAX_PAGES = 200
@@ -62,6 +64,10 @@ class ContentBlock(BaseModel):
     model_config = ConfigDict(extra="allow")
 
     page_idx: int
+
+
+class Illustration(BaseModel):
+    img_path: str = ""
 
 
 class LayoutPage(BaseModel):
@@ -144,11 +150,11 @@ class ChunkResult(BaseModel):
     layout: Layout
 
 
-def image_line(path: str) -> str:
-    return f"![]({path})" if path else ""
+def image_line(pdf: Path, path: str) -> str:
+    return f"![]({published_link(pdf, path)})" if path else ""
 
 
-def piece(block: TextBlock | PlainBlock | ListBlock | ImageBlock | ChartBlock | TableBlock | CodeBlock) -> str:
+def piece(pdf: Path, block: TextBlock | PlainBlock | ListBlock | ImageBlock | ChartBlock | TableBlock | CodeBlock) -> str:
     """The Markdown of one body block, as the page-context spec's FR-018 states it."""
     match block:
         case TextBlock(text_level=None) | PlainBlock():
@@ -158,31 +164,32 @@ def piece(block: TextBlock | PlainBlock | ListBlock | ImageBlock | ChartBlock | 
         case ListBlock():
             lines = ["".join(f"{item}  \n" for item in block.list_items)]
         case ImageBlock():
-            lines = [image_line(block.img_path), block.content, *block.image_caption, *block.image_footnote]
+            lines = [image_line(pdf, block.img_path), block.content, *block.image_caption, *block.image_footnote]
         case ChartBlock():
-            lines = [image_line(block.img_path), block.content, *block.chart_caption, *block.chart_footnote]
+            lines = [image_line(pdf, block.img_path), block.content, *block.chart_caption, *block.chart_footnote]
         case TableBlock():
-            lines = [*block.table_caption, block.table_body or image_line(block.img_path), *block.table_footnote]
+            lines = [*block.table_caption, block.table_body or image_line(pdf, block.img_path), *block.table_footnote]
         case CodeBlock():
             lines = [*block.code_caption, block.code_body]
     return "\n".join(line for line in lines if line).strip()
 
 
-def page_markdown(result: ChunkResult) -> str:
-    """Markdown with an anchor before the body blocks of each page that `layout.json` lists."""
+def page_bodies(pdf: Path, result: ChunkResult) -> list[tuple[int, str]]:
+    """The number and the Markdown of each page that `layout.json` lists."""
     blocks: defaultdict[int, list[ContentBlock]] = defaultdict(list)
     for block in result.content_list:
         blocks[block.page_idx].append(block)
-    parts: list[str] = []
+    pages: list[tuple[int, str]] = []
     for page in (PageBlocks.model_validate(page.model_dump()) for page in result.layout.pdf_info):
         number = page.page_idx + 1
-        parts.append(f"<!-- page {number} -->")
+        parts: list[str] = []
         first_text = next((block for block in page.para_blocks if block.type not in TRANSPARENT_TYPES), None)
         if first_text is not None and first_text.lines_deleted:
             parts.append(f"<!-- page {number} continues the last text paragraph before this anchor -->")
         body = blocks[page.page_idx][: len(page.para_blocks)]
-        parts.extend(text for text in (piece(BodyBlock.validate_python(block.model_dump())) for block in body) if text)
-    return "\n\n".join(parts) + "\n"
+        parts.extend(text for text in (piece(pdf, BodyBlock.validate_python(block.model_dump())) for block in body) if text)
+        pages.append((number, "\n\n".join(parts)))
+    return pages
 
 
 def pages_per_chunk(pdf_bytes: int, total_pages: int) -> int:
@@ -293,18 +300,56 @@ def chunk_result(result: Path) -> ChunkResult:
     )
 
 
+def require_complete(directory: Path, pages: int) -> None:
+    """Raise unless the result in DIRECTORY holds every page, body block and image of a chunk of PAGES pages."""
+    result = chunk_result(directory)
+    if [page.page_idx for page in result.layout.pdf_info] != list(range(pages)):
+        raise ExtractionError(f"MinerU's result does not list each of the {pages} submitted pages once, in order")
+    blocks = Counter(block.page_idx for block in result.content_list)
+    if blocks.keys() - set(range(pages)):
+        raise ExtractionError(f"MinerU's result holds content outside the {pages} submitted pages")
+    for page in (PageBlocks.model_validate(page.model_dump()) for page in result.layout.pdf_info):
+        if blocks[page.page_idx] < len(page.para_blocks):
+            raise ExtractionError(f"MinerU's result holds {blocks[page.page_idx]} of the {len(page.para_blocks)} content blocks of submitted page {page.page_idx + 1}")
+    base = result_file(directory, "content_list.json").parent
+    for path in (Illustration.model_validate(block.model_dump()).img_path for block in result.content_list):
+        if path and not ((base / path).is_file() and (base / path).stat().st_size):
+            raise ExtractionError(f"MinerU's result names the image {path} without its data")
+
+
+def require_complete_or_forget(directory: Path, pdf: Path, receipt_file: Path) -> None:
+    """Raise unless DIRECTORY holds a complete result for PDF, and drop it so that a rerun submits PDF again."""
+    try:
+        require_complete(directory, page_count(pdf))
+    except ExtractionError:
+        receipt_file.unlink()
+        shutil.rmtree(directory)
+        raise
+
+
+def copy_images(images: Path, target: Path) -> None:
+    target.mkdir(exist_ok=True)
+    for image in images.iterdir():
+        copy = target / image.name
+        if copy.exists() and copy.read_bytes() != image.read_bytes():
+            raise ExtractionError(f"two chunks hold different images of the name {image.name}")
+        shutil.copyfile(image, copy)
+
+
 def extract_chunk(client: MinerU, pdf: Path, data_id: str, state: Path) -> Path:
     """The directory in STATE with MinerU's complete result for the chunk PDF."""
     result = state / "result"
+    receipt_file = state / "receipt.json"
     if result.exists():
+        require_complete_or_forget(result, pdf, receipt_file)
         return result
     state.mkdir(parents=True, exist_ok=True)
-    task = finished(client, pdf, data_id, state / "receipt.json")
+    task = finished(client, pdf, data_id, receipt_file)
     partial = state / "result.partial"
     if partial.exists():
         shutil.rmtree(partial)
     task.save_all(str(partial))
-    chunk_result(partial)
+    require_complete_or_forget(partial, pdf, receipt_file)
     return partial.rename(result)
 
 
@@ -338,7 +383,7 @@ def extract(pdf: Path, output: Path, api_base: str) -> None:
     if failures:
         raise ExtractionError(f"{len(failures)} of {len(ranges)} chunks failed; the finished chunks are kept in {state} and a rerun extracts only the rest\n" + "\n".join(failures))
     result = joined([(start, stop, chunk_result(directory)) for start, stop, directory in results])
-    markdown = page_markdown(result)
+    pages_markdown = page_bodies(pdf, result)
     artifacts = output / "artifacts"
     artifacts.mkdir()
     (artifacts / "content_list.json").write_text(ContentList.dump_json(result.content_list).decode("utf-8"), encoding="utf-8")
@@ -346,6 +391,6 @@ def extract(pdf: Path, output: Path, api_base: str) -> None:
     for _, _, directory in results:
         images = result_file(directory, "content_list.json").with_name("images")
         if images.exists():
-            shutil.copytree(images, artifacts / "images", dirs_exist_ok=True)
-    (output / "extraction.md").write_text(markdown, encoding="utf-8")
+            copy_images(images, artifacts / "images")
+    write_pages(output, pages_markdown)
     shutil.rmtree(state)

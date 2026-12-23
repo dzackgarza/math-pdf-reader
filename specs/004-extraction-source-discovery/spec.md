@@ -184,8 +184,9 @@ action. Inspect each paper directory when enrichment ends.
   response envelope itself.
 - **FR-022**: The MinerU Precise provider MUST store the Submission Receipt of a chunk
   before it sends the chunk. A later run on the same PDF MUST use that batch. It MUST
-  submit the chunk again in only two cases. When MinerU reports the batch as failed, the run
-  reports the failure and a later run submits the chunk again. When MinerU reports that the
+  submit the chunk again in only two cases. When MinerU reports the batch as failed, or its
+  result is incomplete ([page-context spec](../005-assistant-page-context/spec.md), FR-021
+  and FR-022), the run reports the failure and a later run submits the chunk again. When MinerU reports that the
   batch waits for its file and the upload URL is refused as expired, the same run submits it
   again. A batch that is not finished within the time limit is reported as still running,
   and a later run queries it again.

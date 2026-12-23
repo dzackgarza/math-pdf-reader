@@ -113,8 +113,7 @@ the written Markdown.
    the submitted pages, and writes no Markdown. A rerun submits those pages again.
 8. **Given** a result with image files, **When** the extraction is published, **Then**
    each image reference in `<key>.md` resolves to a file under `<key>.extraction/` that
-   holds the bytes the provider returned for that image, also when two chunks use one
-   file name.
+   holds the bytes the provider returned for that image.
 
 ### Edge Cases
 - A page snippet may contain garbled formulas or figure text.
@@ -249,14 +248,14 @@ the written Markdown.
   output is published. MinerU precise forgets the rejected result, so a rerun submits
   those pages again. A page without body blocks is covered.
 - **FR-022**: A plugin whose provider returns image files MUST write each of them, with
-  unchanged bytes, under `artifacts/`: `pages-AAAA-BBBB/images/<name>` for the MinerU
-  chunk of PDF pages A to B, and `page-NNNN/<name>` for Mistral OCR page N (four digits
-  at least, padded with zeros). The published path in the Markdown is
-  `<key>.extraction/` followed by that path, percent-encoded where a URL needs it, so
-  that it resolves from the directory of `<key>.md`. `img_path` in the joined
-  `content_list.json` is the path under `<key>.extraction/`. The plugin asks Mistral OCR
-  for the image data. An image that the result names without a file, or with an empty
-  one, fails the extraction as in FR-021.
+  unchanged bytes, under `artifacts/images/`: `<name>` for MinerU precise, whose names
+  are digests, and `page-NNNN/<name>` for Mistral OCR page N (four digits
+  at least, padded with zeros), whose names can repeat on another page. The published path in the Markdown is
+  `<key>.extraction/` followed by the path under `artifacts/`, percent-encoded where a
+  URL needs it, so that it resolves from the directory of `<key>.md`. The plugin asks
+  Mistral OCR for the image data. An image that the result names without a file, or with
+  an empty one, fails the extraction as in FR-021. Two MinerU chunks with different
+  images of one name fail the extraction.
 
 ### Key Entities
 - **Assistant Session**: User question, original PDF, optional extraction, and
@@ -319,7 +318,7 @@ the written Markdown.
   in `GET /api/ai/view/{key}`; this revision adds no screen.
 - Non-functional: no timing, retry or scale requirement.
 - Integration: MinerU's `content_list.json` and `layout.json` stay as artifacts; the
-  chunk join changes only `page_idx` and `img_path` (FR-022).
+  chunk join changes only `page_idx`.
 - Edge cases: cross-page paragraphs (FR-016), pages without body blocks, PDFs in
   chunks (User Story 4), Markdown without anchors (User Story 2, scenario 4).
 - Terminology: "page" is the 1-based PDF page index that the reader reports, never
