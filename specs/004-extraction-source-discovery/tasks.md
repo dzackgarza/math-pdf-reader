@@ -221,13 +221,13 @@ and repository QC.
 - [X] T065 Report an extraction directory without `metadata.json` as an explicit unlabelled extraction state in `server/src/index.rs`, the library contract and `src/web/components/ExtractionRunner.tsx`, so the user re-runs the extraction. See Authoritative Extraction in `data-model.md` for source kind and authority.
 - [X] T066 Delete the page-to-extraction mapping that T059 left with no caller: `Store::locate` and `ExtractionLines` in `server/src/store.rs`, `src/pdfbucket/locate.py`, the `locate` command in `src/pdfbucket/cli.py`, and `tests/test_locate.py`, per Constitution III and T059 (partial).
 - [X] T067 Compare authors by normalized name (surname and initials, with case and diacritics folded) in `author_similarity` in `server/src/arxiv.rs`, so "J. Kollár" matches "János Kollár". The Source Candidate confidence and reasons fields in `data-model.md` describe the result.
-- [X] T068 Query arXiv by title terms instead of the exact phrase `ti:"<title>"` in `search_candidates` in `server/src/arxiv.rs`, and rank the candidates locally, so a captured title that differs in TeX markup, punctuation or subtitle still returns candidates, per FR-004 and the edge case "unusual mathematical notation" (partial).
+- [X] T068 Query arXiv by title terms instead of the exact phrase `ti:"<title>"` in `search_candidates` in `server/src/arxiv.rs`, and rank the candidates locally, so a captured title that differs in TeX markup, punctuation or subtitle still returns candidates, per FR-004 and the edge case "unusual mathematical notation" (partial). The Source Candidate confidence and reasons fields in `data-model.md` describe the result.
 - [X] T069 Make the SC-002 corpus test in `tests/server-sources.test.ts` use captured-style metadata (abbreviated, reordered or missing authors, TeX in titles, changed subtitles) and an Atom feed that also holds distractor entries. The test now searches with each paper's exact title and authors against a feed that holds only the 20 corpus entries. Per SC-002 (partial).
 - [X] T070 Report an arXiv API refusal (HTTP 429 or 503, with its `Retry-After`) or an unreachable API as a distinct upstream error that names arXiv and when to retry, and keep requests to the arXiv API at least 3 seconds apart, in `server/src/arxiv.rs` and the discovery controls in `src/web/components/InspectorPanel.tsx`. A refusal now shows as an `internal` error that contains the query URL. Per FR-017 (missing).
 - [X] T071 Replace `webkit2gtk-driver` with `webkitgtk-webdriver` in the `ci-setup` recipe in `justfile`. The CI image has no install candidate for the old package, so Push QC fails in setup and no QC gate runs. Per T039 and the constitution Development Workflow (partial).
 - [X] T072 Show the promoted paper's arXiv URL and historical capture URL in `src/web/components/InspectorPanel.tsx` on the one current item, per FR-019, FR-007 and FR-013 (missing).
 - [X] T073 Refuse discovery for a placeholder title with an explicit error that tells the user to set the title, in `search_candidates` in `server/src/arxiv.rs` and the discovery controls in `src/web/components/InspectorPanel.tsx`, per FR-018 (missing). The running library holds items titled "View PDF", "None" and bare file names.
-- [X] T074 Score title agreement alone when the capture has neither authors nor an abstract, per FR-004 and FR-006. Exercise title-only ranking in `tests/server-sources.test.ts`.
+- [X] T074 Score title agreement alone when the capture has neither authors nor an abstract, per FR-004 and FR-006. Exercise title-only ranking in `tests/server-sources.test.ts`. The Source Candidate confidence and reasons fields in `data-model.md` describe the result.
 
 ## Phase 11: Enrichment at capture and promotion
 
@@ -235,7 +235,7 @@ and repository QC.
 - [X] T076 [US4] Add a capture test in `tests/server-extractions.test.ts` that captures an arXiv fixture paper and a non-arXiv fixture paper, promotes a fixture arXiv match, takes no further action, and finds the complete extraction of each in its paper directory; run it to observe the failure, per FR-020 and SC-007.
 - [X] T077 [US4] Start enrichment from capture and from a successful promotion in the server so that T076 passes, with a failed enrichment visible on the item, per FR-020 and FR-003.
 - [X] T080 [US2] Exercise discovery with more than five valid feed entries and return every match, per FR-006.
-- [X] T079 [US3] Preserve unresolved references as written and keep the previous source when a subsequent request returns only a PDF.
+- [X] T079 [US3] Preserve unresolved references as written and keep the previous source when a subsequent request returns only a PDF. See Authoritative Extraction in `data-model.md` for the source artifact and the authored files.
 
 ## Phase 12: MinerU Precise on the official SDK
 
@@ -246,26 +246,37 @@ Issue [#67](https://github.com/dzackgarza/math-pdf-reader/issues/67). The regres
 - [X] T083 [US3] Pin the fork commit in `pyproject.toml` and `uv.lock`, and replace the MinerU client in `src/pdfbucket_extractors/mineru_precise.py` with the SDK, per FR-021 to FR-025. Remove the statement that a submission is a paid job. Every case of `tests/test_mineru_precise.py` passes.
 - [X] T084 [US3] State the SDK, the receipt and the published images in `docs/m4.md`.
 
-## Phase 13: Chunk extraction shared by the providers
+## Phase 13: Convergence of source and metadata editions
+
+Issue [#59](https://github.com/dzackgarza/math-pdf-reader/issues/59). The regressions of commit 10913e9 come first.
+
+### Unit 1: T085, T086
+
+Paths: `src/pdfbucket_extractors/arxiv_source.py`, `server/src/store.rs`, `server/src/titles.rs`, `server/src/app.rs`, `server/src/guesses.rs`, `server/src/library.rs`, `server/src/sources.rs`, `docs/m2.md`, `specs/004-extraction-source-discovery/`
+
+- [x] T085 [US3] Refuse a malformed single-file source in `unpack` in `src/pdfbucket_extractors/arxiv_source.py`, with one sentence and exit code 1, and report a single PostScript file as confirmed absence, per FR-003 and FR-009. Every case of `tests/test_arxiv_source.py` passes, and so does the malformed-source case of `tests/server-extractions.test.ts`. See Authoritative Extraction in `data-model.md` for the source artifact and the authored files.
+- [x] T086 [US2] Give `Store::record_metadata` in `server/src/store.rs` the provenance for which the metadata was looked up and refuse a write for another edition, and publish no metadata event for a superseded automatic lookup in `server/src/app.rs`, per FR-013 and FR-026. The promotion and annotation cases of `tests/server-titles.test.ts` pass.
+
+## Phase 14: Chunk extraction shared by the providers
 
 Issue [#65](https://github.com/dzackgarza/math-pdf-reader/issues/65). The regressions of commit 28a94a9 come first. The body of
 [zotero-library#20](https://github.com/dzackgarza/zotero-library/issues/20) is the source of what its commands need. This table states which parts #65 builds.
 
 | Sentence of zotero-library#20 | Part of #65 |
 |---|---|
-| "one provider-neutral chunk execution and recovery implementation at the existing extractor owner" | T086, T087, T088 |
-| "Keep the provider reusable without requiring the reader UI." | T086, T089 |
-| "Use the existing package's page range/split implementation with explicit provider-specific limits and the current single-file bypass semantics" | T086. The limits of the library stay in zotero-library. |
-| "scope completed results by all extraction-affecting options" | T086. The identity of a provider names its model; its other options are fixed. |
-| "Preserve the raw rich archive and unknown fields" | T086, T087, T088 |
-| "A reader run may continue independent failed chunks as it does today while Zotero can stop a failed provider… express this as explicit calling policy over the same execution mechanism" | T086. The choice of the library stays in zotero-library. |
-| "Preserve bounded operation deadlines, cancellation, auth/rate-limit diagnostics and per-PDF failure reporting." | T086, T087. The values of the library stay in zotero-library. |
-| "TOC-only extraction does not become a full paid extraction merely to satisfy a generic interface." | T089, access to Flash only |
+| "one provider-neutral chunk execution and recovery implementation at the existing extractor owner" | T087, T088, T089 |
+| "Keep the provider reusable without requiring the reader UI." | T087, T090 |
+| "Use the existing package's page range/split implementation with explicit provider-specific limits and the current single-file bypass semantics" | T087. The limits of the library stay in zotero-library. |
+| "scope completed results by all extraction-affecting options" | T087. The identity of a provider names its model; its other options are fixed. |
+| "Preserve the raw rich archive and unknown fields" | T087, T088, T089 |
+| "A reader run may continue independent failed chunks as it does today while Zotero can stop a failed provider… express this as explicit calling policy over the same execution mechanism" | T087. The choice of the library stays in zotero-library. |
+| "Preserve bounded operation deadlines, cancellation, auth/rate-limit diagnostics and per-PDF failure reporting." | T087, T088. The values of the library stay in zotero-library. |
+| "TOC-only extraction does not become a full paid extraction merely to satisfy a generic interface." | T090, access to Flash only |
 | "Keep only conversion between the shared provider's complete result and Zotero's artifact contract" | None: this conversion is in zotero-library. |
 
-- [X] T086 [US3] Add `src/pdfbucket_extractors/chunks.py`, and the range by mean page size and the unchanged single-range PDF to `pages.py`, per FR-026 to FR-030. Cover in `tests/test_chunks.py` the progress steps, the stop at the first failure, a new job in the same run, the refusal of an empty result, a named wait and its limit, a changed PDF, and the original bytes. See Stored Chunk Result in `data-model.md`.
-- [X] T087 [US3] Use it in `src/pdfbucket_extractors/mineru_precise.py`, per FR-022 to FR-030. Add to `tests/test_mineru_precise.py` the cases of a rate-limited batch creation, a batch that is still running at the time limit, an upload past its time limit, a batch creation that ends in a server error, and a failure text without a traceback. Every earlier case passes.
-- [X] T088 [US3] Use it in `src/pdfbucket_extractors/mistral_ocr.py`, per FR-026 to FR-029, SC-009. The cases of commit 28a94a9 pass. Add the cases of the stored answer, a named wait, equal output from new and stored chunks, and a failure text without the key or a signed URL to `tests/test_mistral_ocr.py`.
-- [X] T089 [US3] Add `src/pdfbucket_extractors/mineru_flash.py`, per FR-031, with `tests/test_mineru_flash.py` against a local service.
-- [X] T090 [US3] In `tests/server-extractions.test.ts`, run both long-document providers of the shipped commands through the server against local services: 210 pages with MinerU Precise and 1050 pages with Mistral OCR. Check the published Markdown, page index and artifacts, per FR-002, FR-024, FR-026 and SC-009.
-- [X] T091 [US3] State the shared extraction, the failure text and the Mistral behaviour in `docs/m4.md`, and the commands of this phase in `quickstart.md`.
+- [X] T087 [US3] Add `src/pdfbucket_extractors/chunks.py`, and the range by mean page size and the unchanged single-range PDF to `pages.py`, per FR-027 to FR-031. Cover in `tests/test_chunks.py` the progress steps, the stop at the first failure, a new job in the same run, the refusal of an empty result, a named wait and its limit, a changed PDF, and the original bytes. See Stored Chunk Result in `data-model.md`.
+- [X] T088 [US3] Use it in `src/pdfbucket_extractors/mineru_precise.py`, per FR-022 to FR-031. Add to `tests/test_mineru_precise.py` the cases of a rate-limited batch creation, a batch that is still running at the time limit, an upload past its time limit, a batch creation that ends in a server error, and a failure text without a traceback. Every earlier case passes.
+- [X] T089 [US3] Use it in `src/pdfbucket_extractors/mistral_ocr.py`, per FR-027 to FR-030, SC-009. The cases of commit 28a94a9 pass. Add the cases of the stored answer, a named wait, equal output from new and stored chunks, and a failure text without the key or a signed URL to `tests/test_mistral_ocr.py`.
+- [X] T090 [US3] Add `src/pdfbucket_extractors/mineru_flash.py`, per FR-032, with `tests/test_mineru_flash.py` against a local service.
+- [X] T091 [US3] In `tests/server-extractions.test.ts`, run both long-document providers of the shipped commands through the server against local services: 210 pages with MinerU Precise and 1050 pages with Mistral OCR. Check the published Markdown, page index and artifacts, per FR-002, FR-024, FR-027 and SC-009.
+- [X] T092 [US3] State the shared extraction, the failure text and the Mistral behaviour in `docs/m4.md`, and the commands of this phase in `quickstart.md`.

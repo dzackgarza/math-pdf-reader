@@ -115,6 +115,8 @@ action. Inspect each paper directory when enrichment ends.
 - One chunk of a long PDF can fail after the service has finished the others.
 - A service can name a wait that is longer than the time that an extraction can wait. The
   operation then ends at once with its rate-limit failure.
+- arXiv may send a web page, a message or a cut file with a success status.
+- A metadata lookup for the captured PDF may end after the user promoted the paper.
 - Generic full-document text dumps produced by PDF text libraries are not extraction
   providers and cannot satisfy the structured-extraction requirement.
 
@@ -145,9 +147,14 @@ action. Inspect each paper directory when enrichment ends.
   in the paper directory using a true OCR or document-structure
   provider, such as a configured Mistral OCR or MinerU Flash provider.
   The source command reports confirmed absence with exit code 2 for an absent
-  archive, a PDF response, or a valid archive without TeX files. Other source
+  archive, a PDF or PostScript response, or a valid archive without TeX files. Other source
   failures, including HTTP refusals, timeouts and malformed archives, MUST
   remain visible failures and MUST NOT start OCR.
+  arXiv sends a source as a gzipped tar archive or as one gzipped TeX file. A reply is
+  malformed when it is a damaged archive, or a single file that is empty, binary, a web
+  page, or holds none of the TeX commands by which arXiv identifies a TeX file
+  ([research](research.md)). The failure says so in one sentence, and an earlier
+  complete source stays.
 - **FR-010**: Generic full-document output from tools such as `pdftotext` or PyMuPDF
   MUST NOT be accepted, stored, selected, or described as a structured extraction.
 - **FR-011**: Structured extraction MUST be stored with enough state for the
@@ -196,13 +203,13 @@ action. Inspect each paper directory when enrichment ends.
   submit the chunk again in only two cases. When MinerU reports the batch as failed, or its
   result is incomplete ([page-context spec](../005-assistant-page-context/spec.md), FR-021
   and FR-022), the run reports the failure and a later run submits the chunk again, unless
-  the calling program chooses a new job in the same run (FR-030). When MinerU reports that the
+  the calling program chooses a new job in the same run (FR-031). When MinerU reports that the
   batch waits for its file and the upload URL is refused as expired, the same run submits it
   again. A batch that is not finished within the time limit is reported as still running,
   and a later run queries it again.
 - **FR-023**: The MinerU Precise provider MUST repeat only the upload to the same URL,
   the batch query, the result download, and a batch creation that MinerU refused for a passing
-  reason (FR-028) or that did not reach MinerU, so that no batch exists. A run MUST NOT repeat a batch creation
+  reason (FR-029) or that did not reach MinerU, so that no batch exists. A run MUST NOT repeat a batch creation
   whose answer was lost or was a server error. It MUST report that the outcome is unknown and that no file was
   sent. A later run creates a new batch.
 - **FR-024**: The MinerU Precise provider MUST publish the joined `content_list.json` and
@@ -210,35 +217,40 @@ action. Inspect each paper directory when enrichment ends.
   the result as `artifacts/images/NAME`, beside `content_list.json`. It MUST keep the complete result of each finished chunk until every chunk
   of the PDF is finished.
 - **FR-025**: A failed MinerU Precise run MUST name the page range and the reason of every
-  failed chunk. The output of a failed run of a provider with chunks (FR-026) MUST NOT
+  failed chunk. The output of a failed run of a provider with chunks (FR-027) MUST NOT
   contain an upload URL, a download URL or the credential.
-- **FR-026**: The MinerU Precise and Mistral OCR providers MUST extract the chunks of a PDF
+- **FR-026**: Metadata that was looked up for one edition of a paper MUST NOT be written
+  after another PDF replaced that edition. An edition is identified by its embedded
+  provenance, so an annotation save keeps the edition. The lookup that the application
+  starts after a capture then ends without a message in the library, whatever Zotero
+  answered. A lookup that the user started answers with the reason.
+- **FR-027**: The MinerU Precise and Mistral OCR providers MUST extract the chunks of a PDF
   with one shared implementation of storage, reuse, retry, progress and failure. A provider
   adds only its calls to the service, its check of a result and the kinds of its errors. A
   program can use this implementation as a Python package, without the reader.
-- **FR-027**: The shared implementation MUST keep the complete answer of the service for each finished
+- **FR-028**: The shared implementation MUST keep the complete answer of the service for each finished
   chunk, unchanged, until the output of the whole PDF is written. A later run on the same PDF
   bytes, provider and model MUST request only the chunks without a complete result. New,
   stored and mixed chunks MUST give the same output. A chunk that is the whole PDF MUST be
   sent with its original bytes.
-- **FR-028**: Each failure MUST have one kind: rate limit, transient, empty result, refused
+- **FR-029**: Each failure MUST have one kind: rate limit, transient, empty result, refused
   credential, fatal, or unknown outcome. Only the first three are repeated. The waits are 15,
   20 and 25 seconds after a rate limit, 2, 5 and 10 after a transient failure, and 5 and 15
   after an empty result, or the wait that the service names. One operation waits at most 60
   seconds in total.
-- **FR-029**: A refused credential MUST stop the run at the first refused request, and the
+- **FR-030**: A refused credential MUST stop the run at the first refused request, and the
   message MUST say that it is an authentication failure. After any other failure, the
   providers of the reader MUST try the remaining chunks. The message of a failed command MUST contain
   the page range and the reason of each failed chunk, and the count of failed chunks when the
   PDF has more than one. It MUST NOT contain a Python traceback. It MUST say
   that a rerun extracts only the rest when a finished chunk is kept.
-- **FR-030**: The calling program MUST be able to choose these values: the page ranges, the
+- **FR-031**: The calling program MUST be able to choose these values: the page ranges, the
   directory of the stored chunks, the receiver of the progress steps, a stop at the
   first failed chunk, a new job in the same run after a job that failed for a passing
   reason, the refusal of a result without text, and the total time limits of an
   upload and of a MinerU batch. The providers of the reader accept a complete result without
   text and do not choose a new job in the same run.
-- **FR-031**: A program MUST be able to run MinerU Flash through the package without the
+- **FR-032**: A program MUST be able to run MinerU Flash through the package without the
   reader, for one PDF within the limits of Flash. The calling program splits a longer PDF and
   joins the text. The Flash provider of the reader does not change.
 

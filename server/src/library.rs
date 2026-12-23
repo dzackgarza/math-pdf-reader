@@ -1,6 +1,3 @@
-//! The library API: the stored items joined with their filing, and the filing mutations. Every
-//! check a mutation makes against the filing (the item still stored, a collection or saved search
-//! known) runs under the filing lock, in the same step as the change.
 use axum::body::Bytes;
 use axum::extract::{Path, State};
 use axum::http::{header, HeaderMap, HeaderValue, StatusCode};
@@ -40,7 +37,6 @@ fn unknown_collection(ids: &[String]) -> AppError {
     )
 }
 
-/// Refuses IDS the filing holds no collection for.
 fn known_collections<'a>(
     org: &Organization,
     ids: impl IntoIterator<Item = &'a str>,
@@ -53,7 +49,6 @@ fn known_collections<'a>(
     }
 }
 
-/// Activity for filing ITEMS into COLLECTIONS: per collection, the items new to it.
 fn filed_into(
     org: &Organization,
     items: &[NonEmpty],
@@ -79,8 +74,6 @@ fn filed_into(
         .collect()
 }
 
-/// Activity for TAGS added to ITEMS, once per collection that holds any of them; only tags
-/// some item lacked count.
 fn tagged_in(
     org: &Organization,
     items: &[NonEmpty],
@@ -145,8 +138,6 @@ async fn settings(State(state): State<Shared>) -> Json<Settings> {
     })
 }
 
-/// "Retrieve metadata": ask Zotero to resolve the item's URL again and answer with the item as
-/// it now stands; any outcome but a resolved one leaves the title as it was.
 async fn metadata(
     State(state): State<Shared>,
     headers: HeaderMap,
@@ -169,6 +160,7 @@ async fn edit_metadata(
     body: Bytes,
 ) -> AppResult<Json<BucketItem>> {
     let request: ManualMetadataRequest = parse_body(&body)?;
+    let provenance = state.require(&key).await?.stored.provenance;
     let metadata = ResolvedMetadata {
         title: String::from(request.title),
         authors: request.authors.into_iter().map(String::from).collect(),
@@ -177,7 +169,7 @@ async fn edit_metadata(
     };
     state
         .store
-        .record_metadata(&key, TitleSource::Manual, &metadata)
+        .record_metadata(&key, &provenance, TitleSource::Manual, &metadata)
         .await?;
     state.stored();
     let indexed = state.indexed(&key).await?.ok_or_else(|| {
@@ -191,8 +183,6 @@ async fn edit_metadata(
     )?))
 }
 
-/// The SHA-256 an `If-Match: "<sha256>"` header names (RFC 9110, 13.1.1): the stored bytes a
-/// save was made from. A save without one is refused with 428 Precondition Required (RFC 6585).
 fn if_match(headers: &HeaderMap) -> AppResult<String> {
     let Some(value) = headers.get(header::IF_MATCH) else {
         return Err(AppError::api(
@@ -219,16 +209,10 @@ fn if_match(headers: &HeaderMap) -> AppResult<String> {
     }
 }
 
-/// The entity tag of a stored PDF: its SHA-256, quoted.
 pub fn entity_tag(sha256: &str) -> HeaderValue {
     HeaderValue::from_str(&format!("\"{sha256}\"")).expect("a hex digest is a header value")
 }
 
-/// The reader's save: the PDF with its annotations written in by the reader, made from the stored
-/// bytes its If-Match names. A stored file that another save changed since answers 412 with its
-/// current entity tag. The answer to a save carries the saved bytes' entity tag, which the
-/// reader's next save names: the stored file is those bytes, or those bytes with the metadata the
-/// store wrote since written in again.
 async fn replace_pdf(
     State(state): State<Shared>,
     Path(key): Path<String>,
@@ -265,9 +249,6 @@ async fn replace_pdf(
     }
 }
 
-/// The reader's page and zoom for KEY. `page <= pages` is the one check JSON Schema cannot state;
-/// `ReadingRequestSchema` refines the same. The page is also the assistant's context: the record
-/// is kept even when the assistant cannot be told.
 async fn reading(
     State(state): State<Shared>,
     headers: HeaderMap,
@@ -454,7 +435,6 @@ async fn remove_collection(State(state): State<Shared>, Path(id): Path<String>) 
         .await
 }
 
-/// Refuses collection rules that name a collection the filing does not hold.
 fn known_rule_collections(org: &Organization, rules: &[Rule]) -> AppResult<()> {
     known_collections(
         org,
@@ -517,8 +497,6 @@ async fn remove_saved_search(State(state): State<Shared>, Path(id): Path<String>
     state.change(|org| delete_saved_search(org, &id)).await
 }
 
-/// Forgets an item the index export lists whose PDF the store lost: the next export drops it
-/// instead of refusing, and its filing goes.
 async fn forget(State(state): State<Shared>, Path(key): Path<String>) -> Payload {
     let organization =
         forget_missing(&state.organizations, state.exporter.export_file(), &key).await?;
