@@ -1,9 +1,3 @@
-// Item titles at capture and on "Retrieve metadata": the server checks Zotero's health, then
-// asks Zotero's local write API to resolve the item's URL without saving anything. A new PDF runs
-// Retrieve metadata in the background after its capture answered, and its outcome is a
-// `metadata` event. Zotero here is a replay of that API's answers, recorded from a live Zotero
-// (tests/fixtures/zotero), so the real store and the real server take part and no request leaves
-// the machine.
 import { afterAll, expect, test } from "bun:test";
 import { copyFileSync, mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -11,13 +5,17 @@ import { join } from "node:path";
 import { parseHTML } from "linkedom";
 import { z } from "zod";
 import { CaptureResponseSchema, MetadataEventSchema } from "../src/contract/capture";
+import { CONFIG_PATH, loadAppConfig } from "../src/contract/config";
 import {
+  ArxivPromotionResponseSchema,
+  ArxivSearchResponseSchema,
   FolderImportResponseSchema,
   LibraryPayloadSchema,
   RetrieveMetadataResponseSchema,
 } from "../src/contract/library";
 import {
   type Bucket,
+  type BucketOptions,
   closedPortUrl,
   EXTRACTIONS_MANIFEST,
   serveBucket,
@@ -38,9 +36,7 @@ const ResolveRequestSchema = z.strictObject({
   url: z.url(),
 });
 
-// The URLs the bucket asked Zotero to resolve, in order.
 const resolved: string[] = [];
-// Zotero identifies the arXiv PDF by recognizing it; no method identifies any other URL.
 const zotero = Bun.serve({
   hostname: "127.0.0.1",
   port: 0,
@@ -68,16 +64,14 @@ const NOT_RUNNING = {
   message: "Zotero is not running: start Zotero",
 } as const;
 
-// A bucket over ROOT with Zotero at ZOTERO_URL, subscribed to its events.
-async function bucket(root: string, zoteroUrl: string) {
-  const app = await serveBucket({ root, zoteroUrl, extractionsManifest: EXTRACTIONS_MANIFEST });
+async function bucket(root: string, zoteroUrl: string, config?: BucketOptions["config"]) {
+  const app = await serveBucket({ root, zoteroUrl, extractionsManifest: EXTRACTIONS_MANIFEST, config });
   const events = await subscribeEvents(app);
   return { ...app, metadata: () => events.next("metadata", MetadataEventSchema) };
 }
 
 type Subscribed = Awaited<ReturnType<typeof bucket>>;
 
-// Captures BYTES as the extension does and answers the capture response.
 async function capture(
   app: Subscribed,
   bytes: Buffer,
@@ -139,7 +133,6 @@ test("an arXiv capture takes the title, authors, year and abstract Zotero resolv
     },
   });
   expect(resolved).toContain(arxiv);
-  // A fresh server over the same root: the metadata is read back from the stored PDF.
   const reread = await bucket(root, zoteroDown);
   const listed = await item(reread, "2609.21174v1");
   expect([listed.title, listed.titleSource]).toEqual([
@@ -176,7 +169,6 @@ test("with Zotero down, a capture succeeds, reports that Zotero is not running, 
     "Lecture notes on lattices",
     "capture-hint",
   ]);
-  // The arXiv PDF names its authors in its own metadata; the lecture notes name none.
   expect(fromPdf.authors).toEqual(ARXIV_AUTHORS);
   expect(fromHint.authors).toEqual([]);
 });
@@ -279,7 +271,148 @@ test("an existing PDF's capture runs no Retrieve metadata", async () => {
   const third = await capture(app, arxivPdf, "2609.21174v1", arxiv, "View PDF");
 
   expect([again.existing, again.key]).toEqual([true, first.key]);
-  // The first capture's outcome, then the third's: the repeat ran nothing in between.
   expect((await app.metadata()).key).toBe(first.key);
   expect((await app.metadata()).key).toBe(third.key);
 });
+
+function heldZotero() {
+  const asked = Promise.withResolvers<string>();
+  const reply = Promise.withResolvers<void>();
+  const server = Bun.serve({
+    hostname: "127.0.0.1",
+    port: 0,
+    async fetch(request) {
+      const headers = { "Content-Type": "application/json" };
+      if (new URL(request.url).pathname === "/version") return new Response(version, { headers });
+      asked.resolve(ResolveRequestSchema.parse(await request.json()).url);
+      await reply.promise;
+      return new Response(resolvedArxiv, { headers });
+    },
+  });
+  return {
+    url: server.url.origin,
+    asked: asked.promise,
+    release: () => reply.resolve(),
+    stop: () => server.stop(true),
+  };
+}
+
+test("a Zotero reply for the old edition leaves a promoted paper's arXiv metadata in place", async () => {
+  const late = heldZotero();
+  const publisher = Bun.serve({
+    hostname: "127.0.0.1",
+    port: 0,
+    fetch(request) {
+      const { pathname } = new URL(request.url);
+      if (pathname === "/api/query") {
+        return new Response(
+          '<feed xmlns="http://www.w3.org/2005/Atom"><entry><id>https://arxiv.org/abs/2301.01235v1</id><title>Promotion Notes</title><author><name>An Author</name></author></entry></feed>',
+        );
+      }
+      if (pathname === "/pdf/2301.01235v1") {
+        return new Response(new Uint8Array(readFileSync(join(fixtures, "problem-set.pdf"))));
+      }
+      return new Response("not published", { status: 404 });
+    },
+  });
+  const at = (path: string) => publisher.url.origin + path;
+  const app = await bucket(mkdtempSync(join(tmpdir(), "pdf-bucket-titles-")), late.url, {
+    ...loadAppConfig(CONFIG_PATH),
+    arxiv: {
+      api_url: at("/api/query"),
+      abs_url: at("/abs/"),
+      pdf_url: at("/pdf/"),
+      e_print_url: at("/e-print/"),
+      request_interval_seconds: 0,
+    },
+  });
+  try {
+    const { key } = await capture(app, lectureNotes, "notes.pdf", notes, "Notes on promotion, a draft");
+    expect(await late.asked).toBe(notes);
+    expect((await item(app, key)).title).toBe("Notes on promotion, a draft");
+    const search = await app.request(`/api/items/${key}/arxiv`, { method: "POST" });
+    const { matches } = ArxivSearchResponseSchema.parse(await search.json());
+    const promoted = await app.request(`/api/items/${key}/arxiv/promote`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(matches[0]),
+    });
+    expect(promoted.status, await promoted.clone().text()).toBe(200);
+    expect(ArxivPromotionResponseSchema.parse(await promoted.json()).key).toBe(key);
+    const edition = await item(app, key);
+    expect(edition.title).toBe("Promotion Notes");
+    expect(edition.authors).toEqual(["An Author"]);
+    const bytes = await (await app.request(`/pdf/${key}.pdf`)).bytes();
+
+    late.release();
+    const { outcome } = await app.metadata();
+
+    const listed = await item(app, key);
+    expect(listed.title).toBe("Promotion Notes");
+    expect(listed.authors).toEqual(["An Author"]);
+    expect(listed.provenance).toEqual(edition.provenance);
+    expect(await readerMeta(app, key, "citation_title")).toEqual(["Promotion Notes"]);
+    expect(await (await app.request(`/pdf/${key}.pdf`)).bytes()).toEqual(bytes);
+    expect(outcome.status).toBe("error");
+  } finally {
+    late.stop();
+    publisher.stop(true);
+    await app.stop();
+  }
+}, 30_000);
+
+test("a Zotero reply after an annotation save enriches the same edition and keeps the annotation", async () => {
+  const late = heldZotero();
+  const root = mkdtempSync(join(tmpdir(), "pdf-bucket-titles-"));
+  const app = await bucket(root, late.url);
+  const python = async (script: string, ...args: string[]) => {
+    const run = Bun.spawn(["uv", "run", "--locked", "python", "-c", script, ...args], {
+      stdout: "pipe",
+      stderr: "pipe",
+    });
+    const [printed, error] = await Promise.all([
+      new Response(run.stdout).text(),
+      new Response(run.stderr).text(),
+    ]);
+    if ((await run.exited) !== 0) throw new Error(error);
+    return printed.trim();
+  };
+  try {
+    const { key } = await capture(app, lectureNotes, "notes.pdf", notes, "View PDF");
+    expect(await late.asked).toBe(notes);
+    const stored = join(root, key, `${key}.pdf`);
+    const etag = (await app.request(`/pdf/${key}.pdf`)).headers.get("ETag");
+    if (etag === null) throw new Error("the PDF has no entity tag");
+    const annotated = join(mkdtempSync(join(tmpdir(), "pdf-bucket-annotated-")), "annotated.pdf");
+    await python(
+      "import pikepdf,sys; p=pikepdf.open(sys.argv[1]); n=pikepdf.Name; p.pages[0].Annots=p.make_indirect(pikepdf.Array([p.make_indirect(pikepdf.Dictionary(Type=n.Annot,Subtype=n.Highlight,Rect=[72,700,300,714],QuadPoints=[72,714,300,714,72,700,300,700],Contents='the main theorem'))])); p.save(sys.argv[2])",
+      stored,
+      annotated,
+    );
+    const saved = await app.request(`/api/items/${key}/pdf`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/pdf", "If-Match": etag },
+      body: new Uint8Array(readFileSync(annotated)),
+    });
+    expect(saved.status, await saved.clone().text()).toBe(200);
+
+    late.release();
+    const { outcome } = await app.metadata();
+
+    expect(outcome.status).toBe("resolved");
+    const listed = await item(app, key);
+    expect([listed.title, listed.authors]).toEqual([
+      "On The Cyclicity of Algebraic Lattices",
+      ARXIV_AUTHORS,
+    ]);
+    expect(
+      await python(
+        "import pikepdf,sys; p=pikepdf.open(sys.argv[1]); print(p.pages[0].Annots[0].Contents)",
+        stored,
+      ),
+    ).toBe("the main theorem");
+  } finally {
+    late.stop();
+    await app.stop();
+  }
+}, 30_000);

@@ -141,6 +141,53 @@ def test_a_paper_without_usable_latex_source_fails_loudly_and_writes_nothing(
     assert list(output.iterdir()) == []
 
 
+@pytest.mark.parametrize(
+    "package",
+    [
+        pytest.param(b"", id="empty reply"),
+        pytest.param(gzip.compress(b""), id="empty file"),
+        pytest.param(gzip.compress(bytes(range(256)) * 8), id="binary file"),
+        pytest.param(gzip.compress(b"<!DOCTYPE html>\n<html><head><title>arXiv</title></head><body>Try again later. \\begin{x}</body></html>"), id="web page"),
+        pytest.param(gzip.compress(b"The source file could not be produced.\n"), id="plain message"),
+        pytest.param(gzip.compress(gzip.decompress(tar_of({"main.tex": MAIN * 20}))[:1024]), id="cut archive"),
+    ],
+)
+def test_a_malformed_source_is_a_failure_and_not_a_confirmed_absence(
+    arxiv: tuple[str, dict[str, ArxivReply]], tmp_path: Path, package: bytes
+) -> None:
+    origin, packages = arxiv
+    packages["2301.00005"] = package
+    output = tmp_path / "out"
+
+    done = extract(stored(tmp_path, "https://arxiv.org/pdf/2301.00005"), output, origin)
+
+    assert done.returncode == 1, done.stderr
+    assert "ArxivSourceError" in done.stderr
+    assert list(output.iterdir()) == []
+
+
+@pytest.mark.parametrize(
+    "source",
+    [
+        pytest.param(b"%&latex\n\\documentstyle[12pt]{article}\n\\begin{document}\nA lattice.\n\\end{document}\n", id="LaTeX 2.09"),
+        pytest.param(b"\\magnification=1200\n\\centerline{\\bf Lattices}\nA lattice is free.\n\\bye\n", id="plain TeX"),
+        pytest.param(b"% notes\r\\input amstex\r\\documentstyle{amsppt}\rText.\r\\enddocument\r", id="AMS-TeX with old Mac line ends"),
+        pytest.param(b"\\documentclass{article}\n\\begin{document}\nWrite <html> first.\n\\end{document}\n", id="a paper about HTML"),
+    ],
+)
+def test_a_single_tex_file_of_any_dialect_is_kept_byte_for_byte(
+    arxiv: tuple[str, dict[str, ArxivReply]], tmp_path: Path, source: bytes
+) -> None:
+    origin, packages = arxiv
+    packages["math/9901001v1"] = gzip.compress(source)
+    output = tmp_path / "out"
+
+    done = extract(stored(tmp_path, "https://arxiv.org/pdf/math/9901001v1"), output, origin)
+
+    assert done.returncode == 0, done.stderr
+    assert (output / "artifacts/source/main.tex").read_bytes() == source
+
+
 def test_download_preserves_authored_latex_without_conversion(arxiv: tuple[str, dict[str, ArxivReply]], tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     origin, packages = arxiv
     archive = tar_of({"main.tex": MAIN, "intro.tex": INTRO, "results.tex": RESULTS})
