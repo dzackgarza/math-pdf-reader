@@ -216,7 +216,7 @@ def process_status(pid: int) -> str:
     """A process's PPid, SigBlk, SigIgn and SigCgt lines from /proc/<pid>/status."""
     try:
         lines = Path(f"/proc/{pid}/status").read_text().splitlines()
-    except FileNotFoundError:
+    except (FileNotFoundError, ProcessLookupError):
         return "status gone"
     return ", ".join(
         line
@@ -231,12 +231,12 @@ def live_threads(pid: int) -> list[str]:
     live = []
     try:
         tasks = list(Path(f"/proc/{pid}/task").iterdir())
-    except FileNotFoundError:
+    except (FileNotFoundError, ProcessLookupError):
         return []
     for task in tasks:
         try:
             stat = (task / "stat").read_text()
-        except FileNotFoundError:
+        except (FileNotFoundError, ProcessLookupError):
             continue
         name = stat[stat.index("(") + 1 : stat.rindex(")")]
         state = stat.rsplit(")", 1)[1].split()[0]
