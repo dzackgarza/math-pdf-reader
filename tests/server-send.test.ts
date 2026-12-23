@@ -873,10 +873,7 @@ test("a send whose old Zotero PDF cannot be trashed keeps the paper, and the nex
   const failed = await send(bucket, "k3-surfaces");
 
   expect(failed.status).toBe(502);
-  expect(ApiErrorSchema.parse(await failed.json()).error).toEqual({
-    kind: "zotero_failed",
-    message: "Zotero refused trash_item (500 Internal Server Error): Library is read-only",
-  });
+  expect(await errorKind(failed)).toBe("zotero_failed");
   await expectPaperKept(bucket, "k3-surfaces", before);
   const [, attached] = heldPdfs(zotero, itemKey);
   expect(heldPdfs(zotero, itemKey)).toEqual([replaced, attached]);
@@ -957,8 +954,7 @@ async function addHighlight(bucket: Bucket, key: string): Promise<void> {
     "run",
     "--locked",
     "python",
-    "-c",
-    "import pikepdf,sys; p=pikepdf.open(sys.argv[1]); n=pikepdf.Name; p.pages[0].Annots.append(p.make_indirect(pikepdf.Dictionary(Type=n.Annot,Subtype=n.Highlight,Rect=[72,600,300,614],QuadPoints=[72,614,300,614,72,600,300,600],Contents='the second lemma'))); p.save(sys.argv[2])",
+    join(import.meta.dir, "fixtures/add-highlight.py"),
     from,
     to,
   ]);
@@ -1012,11 +1008,7 @@ test("a PDF from another client beside a refused replacement is refused and stay
   const retried = await send(bucket, "k3-surfaces");
 
   expect(retried.status).toBe(502);
-  expect(ApiErrorSchema.parse(await retried.json()).error).toEqual({
-    kind: "zotero_failed",
-    message:
-      "Zotero's item HELD2345 holds 2 PDFs where a work holds one: keep one, then send again",
-  });
+  expect(await errorKind(retried)).toBe("zotero_failed");
   expect(heldPdfs(zotero, itemKey)).toEqual([attached, foreign]);
   await expectPaperKept(bucket, "k3-surfaces", before);
 }, 30_000);

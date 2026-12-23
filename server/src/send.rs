@@ -1,3 +1,5 @@
+use std::cmp::Ordering;
+
 use axum::extract::{Path, State};
 use axum::http::{HeaderMap, StatusCode};
 use axum::routing::post;
@@ -192,12 +194,10 @@ async fn finish_replacement(state: &Shared, key: &str, record: &mut ZoteroRecord
     };
     let held = state.zotero.pdfs(&record.item_key).await?;
     if held.contains(&attachment_key) && held.contains(&replaced_key) {
-        let fewer = if zotero_annotations(state, &replaced_key).await?
-            > zotero_annotations(state, &attachment_key).await?
-        {
-            &attachment_key
-        } else {
-            &replaced_key
+        let replaced = zotero_annotations(state, &replaced_key).await?;
+        let fewer = match replaced.cmp(&zotero_annotations(state, &attachment_key).await?) {
+            Ordering::Greater => &attachment_key,
+            Ordering::Equal | Ordering::Less => &replaced_key,
         };
         state.zotero.trash_item(fewer).await?;
     }
