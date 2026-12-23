@@ -271,6 +271,7 @@ Issue [#65](https://github.com/dzackgarza/math-pdf-reader/issues/65). The regres
 | "Preserve the raw rich archive and unknown fields" | T087, T088, T089 |
 | "A reader run may continue independent failed chunks as it does today while Zotero can stop a failed provider… express this as explicit calling policy over the same execution mechanism" | T087. The choice of the library stays in zotero-library. |
 | "Preserve bounded operation deadlines, cancellation, auth/rate-limit diagnostics and per-PDF failure reporting." | T087, T088. The values of the library stay in zotero-library. |
+| "Preserve the existing public CLI, progress/event semantics (including provider name, ranges, cache hits, retry and failure details)" | T087, T093. The names and the log of the library stay in zotero-library. |
 | "TOC-only extraction does not become a full paid extraction merely to satisfy a generic interface." | T090, access to Flash only |
 | "Keep only conversion between the shared provider's complete result and Zotero's artifact contract" | None: this conversion is in zotero-library. |
 
@@ -280,3 +281,4 @@ Issue [#65](https://github.com/dzackgarza/math-pdf-reader/issues/65). The regres
 - [X] T090 [US3] Add `src/pdfbucket_extractors/mineru_flash.py`, per FR-032, with `tests/test_mineru_flash.py` against a local service.
 - [X] T091 [US3] In `tests/server-extractions.test.ts`, run both long-document providers of the shipped commands through the server against local services: 210 pages with MinerU Precise and 1050 pages with Mistral OCR. Check the published Markdown, page index and artifacts, per FR-002, FR-024, FR-027 and SC-009.
 - [X] T092 [US3] State the shared extraction, the failure text and the Mistral behaviour in `docs/m4.md`, and the commands of this phase in `quickstart.md`.
+- [X] T093 [US3] Report the steps at the service from `src/pdfbucket_extractors/mineru_precise.py` and `src/pdfbucket_extractors/mistral_ocr.py` through the receiver in `src/pdfbucket_extractors/chunks.py`, per FR-031. First add a case to `tests/test_mineru_precise.py` and one to `tests/test_mistral_ocr.py` that compare all steps of one chunk and find no signed URL in them.

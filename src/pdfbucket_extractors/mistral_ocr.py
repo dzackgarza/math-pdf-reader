@@ -20,7 +20,7 @@ import httpx
 from cyclopts import App
 from mistralai.client import Mistral
 from mistralai.client.errors import MistralError, NoResponseError
-from mistralai.client.models import OCRPageObject, OCRResponse
+from mistralai.client.models import CreateFileResponse, OCRPageObject, OCRResponse
 from platformdirs import user_cache_path
 
 from pdfbucket_extractors.chunks import Chunk, ExtractionError, Provider, chunk_results, http_failure
@@ -50,15 +50,17 @@ def classify(error: Exception) -> ExtractionError | None:
 def uploaded(client: Mistral, chunk: Chunk) -> Iterator[str]:
     """The file ID of the chunk at Mistral, for the length of the block."""
 
-    def upload() -> str:
+    def upload() -> CreateFileResponse:
         with chunk.pdf.open("rb") as content:
-            return client.files.upload(file={"file_name": chunk.pdf.name, "content": content}, purpose="ocr").id
+            return client.files.upload(file={"file_name": chunk.pdf.name, "content": content}, purpose="ocr")
 
-    file_id = chunk.retried(upload)
+    chunk.progress("uploading", size_bytes=chunk.pdf.stat().st_size)
+    file = chunk.retried(upload)
     try:
-        yield file_id
+        chunk.progress("uploaded", job=file.id, size_bytes=file.size_bytes)
+        yield file.id
     finally:
-        chunk.retried(lambda: client.files.delete(file_id=file_id))
+        chunk.retried(lambda: client.files.delete(file_id=file.id))
 
 
 def fetch(api_key: str, api_base: str, chunk: Chunk, directory: Path) -> None:
