@@ -24,10 +24,12 @@ export function usePositions(host: ReaderHost, caps: () => Capabilities) {
 
   const placeOf = useCallback(
     (key: string): Position => {
-      const parked = openTab(host, key)?.parked ?? null;
-      return caps().documents.getActiveDocumentId() === key || parked === null
+      const open = openTab(host, key);
+      return caps().documents.getActiveDocumentId() === key ||
+        open === null ||
+        open.parked === null
         ? positionOf(key)
-        : parked;
+        : open.parked;
     },
     [host, caps, positionOf],
   );

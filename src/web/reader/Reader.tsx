@@ -83,7 +83,10 @@ export function Reader({ shown, inTab, onControl, onProjection, onPage }: Reader
   );
 
   const storageOf = useCallback(
-    (key: string): DocumentStorage | null => openTab(host, key)?.storage ?? null,
+    (key: string): DocumentStorage | null => {
+      const open = openTab(host, key);
+      return open === null ? null : open.storage;
+    },
     [host],
   );
 

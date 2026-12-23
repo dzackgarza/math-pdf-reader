@@ -1740,7 +1740,7 @@ test("past five PDF tabs the one shown longest ago sleeps, its PDF closed in the
 
 const openerAlert = (key: string) =>
   page.evaluate(
-    (css) => document.querySelector(css)?.textContent ?? null,
+    (css) => document.querySelector(css)?.textContent,
     `${readerOf(key)} [role="alert"]`,
   );
 const holdPdf = async (key: string) => {
@@ -1788,11 +1788,11 @@ test("a PDF request that fails after its tab was closed leaves the tab opened ag
     const current = await pdf.asked(1);
 
     await failRequest(closed);
-    expect(await openerAlert("problems")).toBeNull();
+    expect(await openerAlert("problems")).toBeUndefined();
     await current.continue();
     await shownReader("problems");
     expect(await openTabKeys()).toEqual(["problems"]);
-    expect(await openerAlert("problems")).toBeNull();
+    expect(await openerAlert("problems")).toBeUndefined();
   } finally {
     await pdf.end();
   }
@@ -1811,7 +1811,7 @@ test("a PDF request that fails after its tab was closed leaves the PDF opened ag
     await shownReader("outlined");
 
     await failRequest(closed);
-    expect(await openerAlert("outlined")).toBeNull();
+    expect(await openerAlert("outlined")).toBeUndefined();
   } finally {
     await pdf.end();
   }

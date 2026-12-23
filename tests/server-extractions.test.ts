@@ -18,6 +18,7 @@ import {
   type AppConfig,
   CONFIG_PATH,
   loadAppConfig,
+  REPO_ROOT,
 } from "../src/contract/config";
 import { CaptureResponseSchema } from "../src/contract/capture";
 import {
@@ -287,30 +288,49 @@ test("a failed capture extraction leaves its provider error on the readable pape
   }
 });
 
-test("a plugin that a capture starts has none of the provider keys of the test process", async () => {
-  const names = ["MISTRAL_API_KEY", "MINERU_API_KEY", "MINERU_API_TOKEN", "GEMINI_API_KEY"];
-  const previous = names.map((name) => [name, process.env[name]] as const);
-  for (const name of names) process.env[name] = "key-of-the-test-process";
+test("a plugin that a capture starts has no provider key", async () => {
+  const { root, app } = await bucketWithExtractors([{ mode: "provider-keys", maxPages: 20 }], {
+    ...config,
+    plugins: { ...config.plugins, send_extraction_chain: ["provider-keys"] },
+  });
   try {
-    const { root, app } = await bucketWithExtractors([{ mode: "provider-keys", maxPages: 20 }], {
-      ...config,
-      plugins: { ...config.plugins, send_extraction_chain: ["provider-keys"] },
-    });
-    try {
-      const markdown = join(root, "lattices", "lattices.md");
-      const deadline = Date.now() + 8000;
-      while (!existsSync(markdown) && Date.now() < deadline) await Bun.sleep(50);
-      expect(readFileSync(markdown, "utf8")).toBe(names.map((name) => `${name}: unset\n`).join(""));
-    } finally {
-      await app.stop();
+    const markdown = join(root, "lattices", "lattices.md");
+    const deadline = Date.now() + 8000;
+    while (!existsSync(markdown) && Date.now() < deadline) {
+      await Bun.sleep(50);
     }
+    expect(readFileSync(markdown, "utf8")).toBe(
+      "MISTRAL_API_KEY: unset\nMINERU_API_KEY: unset\nMINERU_API_TOKEN: unset\nGEMINI_API_KEY: unset\n",
+    );
   } finally {
-    for (const [name, value] of previous) {
-      if (value === undefined) delete process.env[name];
-      else process.env[name] = value;
-    }
+    await app.stop();
   }
 });
+
+test("a plugin that a capture starts has none of the provider keys of the test process", () => {
+  const key = "key-of-the-test-process";
+  const run = Bun.spawnSync([
+    "bun",
+    "test",
+    "tests/server-extractions.test.ts",
+    "--test-name-pattern",
+    "a plugin that a capture starts has no provider key$",
+  ], {
+    cwd: REPO_ROOT,
+    env: {
+      ...process.env,
+      MISTRAL_API_KEY: key,
+      MINERU_API_KEY: key,
+      MINERU_API_TOKEN: key,
+      GEMINI_API_KEY: key,
+    },
+    stdout: "pipe",
+    stderr: "pipe",
+  });
+  const report = run.stderr.toString();
+  expect(run.exitCode, report).toBe(0);
+  expect(report).toContain(" 1 pass\n");
+}, 30_000);
 
 test("a successful run answers with the placed artifacts and their hashes", async () => {
   const { root, app } = await bucketWithExtractors([
