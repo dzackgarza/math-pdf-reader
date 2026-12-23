@@ -926,11 +926,22 @@ impl Store {
     pub async fn record_metadata(
         &self,
         key: &str,
+        expected_provenance: &Provenance,
         source: TitleSource,
         metadata: &ResolvedMetadata,
     ) -> AppResult<StoredItem> {
         let key = self.existing_key(key)?;
         let _key = self.lock(&key).await;
+        let current = self.item(key.as_str()).await?;
+        if current.as_ref().map(|item| &item.stored.provenance) != Some(expected_provenance) {
+            return Err(AppError::api(
+                StatusCode::CONFLICT,
+                ApiErrorErrorKind::StoreFailed,
+                format!(
+                    "{key}.pdf was replaced while its metadata was looked up, so its title and authors stay as they are"
+                ),
+            ));
+        }
         let path = layout::pdf_path(self.root(), &key);
         let base_sha256 = sha256(&tokio::fs::read(&path).await?);
         let bytes = self

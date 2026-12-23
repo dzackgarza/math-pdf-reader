@@ -1,6 +1,3 @@
-//! Where a stored PDF came from, checked again: whether its PDF URL and mirrors still serve the
-//! captured bytes (the recorded original SHA-256), and rebuilding a PDF the store has lost from
-//! the first of those URLs that does.
 use std::fmt;
 use std::time::Duration;
 
@@ -23,7 +20,6 @@ pub fn sha256(bytes: &[u8]) -> String {
     hex::encode(Sha256::digest(bytes))
 }
 
-/// Why a URL served no bytes; its text is the detail a dead source check records.
 pub enum Dead {
     BadUrl(url::ParseError),
     NotLocal,
@@ -46,7 +42,6 @@ impl fmt::Display for Dead {
     }
 }
 
-/// The SHA-256 of a body read chunk by chunk.
 pub async fn digest<E>(chunks: impl Stream<Item = Result<Bytes, E>>) -> Result<String, E> {
     let mut hasher = Sha256::new();
     let mut chunks = std::pin::pin!(chunks);
@@ -56,12 +51,8 @@ pub async fn digest<E>(chunks: impl Stream<Item = Result<Bytes, E>>) -> Result<S
     Ok(hex::encode(hasher.finalize()))
 }
 
-/// A downloaded body as it arrives.
 type Body = BoxStream<'static, Result<Bytes, Dead>>;
 
-/// The one boundary where a network failure becomes a dead-URL outcome. A `file:` URL (a PDF
-/// added from a folder) is read from disk. The body is read by the caller as it arrives, within
-/// SETTINGS' download time limit.
 async fn download(url: &str, settings: &AppConfigRebuild) -> Result<Body, Dead> {
     let parsed = Url::parse(url).map_err(Dead::BadUrl)?;
     if parsed.scheme() == "file" {
@@ -87,8 +78,6 @@ fn changed(observed: &str) -> String {
     format!("serves bytes hashing to {observed}")
 }
 
-/// Whether URL still serves the bytes hashing to ORIGINAL_SHA256; the body is hashed as it
-/// arrives and kept nowhere.
 pub async fn check_source(
     url: &str,
     original_sha256: &str,
@@ -121,8 +110,6 @@ enum Fetched {
     Dead(String),
 }
 
-/// URL's body staged in the store's root when it is the recorded original; a disk failure while
-/// staging is the error.
 async fn fetch_original(
     store: &Store,
     url: &str,
@@ -141,7 +128,6 @@ async fn fetch_original(
     }
 }
 
-/// An item the store may have lost, as the index export records it.
 pub struct RecoverableItem {
     pub key: String,
     pub provenance: Provenance,
@@ -154,7 +140,6 @@ pub struct RecoverableItem {
     pub mirrors: Vec<String>,
 }
 
-// Writes the fetched original back under the item's key and records metadata added after capture.
 async fn restore(
     store: &Store,
     item: &RecoverableItem,
@@ -185,7 +170,7 @@ async fn restore(
             abstract_: item.abstract_.clone(),
         };
         match store
-            .record_metadata(&item.key, item.title_source, &recorded)
+            .record_metadata(&item.key, &item.provenance, item.title_source, &recorded)
             .await
         {
             Ok(_stored) => RebuildOutcomeRestoredMetadata::Recorded,
@@ -208,8 +193,6 @@ fn nonempty(text: String) -> NonEmpty {
     text.try_into().expect("an error names what failed")
 }
 
-/// Restores the item's PDF from its PDF URL, else from each mirror in turn, when the store has
-/// lost it. Recorded metadata is added again; metadata read from the original stays as it is.
 pub async fn rebuild_item(
     store: &Store,
     item: &RecoverableItem,

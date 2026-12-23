@@ -1,5 +1,3 @@
-//! Metadata inference: one structured model command reads a stored PDF and its provenance, then
-//! the store records its required title, authors, and year inside the PDF.
 use std::time::Duration;
 
 use axum::extract::{Path, State};
@@ -66,7 +64,7 @@ async fn guess(
     };
     state
         .store
-        .record_metadata(&key, TitleSource::Guess, &recorded)
+        .record_metadata(&key, provenance, TitleSource::Guess, &recorded)
         .await?;
     state.stored();
     let refreshed = state.indexed(&key).await?.ok_or_else(|| {

@@ -75,7 +75,7 @@ async fn retrieve(state: &AppState, origin: &str, key: &str) -> AppResult<Retrie
             let metadata = metadata(&csl)?;
             state
                 .store
-                .record_metadata(key, TitleSource::Resolver, &metadata)
+                .record_metadata(key, &provenance, TitleSource::Resolver, &metadata)
                 .await?;
             RetrieveMetadataOutcome::Resolved {
                 method,
