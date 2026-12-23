@@ -462,9 +462,7 @@ function followOrder(host: ReaderHost, order: string[]) {
     const tab = tabOf(host, key);
     return tab?.state.status === "open" ? [tab] : [];
   });
-  host.tabs = host.tabs.map((tab) =>
-    tab.state.status === "open" ? (moved.shift() ?? tab) : tab,
-  );
+  host.tabs = host.tabs.map((tab) => (tab.state.status === "open" ? (moved.shift() ?? tab) : tab));
 }
 
 export function connectViewer(registry: PluginRegistry, context: ViewerContext) {

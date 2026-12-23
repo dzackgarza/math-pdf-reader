@@ -1988,25 +1988,28 @@ test("a tab closed while its PDF loads stays closed when the PDF arrives, and op
 test("a tab closed while the viewer loads its PDF, and opened again at once, shows the PDF once and saves a note", async () => {
   await openLibrary();
   await openRows(["notes"]);
-  const loadingWhenClosed = page.evaluate(async (close) => {
-    const viewer = document.querySelector<EmbedPdfContainer>("embedpdf-container");
-    const documents = (await viewer?.registry)
-      ?.getPlugin<DocumentManagerPlugin>("document-manager")
-      ?.provides();
-    if (documents === undefined) {
-      throw new Error("the window's viewer has no document manager");
-    }
-    return new Promise<string | undefined>((resolve) => {
-      const stop = documents.onDocumentOrderChanged(({ order }) => {
-        if (order.includes("reading")) {
-          stop();
-          const status = documents.getDocumentState("reading")?.status;
-          document.querySelector<HTMLElement>(close)?.click();
-          resolve(status);
-        }
+  const loadingWhenClosed = page.evaluate(
+    async (close) => {
+      const viewer = document.querySelector<EmbedPdfContainer>("embedpdf-container");
+      const documents = (await viewer?.registry)
+        ?.getPlugin<DocumentManagerPlugin>("document-manager")
+        ?.provides();
+      if (documents === undefined) {
+        throw new Error("the window's viewer has no document manager");
+      }
+      return new Promise<string | undefined>((resolve) => {
+        const stop = documents.onDocumentOrderChanged(({ order }) => {
+          if (order.includes("reading")) {
+            stop();
+            const status = documents.getDocumentState("reading")?.status;
+            document.querySelector<HTMLElement>(close)?.click();
+            resolve(status);
+          }
+        });
       });
-    });
-  }, `${tab("reading")} button[aria-label^="Close"]`);
+    },
+    `${tab("reading")} button[aria-label^="Close"]`,
+  );
   await (await byRole("tab", "Library")).click();
   await page.click(row("reading"), { count: 2 });
   expect(await loadingWhenClosed).toBe("loading");
