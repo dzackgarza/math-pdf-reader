@@ -12,6 +12,7 @@ use crate::contract::{
     NonEmpty, PdfRecord, ReadOutcomeList, ReadOutcomeListItem, SourceLineage, StoredItem,
     StoredItemTitle,
 };
+use crate::database::Publishing;
 use crate::error::{AppError, AppResult};
 use crate::layout::{self, pdf_key, Key};
 use crate::store::Store;
@@ -495,8 +496,8 @@ impl LibraryIndex {
         self.store.missing_promotions(present).await
     }
 
-    pub(crate) async fn clean_pending_promotions(&self) -> AppResult<()> {
-        self.store.clean_pending_promotions().await
+    pub(crate) async fn clean_pending_promotions(&self, held: &Publishing<'_>) -> AppResult<()> {
+        self.store.clean_pending_promotions(held).await
     }
 
     pub async fn library(&self) -> AppResult<Library> {

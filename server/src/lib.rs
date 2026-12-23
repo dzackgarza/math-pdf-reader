@@ -4,6 +4,7 @@ pub mod app_build;
 pub mod arxiv;
 pub mod config;
 pub mod contract;
+pub mod database;
 pub mod error;
 pub mod events;
 pub mod export;
@@ -15,8 +16,10 @@ pub mod guesses;
 pub mod imports;
 pub mod index;
 pub mod layout;
+pub mod legacy;
 pub mod library;
 pub mod organization;
+mod publication;
 pub mod python;
 pub mod reader;
 pub mod send;
@@ -29,15 +32,22 @@ pub mod thumbnails;
 pub mod titles;
 pub mod zotero;
 
+use nix::unistd::{access, AccessFlags};
 use tokio::net::TcpListener;
 use tokio::task::JoinHandle;
 
 use crate::config::BucketConfig;
+use crate::error::AppResult;
 use crate::state::AppState;
 
 pub struct Serving {
     pub origin: String,
     pub task: JoinHandle<std::io::Result<()>>,
+}
+
+async fn recover(state: &AppState) -> AppResult<()> {
+    let publishing = state.records.publishing().await?;
+    state.store.clean_pending_replacements(&publishing).await
 }
 
 pub async fn serve(config: BucketConfig, host: &str, port: u16) -> std::io::Result<Serving> {
@@ -48,18 +58,10 @@ pub async fn serve(config: BucketConfig, host: &str, port: u16) -> std::io::Resu
         layout::migrate(&config.root)?;
     }
     let state = AppState::new(config);
-    if root_is_directory {
-        let _locked = state
-            .organizations
-            .lock()
-            .await
-            .map_err(|error| std::io::Error::other(format!("{error:?}")))?;
-        state
-            .store
-            .clean_pending_replacements()
-            .await
-            .map_err(|error| std::io::Error::other(format!("{error:?}")))?;
+    if root_is_directory && access(&state.config.root, AccessFlags::W_OK).is_ok() {
+        recover(&state).await.map_err(std::io::Error::other)?;
     }
+    state.exporter.start(state.changes());
     let listener = TcpListener::bind((host, port)).await?;
     let origin = format!("http://{}", listener.local_addr()?);
     let router = app::router(state);

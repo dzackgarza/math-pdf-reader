@@ -1,4 +1,5 @@
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { Database } from "bun:sqlite";
+import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { CaptureResponseSchema } from "../src/contract/capture";
 import { STORE_COMMAND } from "../src/contract/config";
@@ -9,7 +10,13 @@ import {
   type Organization,
   OrganizationSchema,
 } from "../src/contract/files";
-import type { Provenance, TitleSource } from "../src/contract/library";
+import type { z } from "zod";
+import type {
+  Provenance,
+  SourceLineageSchema,
+  TitleSource,
+  ZoteroRecord,
+} from "../src/contract/library";
 import { ReadOutcomeListSchema, type StoredItem } from "../src/contract/store";
 import {
   closedPortUrl,
@@ -96,18 +103,158 @@ export async function recordMetadata(
   renameSync(`${path}.recorded`, path);
 }
 
-export function organizationFile(root: string): string {
-  return join(root, "organization.json");
+export function recordsFile(root: string): string {
+  return join(root, "bucket.sqlite");
 }
+
+export function documentsIn(root: string): string[] {
+  return readdirSync(root)
+    .filter((name) => !name.startsWith("bucket.sqlite"))
+    .sort();
+}
+
+export function onRecords<T>(root: string, work: (records: Database) => T): T {
+  const records = new Database(recordsFile(root), { strict: true });
+  try {
+    records.run("PRAGMA busy_timeout = 5000");
+    return work(records);
+  } finally {
+    records.close();
+  }
+}
+
+type FilingRow = {
+  item: string;
+  modified_at: string;
+  reading: string;
+  source_check: string;
+  source_lineage: string | null;
+};
+type CollectionRow = {
+  id: string;
+  name: string;
+  parent: string | null;
+  description: string;
+  pinned: number;
+  keep_offline: number;
+};
+type NoteRow = { id: string; note: string; date_added: string; date_modified: string };
+type SearchRow = { id: string; name: string; match: string; rules: string };
+type MirrorRow = { url: string; source_check: string };
 
 export function readOrganization(root: string): Organization {
-  return OrganizationSchema.parse(JSON.parse(readFileSync(organizationFile(root), "utf8")));
+  return onRecords(root, (records) => {
+    const values = (table: "filing_tags" | "filing_collections", item: string) =>
+      records
+        .query<{ value: string }, [string]>(
+          `SELECT value FROM ${table} WHERE item = ? ORDER BY position`,
+        )
+        .all(item)
+        .map((row) => row.value);
+    const filing = (row: FilingRow) => {
+      const zotero = records
+        .query<{ record: string }, [string]>("SELECT record FROM zotero_records WHERE item = ?")
+        .get(row.item);
+      return {
+        tags: values("filing_tags", row.item),
+        collections: values("filing_collections", row.item),
+        notes: records
+          .query<NoteRow, [string]>("SELECT * FROM notes WHERE item = ? ORDER BY position")
+          .all(row.item)
+          .map((note) => ({
+            id: note.id,
+            note: note.note,
+            dateAdded: note.date_added,
+            dateModified: note.date_modified,
+          })),
+        reading: JSON.parse(row.reading),
+        sourceCheck: JSON.parse(row.source_check),
+        mirrors: records
+          .query<MirrorRow, [string]>("SELECT * FROM mirrors WHERE item = ? ORDER BY position")
+          .all(row.item)
+          .map((mirror) => ({ url: mirror.url, check: JSON.parse(mirror.source_check) })),
+        modifiedAt: row.modified_at,
+        ...(row.source_lineage === null ? {} : { sourceLineage: JSON.parse(row.source_lineage) }),
+        ...(zotero === null ? {} : { zotero: JSON.parse(zotero.record) }),
+      };
+    };
+    const preferences = records
+      .query<{ value: string }, []>("SELECT value FROM preferences")
+      .get();
+    return OrganizationSchema.parse({
+      version: 2,
+      collections: records
+        .query<CollectionRow, []>("SELECT * FROM collections ORDER BY position")
+        .all()
+        .map((row) => ({
+          id: row.id,
+          name: row.name,
+          description: row.description,
+          pinned: row.pinned === 1,
+          keepOffline: row.keep_offline === 1,
+          ...(row.parent === null ? {} : { parentId: row.parent }),
+        })),
+      savedSearches: records
+        .query<SearchRow, []>("SELECT * FROM saved_searches ORDER BY position")
+        .all()
+        .map(({ id, name, match, rules }) => ({
+          id,
+          name,
+          match: JSON.parse(match),
+          rules: JSON.parse(rules),
+        })),
+      items: Object.fromEntries(
+        records
+          .query<FilingRow, []>("SELECT * FROM filings ORDER BY item")
+          .all()
+          .map((row) => [row.item, filing(row)]),
+      ),
+      activity: records
+        .query<{ entry: string }, []>("SELECT entry FROM activity ORDER BY sequence")
+        .all()
+        .map((row) => JSON.parse(row.entry)),
+      preferences:
+        preferences === null
+          ? { outlineOnOpen: false, theme: "system", readerNightMode: false }
+          : JSON.parse(preferences.value),
+    });
+  });
 }
 
-export function writeOrganization(root: string, organization: Organization): void {
+function fileRow(records: Database, key: string, capturedAt: string): void {
+  records
+    .query(
+      `INSERT INTO filings (item, modified_at, reading, source_check)
+       VALUES (?, ?, '{"status":"unread"}', '{"status":"unchecked"}')
+       ON CONFLICT (item) DO NOTHING`,
+    )
+    .run(key, capturedAt);
+}
+
+export function recordZotero(root: string, key: string, record: ZoteroRecord): void {
+  onRecords(root, (records) => {
+    fileRow(records, key, record.sentAt);
+    records
+      .query("INSERT INTO zotero_records (item, record) VALUES (?, ?)")
+      .run(key, JSON.stringify(record));
+  });
+}
+
+export function recordLineage(root: string, key: string, lineage: z.infer<typeof SourceLineageSchema>): void {
+  onRecords(root, (records) => {
+    fileRow(records, key, lineage.promotedAt);
+    records
+      .query("UPDATE filings SET source_lineage = ? WHERE item = ?")
+      .run(JSON.stringify(lineage), key);
+  });
+}
+
+export function legacyStore(root: string, organization: Organization): void {
   mkdirSync(root, { recursive: true });
+  for (const name of ["bucket.sqlite", "bucket.sqlite-wal", "bucket.sqlite-shm", "legacy-records"])
+    rmSync(join(root, name), { recursive: true, force: true });
   writeFileSync(
-    organizationFile(root),
+    join(root, "organization.json"),
     `${JSON.stringify(OrganizationSchema.parse(organization))}\n`,
   );
 }

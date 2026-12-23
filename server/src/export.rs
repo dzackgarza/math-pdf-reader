@@ -1,4 +1,4 @@
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -12,13 +12,16 @@ use crate::contract::{
     ExtractionRecordUnlabelledMarkdown, IndexExport, IndexExportState, MissingItem, Organization,
     RebuildOutcome, Timestamp,
 };
+use crate::database::{records_file, Database};
 use crate::error::{AppError, AppResult};
 use crate::index::{IndexedItem, LibraryIndex};
+use crate::legacy::exported_filing;
 use crate::organization::{
-    filing_of, holds_filing, organization_file, read_document, unfiled, write_json,
-    OrganizationStore,
+    filing_of, holds_filing, insert_organization, organization, read_document, removed_keys,
+    withdraw_removed, write_json,
 };
-use crate::sessions::{sessions_file, SessionStore};
+use crate::publication;
+use crate::sessions::{insert_sessions, sessions};
 use crate::sources::{rebuild_item, RecoverableItem};
 use crate::store::Store;
 
@@ -31,12 +34,6 @@ pub async fn read_index_export(export_file: &Path) -> AppResult<IndexExport> {
 pub enum ExportOutcome {
     Written(IndexExport),
     Refused(Vec<String>),
-}
-
-pub struct BucketDocuments<'a> {
-    pub index: &'a LibraryIndex,
-    pub organizations: &'a OrganizationStore,
-    pub sessions: &'a SessionStore,
 }
 
 fn extraction_record(key: &str, extraction: &Extraction) -> ExtractionRecord {
@@ -121,13 +118,14 @@ fn exported(indexed: IndexedItem, organization: &Organization) -> ExportedItem {
 }
 
 pub async fn export_index(
-    documents: &BucketDocuments<'_>,
+    records: &Database,
+    index: &LibraryIndex,
     export_file: &Path,
 ) -> AppResult<ExportOutcome> {
-    let (stored, promoted_missing, removed, organization) = {
-        let _locked = documents.organizations.lock().await?;
-        documents.index.clean_pending_promotions().await?;
-        let library = documents.index.library().await?;
+    let (stored, promoted_missing, removed, organization, sessions) = {
+        let publishing = records.publishing().await?;
+        index.clean_pending_promotions(&publishing).await?;
+        let library = index.library().await?;
         let present: BTreeSet<String> = library
             .items
             .iter()
@@ -137,19 +135,22 @@ pub async fn export_index(
                     .map(|key| key.to_string())
             }))
             .collect();
-        let missing = documents.index.missing_promotions(&present).await?;
+        let missing = index.missing_promotions(&present).await?;
         if let Some(unreadable) = missing.unreadable.first() {
             return Err(AppError::store_failed(format!(
                 "{}: {}",
                 unreadable.file, unreadable.message
             )));
         }
-        (
-            library.items,
-            missing.items,
-            documents.organizations.removed().await?,
-            documents.organizations.read().await?,
-        )
+        records.read(|connection| {
+            Ok((
+                library.items,
+                missing.items,
+                removed_keys(connection)?,
+                organization(connection)?,
+                sessions(connection)?,
+            ))
+        })?
     };
     if let Some(previous) = read_document::<IndexExport>(export_file).await? {
         let keys: BTreeSet<&str> = stored
@@ -179,7 +180,7 @@ pub async fn export_index(
     items.sort_by(|left, right| left.key.cmp(&right.key));
     let index = IndexExport {
         version: 3.try_into().expect("3 is the index export's version"),
-        sessions: documents.sessions.read().await?.sessions,
+        sessions,
         items,
         collections: organization.collections,
         saved_searches: organization.saved_searches,
@@ -197,51 +198,45 @@ pub async fn export_index(
         .map(|item| item.key.to_string())
         .collect();
     let dropped: BTreeSet<String> = removed.difference(&listed).cloned().collect();
-    documents.organizations.prune(&dropped).await?;
+    if !dropped.is_empty() {
+        records.transact(|transaction| {
+            for key in &dropped {
+                withdraw_removed(transaction, key)?;
+            }
+            Ok(())
+        })?;
+    }
     Ok(ExportOutcome::Written(index))
 }
 
-pub async fn import_index(
-    documents: &BucketDocuments<'_>,
-    root: &Path,
-    export_file: &Path,
-) -> AppResult<Organization> {
+pub async fn import_index(records: &Database, export_file: &Path) -> AppResult<usize> {
     let index = read_index_export(export_file).await?;
-    let organization = documents
-        .organizations
-        .try_update(|existing| {
-            if holds_filing(&existing) {
-                return Err(AppError::internal(format!(
-                    "{} holds filing; import only into a store without filing",
-                    organization_file(root).display()
-                )));
-            }
-            let items: BTreeMap<_, _> = index
-                .items
-                .into_iter()
-                .filter(|item| item.filing != unfiled(&item.provenance.captured_at))
-                .map(|item| (item.key, item.filing))
-                .collect();
-            Ok(Organization {
-                version: 2.try_into().expect("2 is the filing document's version"),
-                collections: index.collections,
-                saved_searches: index.saved_searches,
-                activity: index.activity,
-                preferences: index.preferences,
-                items,
-            })
-        })
-        .await?;
-    let mut sessions = documents.sessions.read().await?;
-    let known: BTreeSet<_> = sessions.sessions.iter().map(|session| session.id).collect();
-    sessions.sessions.extend(
-        index
-            .sessions
+    let filing = exported_filing(&index);
+    let filed = filing.items.len();
+    if records.created_from_export()? {
+        return Ok(filed);
+    }
+    records.write(|transaction| {
+        if holds_filing(&organization(transaction)?) {
+            return Err(AppError::internal(format!(
+                "{} holds filing; import only into a store without filing",
+                records_file(records.root()).display()
+            )));
+        }
+        insert_organization(transaction, &filing)?;
+        let known: BTreeSet<_> = sessions(transaction)?
             .into_iter()
-            .filter(|session| !known.contains(&session.id)),
-    );
-    write_json(&sessions_file(root), &sessions).await?;
-    Ok(organization)
+            .map(|session| session.id)
+            .collect();
+        let new: Vec<_> = index
+            .sessions
+            .iter()
+            .filter(|session| !known.contains(&session.id))
+            .cloned()
+            .collect();
+        insert_sessions(transaction, &new)
+    })?;
+    Ok(filed)
 }
 
 pub fn recoverable(item: &ExportedItem) -> RecoverableItem {
@@ -293,8 +288,7 @@ pub fn concurrency(settings: &AppConfigRebuild) -> usize {
 
 pub struct IndexExporter {
     index: Arc<LibraryIndex>,
-    organizations: Arc<OrganizationStore>,
-    sessions: Arc<SessionStore>,
+    records: Arc<Database>,
     export_file: PathBuf,
     state: watch::Sender<IndexExportState>,
 }
@@ -307,24 +301,20 @@ fn file_text(file: &Path) -> crate::contract::NonEmpty {
 }
 
 impl IndexExporter {
-    pub fn start(
-        index: Arc<LibraryIndex>,
-        organizations: Arc<OrganizationStore>,
-        sessions: Arc<SessionStore>,
-        export_file: PathBuf,
-        changed: Arc<Notify>,
-    ) -> Arc<Self> {
+    pub fn new(index: Arc<LibraryIndex>, records: Arc<Database>, export_file: PathBuf) -> Self {
         let (state, _) = watch::channel(IndexExportState::Pending {
             file: file_text(&export_file),
         });
-        let exporter = Arc::new(Self {
+        Self {
             index,
-            organizations,
-            sessions,
+            records,
             export_file,
             state,
-        });
-        let running = Arc::clone(&exporter);
+        }
+    }
+
+    pub fn start(self: &Arc<Self>, changed: Arc<Notify>) {
+        let running = Arc::clone(self);
         changed.notify_one();
         tokio::spawn(async move {
             loop {
@@ -332,7 +322,6 @@ impl IndexExporter {
                 running.export().await;
             }
         });
-        exporter
     }
 
     pub fn export_file(&self) -> &Path {
@@ -347,17 +336,9 @@ impl IndexExporter {
         self.state.subscribe()
     }
 
-    fn documents(&self) -> BucketDocuments<'_> {
-        BucketDocuments {
-            index: &self.index,
-            organizations: &self.organizations,
-            sessions: &self.sessions,
-        }
-    }
-
     async fn export(&self) {
         let file = file_text(&self.export_file);
-        let state = match export_index(&self.documents(), &self.export_file).await {
+        let state = match export_index(&self.records, &self.index, &self.export_file).await {
             Ok(ExportOutcome::Written(index)) => IndexExportState::Written {
                 file,
                 written_at: Timestamp::now(),
@@ -393,10 +374,10 @@ impl IndexExporter {
         &self,
         stored: &BTreeSet<String>,
     ) -> AppResult<Vec<(ExportedItem, MissingItem)>> {
+        let removed = self.records.read(removed_keys)?;
         let Some(index) = read_document::<IndexExport>(&self.export_file).await? else {
             return Ok(Vec::new());
         };
-        let removed = self.organizations.removed().await?;
         Ok(index
             .items
             .into_iter()
@@ -422,11 +403,7 @@ impl IndexExporter {
     }
 }
 
-pub async fn forget_missing(
-    organizations: &OrganizationStore,
-    export_file: &Path,
-    key: &str,
-) -> AppResult<Organization> {
+pub async fn forget_missing(store: &Store, export_file: &Path, key: &str) -> AppResult<()> {
     let index = read_document::<IndexExport>(export_file)
         .await?
         .ok_or_else(|| AppError::unknown_item(key))?;
@@ -440,5 +417,13 @@ pub async fn forget_missing(
         .source_lineage
         .as_ref()
         .filter(|lineage| lineage.preferred_key.as_str() == key);
-    organizations.forget(key, lineage).await
+    let records = store.records();
+    let publishing = records.publishing().await?;
+    if store.pdf_path(key)?.is_some() {
+        return Err(AppError::invalid(format!(
+            "{key} has a stored PDF; delete the item instead"
+        )));
+    }
+    let removal = store.promotion_removal(key, lineage).await?;
+    publication::forget(records, &publishing, key, &removal)
 }

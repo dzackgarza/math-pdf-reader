@@ -7,7 +7,6 @@ import {
   readdirSync,
   readFileSync,
   renameSync,
-  rmdirSync,
   watch,
   writeFileSync,
 } from "node:fs";
@@ -33,10 +32,10 @@ import { recoveryCases } from "./fixtures/recovery-cases";
 import {
   listItems,
   readIndexExport,
+  onRecords,
   readOrganization,
+  recordLineage,
   recordMetadata,
-  unfiled,
-  writeOrganization,
 } from "./store";
 
 setDefaultTimeout(30_000);
@@ -679,12 +678,9 @@ test.each(["BEFORE", "AFTER"] as const)(
       ).status,
     ).toBe(200);
     const preferred = await item("linked-preferred");
-    const organization = readOrganization(root);
-    organization.items["linked-preferred"] = {
-      ...unfiled(preferred.provenance),
-      sourceLineage: preferred.sourceLineage,
-    };
-    writeOrganization(root, organization);
+    if (preferred.sourceLineage === undefined)
+      throw new Error("the preferred paper names no lineage");
+    recordLineage(root, "linked-preferred", preferred.sourceLineage);
     const deadline = Date.now() + 10_000;
     while (
       !readIndexExport(exportFile)?.items.some(
@@ -825,13 +821,7 @@ test("promotion lineage is recoverable from the preferred PDF without the filing
     candidate,
   );
   const promoted = ArxivPromotionResponseSchema.parse(await response.json());
-  const away = mkdtempSync(join(tmpdir(), "pdf-bucket-filing-away-"));
-  if (existsSync(join(root, "organization.json"))) {
-    renameSync(
-      join(root, "organization.json"),
-      join(away, "organization.json"),
-    );
-  }
+  onRecords(root, (records) => records.run("DELETE FROM filings"));
   expect((await item("lineage-original")).sourceLineage).toEqual(
     promoted.sourceLineage,
   );
@@ -1394,14 +1384,7 @@ test("filing read failure prevents publication of a preferred item", async () =>
   const { root, request, capture, library } = await bucket(null, localArxiv);
   await capture(lectureNotes, "rollback", at("/notes/rollback.pdf"));
   const candidate = await discoveredCandidate(root, "rollback", request);
-  const filing = join(root, "organization.json");
-  const away = join(
-    mkdtempSync(join(tmpdir(), "pdf-bucket-filing-away-")),
-    "organization.json",
-  );
-  const present = existsSync(filing);
-  if (present) renameSync(filing, away);
-  mkdirSync(filing);
+  onRecords(root, (records) => records.run("ALTER TABLE filings RENAME TO filings_away"));
   try {
     const response = await request(
       "POST",
@@ -1410,8 +1393,7 @@ test("filing read failure prevents publication of a preferred item", async () =>
     );
     expect(response.status).toBeGreaterThanOrEqual(500);
   } finally {
-    rmdirSync(filing);
-    if (present) renameSync(away, filing);
+    onRecords(root, (records) => records.run("ALTER TABLE filings_away RENAME TO filings"));
   }
   expect((await library()).items.map((item) => item.id)).toEqual(["rollback"]);
 });

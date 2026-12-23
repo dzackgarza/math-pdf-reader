@@ -4,7 +4,6 @@ import {
   copyFileSync,
   mkdirSync,
   mkdtempSync,
-  readdirSync,
   readFileSync,
   writeFileSync,
 } from "node:fs";
@@ -14,7 +13,7 @@ import { parseHTML } from "linkedom";
 import { CaptureResponseSchema } from "../src/contract/capture";
 import { ApiErrorSchema, LibraryPayloadSchema } from "../src/contract/library";
 import { closedPortUrl, serveBucket } from "./bucket";
-import { NO_EXTRACTIONS_MANIFEST } from "./store";
+import { documentsIn, NO_EXTRACTIONS_MANIFEST } from "./store";
 import { captureForm as makeCaptureForm } from "./capture-helpers";
 
 const fixture = join(import.meta.dir, "fixtures/lecture-notes.pdf");
@@ -67,7 +66,7 @@ test("a captured PDF is served at its PDF URL and read back into a reader page w
   expect(result.existing).toBe(false);
   expect(result.reader_url).toBe(`${app.origin}/read/lattices`);
   expect(result.provenance.original_sha256).toBe(sha256(original));
-  expect(readdirSync(root)).toEqual(["lattices"]);
+  expect(documentsIn(root)).toEqual(["lattices"]);
 
   const pdf = await app.request(`/pdf/lattices.pdf`);
   expect(pdf.headers.get("content-type")).toBe("application/pdf");
@@ -101,7 +100,7 @@ test("an upload that is not a PDF is refused and nothing is stored", async () =>
   expect(ApiErrorSchema.parse(await response.json()).error.kind).toBe(
     "not_a_pdf",
   );
-  expect(readdirSync(root)).toEqual([]);
+  expect(documentsIn(root)).toEqual([]);
 });
 
 test("keys that name no stored PDF are not found, including encoded traversal", async () => {
@@ -153,7 +152,7 @@ test("PDFs captured at once under one file name all land, each under its own key
       sha256(readFileSync(join(root, result.key, `${result.key}.pdf`))),
     ).toBe(result.stored_sha256);
   }
-  expect(readdirSync(root).sort()).toEqual(keys.toSorted());
+  expect(documentsIn(root)).toEqual(keys.toSorted());
 });
 
 test("capture skips an existing document directory and preserves its unrelated artifacts", async () => {
@@ -212,7 +211,7 @@ test("the same PDF captured from another URL under another name is the item alre
     first.key,
     first.provenance,
   ]);
-  expect(readdirSync(root)).toEqual(["lattices"]);
+  expect(documentsIn(root)).toEqual(["lattices"]);
 });
 
 test("a file name with no usable stem keys the PDF by its hash, and the library still lists it", async () => {

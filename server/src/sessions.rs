@@ -1,66 +1,46 @@
-//! Reading sessions, kept in one JSON document under the bucket root beside the filing: a report
-//! replaces the stored session with its id, with the item as it stands now. Like the filing
-//! document, writes are serialized and land by rename, and each one wakes the index export,
-//! which carries the sessions.
-use std::path::{Path, PathBuf};
-use std::sync::Arc;
-
 use axum::body::Bytes;
 use axum::extract::State;
 use axum::routing::get;
 use axum::{Json, Router};
+use rusqlite::{Connection, Transaction};
 use serde::Serialize;
-use tokio::sync::{Mutex, Notify};
 
 use crate::contract::{
-    ReadingSession, ReadingSessionItem, ReadingSessionPagesItem, ReadingSessionReport, Sessions,
+    ReadingSession, ReadingSessionItem, ReadingSessionPagesItem, ReadingSessionReport,
 };
 use crate::error::AppResult;
-use crate::organization::{read_document, write_json};
+use crate::organization::{column, text_column};
 use crate::state::{parse_body, Shared};
 
-pub struct SessionStore {
-    path: PathBuf,
-    writes: Mutex<()>,
-    changed: Arc<Notify>,
+pub fn sessions(connection: &Connection) -> AppResult<Vec<ReadingSession>> {
+    connection
+        .prepare("SELECT session FROM reading_sessions ORDER BY sequence")?
+        .query_map([], |row| row.get::<_, String>(0))?
+        .map(|session| column(&session?))
+        .collect()
 }
 
-pub fn empty_sessions() -> Sessions {
-    Sessions {
-        version: 1.try_into().expect("1 is the sessions document's version"),
-        sessions: Vec::new(),
+pub fn insert_sessions(
+    transaction: &Transaction<'_>,
+    sessions: &[ReadingSession],
+) -> AppResult<()> {
+    for session in sessions {
+        transaction
+            .prepare_cached(
+                "INSERT INTO reading_sessions (id, sequence, session)
+                 SELECT ?1, COALESCE(MAX(sequence) + 1, 0), ?2 FROM reading_sessions",
+            )?
+            .execute([session.id.to_string(), text_column(session)?])?;
     }
+    Ok(())
 }
 
-pub fn sessions_file(root: &Path) -> PathBuf {
-    root.join("reading-sessions.json")
-}
-
-impl SessionStore {
-    /// CHANGED is notified after every write that landed.
-    pub fn new(root: &Path, changed: Arc<Notify>) -> Self {
-        Self {
-            path: sessions_file(root),
-            writes: Mutex::new(()),
-            changed,
-        }
-    }
-
-    pub async fn read(&self) -> AppResult<Sessions> {
-        Ok(read_document(&self.path)
-            .await?
-            .unwrap_or_else(empty_sessions))
-    }
-
-    pub async fn upsert(&self, session: ReadingSession) -> AppResult<()> {
-        let _serialized = self.writes.lock().await;
-        let mut current = self.read().await?;
-        current.sessions.retain(|stored| stored.id != session.id);
-        current.sessions.push(session);
-        write_json(&self.path, &current).await?;
-        self.changed.notify_one();
-        Ok(())
-    }
+fn upsert(transaction: &Transaction<'_>, session: ReadingSession) -> AppResult<()> {
+    transaction.execute(
+        "DELETE FROM reading_sessions WHERE id = ?1",
+        [session.id.to_string()],
+    )?;
+    insert_sessions(transaction, &[session])
 }
 
 #[derive(Serialize)]
@@ -69,7 +49,7 @@ struct Recorded {
 }
 
 async fn list(State(state): State<Shared>) -> AppResult<Json<Vec<ReadingSession>>> {
-    Ok(Json(state.sessions.read().await?.sessions))
+    Ok(Json(state.records.read(sessions)?))
 }
 
 async fn report(State(state): State<Shared>, body: Bytes) -> AppResult<Json<Recorded>> {
@@ -97,7 +77,9 @@ async fn report(State(state): State<Shared>, body: Bytes) -> AppResult<Json<Reco
             pdf_url: stored.provenance.pdf_url,
         },
     };
-    state.sessions.upsert(session).await?;
+    state
+        .records
+        .write(|transaction| upsert(transaction, session))?;
     Ok(Json(Recorded { id: report.id }))
 }
 

@@ -17,7 +17,7 @@ Focused preparation: just test-prepare web
 ### Unit 2: T002, T003, T008, T004, T005, T006
 Paths: server/**, Cargo.toml, Cargo.lock, src/contract/**, scripts/**, tests/**, specs/010-transactional-store/**, justfile
 Focused preparation: just test-prepare web
-- [ ] T002 id = "T002"
+- [X] T002 id = "T002"
     order = 1
     prerequisites = ["T001"]
     requirements = []
@@ -25,7 +25,7 @@ Focused preparation: just test-prepare web
     goals = []
     description = "Add rusqlite, server/src/database.rs and server/src/schema.sql with the complete schema, the read and write transactions and the refusal of a later schema version. (FR-001)"
     acceptance = "The server builds, and a database of a later version stops the start with its message."
-- [ ] T003 id = "T003"
+- [X] T003 id = "T003"
     order = 2
     prerequisites = ["T002"]
     requirements = []
@@ -33,7 +33,7 @@ Focused preparation: just test-prepare web
     goals = []
     description = "Write each record change of organization.rs, sessions.rs, state.rs, store.rs, export.rs, arxiv.rs, send.rs, library.rs, source_routes.rs, guesses.rs and ai.rs as row changes in one transaction. Delete OrganizationStore, FilingLock, the tombstone file and the JSON writers. (FR-002, FR-003, FR-008, FR-012, FR-013)"
     acceptance = "The test of T001 passes unchanged. The User Story 1 cases of tests/server-store.test.ts pass with a kill at each gate, and two processes that change one paper both keep their change."
-- [ ] T008 id = "T008"
+- [X] T008 id = "T008"
     order = 3
     prerequisites = []
     requirements = []
@@ -41,7 +41,7 @@ Focused preparation: just test-prepare web
     goals = []
     description = "Write Publication.tla, Publication.cfg and the just recipe machine for the three file operations and their recovery. (FR-011)"
     acceptance = "just machine passes, and it fails when a named step is broken once by hand."
-- [ ] T004 id = "T004"
+- [X] T004 id = "T004"
     order = 4
     prerequisites = ["T002","T008"]
     requirements = []
@@ -49,7 +49,7 @@ Focused preparation: just test-prepare web
     goals = []
     description = "Give the deletion of a paper its publications row, its gates and its recovery at the next publication. (FR-011, FR-012)"
     acceptance = "The User Story 1 scenario 1 case passes with a kill at each gate of the deletion."
-- [ ] T005 id = "T005"
+- [X] T005 id = "T005"
     order = 5
     prerequisites = ["T002"]
     requirements = []
@@ -57,7 +57,7 @@ Focused preparation: just test-prepare web
     goals = []
     description = "Import the JSON records and the index export when the database is created, in server/src/legacy.rs, and move the originals to legacy-records/. (FR-006, FR-007)"
     acceptance = "The User Story 2 cases (except scenario 4 for replacements and extractions) and the User Story 3 cases of tests/server-store.test.ts pass."
-- [ ] T006 id = "T006"
+- [X] T006 id = "T006"
     order = 6
     prerequisites = ["T003","T004","T005"]
     requirements = []

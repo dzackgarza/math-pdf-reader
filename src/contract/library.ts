@@ -642,7 +642,7 @@ export const SavedSearchUpdateRequestSchema = SavedSearchSchema.omit({
 
 export const SettingsSchema = z.strictObject({
   root: NonEmptySchema,
-  organizationFile: NonEmptySchema,
+  recordsFile: NonEmptySchema,
 });
 
 export const AppBuildSchema = z.discriminatedUnion("state", [

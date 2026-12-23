@@ -14,6 +14,7 @@ use crate::contract::{
 };
 use crate::error::{AppError, AppResult};
 use crate::imports::find_arxiv_pdf_at;
+use crate::organization::{organization, removed_keys, stored_filing};
 use crate::state::Shared;
 use crate::store::{stage_file, ResolvedMetadata, StageFailure, Upload};
 
@@ -556,7 +557,7 @@ async fn existing_promotion(
                 && lineage.original_provenance == original.stored.provenance
                 && lineage.discovered_source_url == requested.pdf_url
         });
-    let organization = state.organizations.read().await?;
+    let organization = state.records.read(organization)?;
     let filed = organization
         .items
         .values()
@@ -593,7 +594,7 @@ async fn promote(
 ) -> AppResult<Json<ArxivPromotionResponse>> {
     let _one_at_a_time = state.sends.async_lock(key.clone()).await;
     let _chat = state.ai.chats.lock().await;
-    let _locked = state.organizations.lock().await?;
+    let publishing = state.records.publishing().await?;
     let requested: ArxivMatch = crate::state::parse_body(&body)?;
     validate_promotion(&requested, &state.config.app)?;
     let original = state.require(&key).await?;
@@ -612,12 +613,14 @@ async fn promote(
         {
             return Err(AppError::store_failed("the linked arXiv item changed"));
         }
-        let organization = state.organizations.read().await?;
-        if let Some(filing) = organization.items.get(&preferred.stored.key) {
+        let filed = state
+            .records
+            .read(|connection| stored_filing(connection, preferred_key))?;
+        if let Some(filing) = filed {
             let mut empty = crate::organization::unfiled(&preferred.stored.provenance.captured_at);
             empty.modified_at = filing.modified_at.clone();
             empty.source_lineage = filing.source_lineage.clone();
-            if filing != &empty {
+            if filing != empty {
                 return Err(AppError::invalid(
                     "the linked arXiv item has filing that requires manual reconciliation",
                 ));
@@ -699,7 +702,7 @@ async fn promote(
             source_lineage: lineage,
         }));
     }
-    drop(_locked);
+    drop(publishing);
     drop(_chat);
     let original_sha256 = state
         .store
@@ -747,12 +750,12 @@ async fn promote(
         .try_into()
         .map_err(|_| AppError::internal("the original item key is empty"))?;
     let _chat = state.ai.chats.lock().await;
-    let _locked = state.organizations.lock().await?;
-    state.store.clean_pending_promotions().await?;
+    let publishing = state.records.publishing().await?;
+    state.store.clean_pending_promotions(&publishing).await?;
     if let Some(existing) = existing_promotion(&state, &key, &requested).await? {
         return Ok(Json(existing));
     }
-    if state.organizations.removed().await?.contains(&key) {
+    if state.records.read(removed_keys)?.contains(&key) {
         return Err(AppError::unknown_item(&key));
     }
     let current = state.require(&key).await?;

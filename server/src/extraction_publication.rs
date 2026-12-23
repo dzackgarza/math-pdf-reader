@@ -58,6 +58,10 @@ fn rollback(root: &Path, journal: &Path) -> io::Result<()> {
 pub fn recover(root: &Path) -> io::Result<()> {
     let directory = File::open(root)?;
     directory.lock()?;
+    recover_held(root)
+}
+
+pub fn recover_held(root: &Path) -> io::Result<()> {
     let journal = root.join(JOURNAL);
     if journal.try_exists()? {
         rollback(root, &journal)?;

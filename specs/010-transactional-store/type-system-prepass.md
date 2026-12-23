@@ -8,14 +8,14 @@ Source: [issue #68](https://github.com/dzackgarza/math-pdf-reader/issues/68) and
 
 | Type | Construction | Makes impossible |
 | --- | --- | --- |
-| `Database` | `Database::open(root, source)`; only it holds the connection | a use before the import or the recovery |
+| `Database` | `Database::new(root, source, changed)`; only it holds the connection, and its first use creates or opens the file | a use before the import or the recovery |
 | `rusqlite::Transaction` as the parameter of each record function | `Database::write` | a change outside a transaction; two transactions for one action |
 | `Publishing` (the held directory lock) | `Database::publishing`, which first recovers the rows of a dead process | a file operation without the lock or over an unfinished one |
 | `Operation = Removal \| Replacement \| Extraction` | the row of `publications`; each kind has its own detail | a detail of one kind in a row of another |
 | `State = Prepared \| Committed` | the state column | an unknown state: the read fails |
 | `Catalogued = Readable(IndexedItem) \| Unreadable(reason)` | the read of one PDF | an unreadable PDF without its reason |
 | `Signature` | `fstat` of the opened file | a record of one version joined to the bytes of another |
-| contract types | `contract::from_json` at each JSON column, JSON file and export | an invalid stored value that is passed on |
+| contract types | `contract::from_json` at each JSON file and export; the deserialization of the contract type at each JSON column | an invalid stored value that is passed on |
 
 ## Boundary
 

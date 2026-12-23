@@ -1,6 +1,7 @@
 import { afterAll, expect, setDefaultTimeout, test } from "bun:test";
 import { createHash } from "node:crypto";
 import {
+  chmodSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -36,9 +37,10 @@ import {
   captureBytes,
   listItems,
   readIndexExport,
+  legacyStore,
+  onRecords,
   readOrganization,
   unfiled,
-  writeOrganization,
 } from "./store";
 
 const PLAIN = { description: "", pinned: false, keepOffline: false };
@@ -240,7 +242,7 @@ test("an export imported into an empty store and rebuilt there exports byte for 
     at("/teaching/ten-page-notes.pdf"),
   );
   const filedAt = "2026-09-24T10:15:00.000Z";
-  writeOrganization(original.root, {
+  legacyStore(original.root, {
     version: 2,
     collections: [
       { ...PLAIN, id: "forms", name: "Quadratic forms" },
@@ -360,7 +362,7 @@ test("an export never drops an item whose PDF is missing, and import never overw
       readerNightMode: false,
     },
   };
-  writeOrganization(root, filing);
+  legacyStore(root, filing);
   await exportIndex(home, exportFile);
   const before = readFileSync(exportFile, "utf8");
   unlinkSync(join(root, "lecture-notes", "lecture-notes.pdf"));
@@ -514,10 +516,9 @@ test("an item deleted in the app stays removed for an export written after the a
   await exportedWhen(exportFile, (index) => index.items.length === 2);
   await first.stop();
 
-  const second = await serve(
-    root,
-    join(temporaryDirectory("other-export"), "index.json"),
-  );
+  const unwritable = temporaryDirectory("other-export");
+  chmodSync(unwritable, 0o555);
+  const second = await serve(root, join(unwritable, "index.json"));
   expect(
     (await second.request("/api/items/lattices", { method: "DELETE" })).status,
   ).toBe(200);
@@ -719,7 +720,7 @@ test("the export carries reading sessions and extraction records, and imports in
     "lattices.pdf",
     at("/notes/lecture-notes.pdf"),
   );
-  writeOrganization(original.root, {
+  legacyStore(original.root, {
     version: 2,
     collections: [{ ...PLAIN, id: "forms", name: "Quadratic forms" }],
     savedSearches: [],
@@ -802,12 +803,13 @@ test("the export carries reading sessions and extraction records, and imports in
     readOrganization(original.root),
   );
   expect(
-    SessionsSchema.parse(
-      JSON.parse(
-        readFileSync(join(restored.root, "reading-sessions.json"), "utf8"),
-      ),
+    onRecords(restored.root, (records) =>
+      records
+        .query<{ session: string }, []>("SELECT session FROM reading_sessions")
+        .all()
+        .map((row) => JSON.parse(row.session)),
     ),
-  ).toEqual(sessions);
+  ).toEqual(sessions.sessions);
 });
 
 test("a new capture under a key removed earlier starts unfiled, even when the removal was cut short", async () => {
@@ -818,7 +820,7 @@ test("a new capture under a key removed earlier starts unfiled, even when the re
     "lattices.pdf",
     at("/notes/lecture-notes.pdf"),
   );
-  writeOrganization(root, {
+  legacyStore(root, {
     version: 2,
     collections: [],
     savedSearches: [],
@@ -888,7 +890,7 @@ test("a new capture never takes the key of a lost PDF that the index export stil
   const { root } = dataHome();
   const exportFile = join(temporaryDirectory("export"), "index.json");
   await lostLattices(root, exportFile);
-  writeOrganization(root, {
+  legacyStore(root, {
     version: 2,
     collections: [],
     savedSearches: [],

@@ -20,9 +20,12 @@ use crate::config::{BucketConfig, PAGE_OUT_OF_RANGE_EXIT, PDF_HEADER_WINDOW};
 use crate::contract::{
     ApiErrorErrorKind, NonEmpty, Provenance, SourceLineage, StoredItem, Timestamp, TitleSource,
 };
+use crate::database::{Database, Publishing};
 use crate::error::{AppError, AppResult};
 use crate::index::{stored_item, CachedRead, FileRead, Signature};
 use crate::layout::{self, candidate_keys, is_pdf, Key};
+use crate::organization::{add_removed, remove_item, stored_filing, unfiled};
+use crate::publication::{self, Removal};
 use crate::python::{PdfFailure, Python};
 use crate::sources::{digest, sha256};
 
@@ -75,7 +78,7 @@ pub struct OpenedPdf {
 }
 
 pub(crate) struct Inner {
-    pub(crate) root: PathBuf,
+    records: Arc<Database>,
     pub(crate) python: Python,
     pub(crate) reads: Mutex<HashMap<String, CachedRead>>,
     placing: Mutex<()>,
@@ -286,14 +289,12 @@ pub async fn blocking<T: Send + 'static>(
         .map_err(AppError::store_failed)
 }
 
-async fn trash_all(paths: Vec<PathBuf>) -> AppResult<()> {
-    tokio::task::spawn_blocking(move || trash::delete_all(paths))
-        .await
-        .map_err(AppError::internal)?
+pub(crate) fn trash_all(paths: Vec<PathBuf>) -> AppResult<()> {
+    tokio::task::block_in_place(|| trash::delete_all(paths))
         .map_err(|error| AppError::store_failed(format!("cannot move to the trash: {error}")))
 }
 
-fn remove_empty_directory(path: &Path) -> std::io::Result<()> {
+pub(crate) fn remove_empty_directory(path: &Path) -> std::io::Result<()> {
     match std::fs::remove_dir(path) {
         Err(error) if error.kind() == ErrorKind::NotFound => Ok(()),
         result => result,
@@ -314,18 +315,11 @@ fn provenance_args(provenance: &Provenance) -> Vec<String> {
     ]
 }
 
-fn file_name(path: &Path) -> String {
-    path.file_name()
-        .expect("a stored path names a file")
-        .to_string_lossy()
-        .into_owned()
-}
-
 impl Store {
-    pub fn new(root: PathBuf, python: Python) -> Self {
+    pub fn new(records: Arc<Database>, python: Python) -> Self {
         Self {
             inner: Arc::new(Inner {
-                root,
+                records,
                 python,
                 reads: Mutex::new(HashMap::new()),
                 placing: Mutex::new(()),
@@ -336,10 +330,10 @@ impl Store {
         }
     }
 
-    pub fn configured(config: &BucketConfig) -> Self {
+    pub fn configured(config: &BucketConfig, records: Arc<Database>) -> Self {
         let timeout = Duration::from_secs(config.app.store.command_timeout_seconds.get());
         Self::new(
-            config.root.clone(),
+            records,
             Python::new(
                 config.python_bin.clone(),
                 config.process_env.clone(),
@@ -349,7 +343,11 @@ impl Store {
     }
 
     pub fn root(&self) -> &Path {
-        &self.inner.root
+        self.inner.records.root()
+    }
+
+    pub fn records(&self) -> &Database {
+        &self.inner.records
     }
 
     pub fn python(&self) -> &Python {
@@ -388,6 +386,19 @@ impl Store {
                 path.display()
             ))),
         }
+    }
+
+    pub fn require_all(&self, keys: &[&str]) -> AppResult<()> {
+        let mut unstored: Vec<&str> = Vec::new();
+        for key in keys {
+            if self.stored_key(key)?.is_none() {
+                unstored.push(key);
+            }
+        }
+        if unstored.is_empty() {
+            return Ok(());
+        }
+        Err(AppError::unknown_item(&unstored.join(", ")))
     }
 
     fn existing_key(&self, key: &str) -> AppResult<Key> {
@@ -681,7 +692,7 @@ impl Store {
             Ok((retired, transferred, linked_retired))
         }).await?;
         if transferred {
-            if let Err(error) = trash_all(vec![retired]).await {
+            if let Err(error) = trash_all(vec![retired]) {
                 eprintln!("pdf-bucket: arXiv replacement committed but retiring the old directory failed: {error}");
             }
         }
@@ -692,7 +703,6 @@ impl Store {
             let metadata = match self.read_records(&[preferred_pdf]).await?.pop() {
                 Some(FileRead::Read(record)) => {
                     self.retire_linked_metadata(&preferred_key, &record.provenance)
-                        .await
                 }
                 _ => Err(AppError::store_failed(
                     "the retired linked PDF cannot be read",
@@ -704,7 +714,7 @@ impl Store {
                     hidden.display()
                 );
             } else if moved {
-                if let Err(error) = trash_all(vec![hidden]).await {
+                if let Err(error) = trash_all(vec![hidden]) {
                     eprintln!("pdf-bucket: linked arXiv directory remains hidden after replacement: {error}");
                 }
             }
@@ -987,12 +997,11 @@ impl Store {
         Ok(Restoration::Restored { stored_sha256 })
     }
 
-    pub async fn remove(&self, key: &str) -> AppResult<Vec<String>> {
+    pub async fn remove(&self, held: &Publishing<'_>, key: &str) -> AppResult<()> {
         let key = self.existing_key(key)?;
         let _key = self.lock(&key).await;
         let root = self.root();
         let mut paths = vec![layout::document_dir(root, &key)];
-        let names = paths.iter().map(|path| file_name(path)).collect();
         let expected = self.item(key.as_str()).await?.and_then(|item| {
             item.source_lineage
                 .filter(|lineage| lineage.preferred_key.as_str() == key.as_str())
@@ -1002,12 +1011,8 @@ impl Store {
             .await?;
         paths.extend(anchors);
         let recovery_root = root.to_path_buf();
-        blocking(move || crate::extraction_publication::recover(&recovery_root)).await?;
-        trash_all(paths).await?;
-        for directory in directories {
-            remove_empty_directory(&directory)?;
-        }
-        Ok(names)
+        blocking(move || crate::extraction_publication::recover_held(&recovery_root)).await?;
+        publication::remove(self.records(), held, &key, &Removal { paths, directories })
     }
 
     async fn promotion_anchors(
@@ -1063,64 +1068,34 @@ impl Store {
         Ok((anchors, directories))
     }
 
-    pub async fn forget_promotion(
+    pub async fn promotion_removal(
         &self,
         key: &str,
         expected: Option<&SourceLineage>,
-    ) -> AppResult<()> {
-        let (anchors, directories) = self.promotion_anchors(key, expected).await?;
-        trash_all(anchors).await?;
-        for directory in directories {
-            remove_empty_directory(&directory)?;
-        }
-        Ok(())
+    ) -> AppResult<Removal> {
+        let (paths, directories) = self.promotion_anchors(key, expected).await?;
+        Ok(Removal { paths, directories })
     }
 
-    async fn retire_linked_metadata(
+    fn retire_linked_metadata(
         &self,
         preferred_key: &Key,
         provenance: &Provenance,
     ) -> AppResult<()> {
-        let root = self.root();
-        let organization_path = crate::organization::organization_file(root);
-        let organization = crate::organization::read_organization(&organization_path).await?;
-        if let Some(filing) = crate::organization::filing(&organization, preferred_key.as_str()) {
-            let mut empty = crate::organization::unfiled(&provenance.captured_at);
-            empty.modified_at = filing.modified_at.clone();
-            empty.source_lineage = filing.source_lineage.clone();
-            if filing != &empty {
-                return Err(AppError::store_failed(
-                    "the retired linked item has filing that requires reconciliation",
-                ));
+        self.records().write(|transaction| {
+            if let Some(filing) = stored_filing(transaction, preferred_key.as_str())? {
+                let mut empty = unfiled(&provenance.captured_at);
+                empty.modified_at = filing.modified_at.clone();
+                empty.source_lineage = filing.source_lineage.clone();
+                if filing != empty {
+                    return Err(AppError::store_failed(
+                        "the retired linked item has filing that requires reconciliation",
+                    ));
+                }
             }
-        }
-        let removed_path = crate::organization::removed_file(root);
-        let mut removed =
-            crate::organization::read_document::<crate::contract::RemovedKeys>(&removed_path)
-                .await?
-                .unwrap_or_else(|| crate::contract::RemovedKeys {
-                    version: 1.try_into().expect("1 is the removed keys version"),
-                    keys: Vec::new(),
-                });
-        if !removed
-            .keys
-            .iter()
-            .any(|key| key.as_str() == preferred_key.as_str())
-        {
-            removed.keys.push(
-                preferred_key
-                    .as_str()
-                    .to_string()
-                    .try_into()
-                    .expect("a key is nonempty"),
-            );
-            crate::organization::write_json(&removed_path, &removed).await?;
-        }
-        if crate::organization::filing(&organization, preferred_key.as_str()).is_some() {
-            let next = crate::organization::remove_item(organization, preferred_key.as_str());
-            crate::organization::write_json(&organization_path, &next).await?;
-        }
-        Ok(())
+            remove_item(transaction, preferred_key.as_str())?;
+            add_removed(transaction, preferred_key.as_str())
+        })
     }
 
     async fn clean_pending_linked_retirements(&self) -> AppResult<()> {
@@ -1196,15 +1171,14 @@ impl Store {
                 });
             if committed {
                 transfer_paper_artifacts_to(root, &hidden, preferred_key, original_key)?;
-                self.retire_linked_metadata(preferred_key, &preferred_record.provenance)
-                    .await?;
-                trash_all(vec![hidden]).await?;
+                self.retire_linked_metadata(preferred_key, &preferred_record.provenance)?;
+                trash_all(vec![hidden])?;
             }
         }
         Ok(())
     }
 
-    pub(crate) async fn clean_pending_promotions(&self) -> AppResult<()> {
+    pub(crate) async fn clean_pending_promotions(&self, held: &Publishing<'_>) -> AppResult<()> {
         let root = self.root();
         for entry in std::fs::read_dir(root)? {
             let entry = entry?;
@@ -1300,10 +1274,10 @@ impl Store {
             remove_empty_directory(&directory)?;
             std::fs::File::open(root)?.sync_all()?;
         }
-        self.clean_pending_replacements().await
+        self.clean_pending_replacements(held).await
     }
 
-    pub(crate) async fn clean_pending_replacements(&self) -> AppResult<()> {
+    pub(crate) async fn clean_pending_replacements(&self, _held: &Publishing<'_>) -> AppResult<()> {
         let root = self.root();
         for entry in std::fs::read_dir(root)? {
             let entry = entry?;
@@ -1320,7 +1294,7 @@ impl Store {
             let hidden = entry.path();
             let entries: Vec<_> = std::fs::read_dir(&hidden)?.collect::<Result<_, _>>()?;
             if entries.is_empty() {
-                trash_all(vec![hidden]).await?;
+                trash_all(vec![hidden])?;
                 continue;
             }
             let matching: Vec<_> = entries
@@ -1375,7 +1349,7 @@ impl Store {
                     hidden.display()
                 )));
             }
-            trash_all(vec![hidden]).await?;
+            trash_all(vec![hidden])?;
         }
         self.clean_pending_linked_retirements().await
     }
@@ -1404,7 +1378,7 @@ impl Store {
         })
         .await?;
         if failure.exists() {
-            trash_all(vec![failure]).await?;
+            trash_all(vec![failure])?;
         }
         Ok(())
     }

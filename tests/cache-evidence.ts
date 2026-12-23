@@ -1,8 +1,3 @@
-// The docs/m5.md evidence for the index export and the cache rebuild, run through the real
-// `just` recipes on a temporary XDG data home: `bun tests/cache-evidence.ts`. An in-process
-// publisher serves committed fixture PDFs over HTTP; nothing touches the configured bucket,
-// its port, or the internet.
-
 import { createHash } from "node:crypto";
 import {
   copyFileSync,
@@ -60,7 +55,6 @@ function sha256(path: string): string {
   return createHash("sha256").update(readFileSync(path)).digest("hex");
 }
 
-// Print a command and its output; answer its exit code.
 async function run(command: string): Promise<number> {
   process.stdout.write(`$ ${command}\n`);
   const result = await $`bash -c ${command}`
@@ -124,15 +118,9 @@ process.stdout.write(
 );
 await run("just export-index");
 const firstExport = join(xdg, "export-1.json");
-const organizationBefore = join(xdg, "organization-before.json");
 copyFileSync(exportFile, firstExport);
-copyFileSync(join(root, "organization.json"), organizationBefore);
 await run(`trash ${root}`);
 await run("just import-index");
-// Key order inside organization.json follows filing order, so both sides are sorted first.
-await run(
-  `diff <(jq -S . ${organizationBefore}) <(jq -S . ${root}/organization.json) && echo organization.json identical`,
-);
 await run("just rebuild-cache");
 await run("just export-index");
 await run(`diff ${firstExport} ${exportFile} && echo exports identical`);

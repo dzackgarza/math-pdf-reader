@@ -5,7 +5,7 @@ The database is `DATA/bucket.sqlite`, schema version 1. Contract types are those
 | Table | Key | Content | Rules |
 | --- | --- | --- | --- |
 | `preferences` | single row | the preferences object | created with the present defaults |
-| `collections` | `id` | position, name, parent, description, pin, Keep offline, creation time | the listing keeps the position order |
+| `collections` | `id` | position, name, parent, description, pin, Keep offline | the listing keeps the position order |
 | `saved_searches` | `id` | position, name, match, rules | deletion of a collection repairs the rules in the same transaction |
 | `filings` | `item` | `modified_at`, reading state, source check, source lineage | an absent row means no filing |
 | `filing_tags`, `filing_collections` | `item`, value | position | order kept; no duplicate; indexed by value |
@@ -17,7 +17,7 @@ The database is `DATA/bucket.sqlite`, schema version 1. Contract types are those
 | `removed_keys` | `item` | | a stored PDF and a removed key exclude each other after each reconciliation |
 | `catalog` | `item` | inode, size, modification time, original SHA-256, edition SHA-256, preferred-source lineage, the record read from the PDF or the reason that it is not readable | derived, except the row of a promoted paper whose PDF is gone, which the listing and `rebuild-catalog` keep; indexed by original SHA-256 and by the original key of the lineage |
 | `publications` | `item` | kind (removal, replacement, extraction), state (prepared, committed), private directory, detail of the kind | one unfinished operation for each paper |
-| `legacy_imports` | `file` | SHA-256, time | the files that the creating transaction read |
+| `legacy_imports` | `file` | SHA-256, time of the import | the files that the creating transaction read |
 
 Deletion of a filing deletes its tags, membership, notes, mirrors and Zotero record (`ON DELETE CASCADE` from `filings`). It does not touch `reading_sessions` or `activity`.
 
@@ -33,7 +33,7 @@ Deletion of a filing deletes its tags, membership, notes, mirrors and Zotero rec
 
 ## Publication protocol
 
-[Publication.tla](Publication.tla) models the states of a `publications` row, the file steps, a kill at each step and the recovery. `Publication.cfg` checks that after recovery the files and the records are both old or both new, that no private directory stays without a row, and that a foreign change to the PDF is not lost.
+[Publication.tla](Publication.tla) models the states of a `publications` row, the file steps, a kill at each step and the recovery. `Publication.cfg` checks that without an unfinished operation the files and the records are both old or both new, that the replaced bytes stay in place or go to the trash, that a key counts as removed only after its PDF is gone, and that each operation ends.
 
 ## Creation
 

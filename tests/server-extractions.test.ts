@@ -27,7 +27,7 @@ import {
 } from "../src/contract/extraction";
 import { ApiErrorSchema, ArxivSearchResponseSchema, LibraryPayloadSchema } from "../src/contract/library";
 import { closedPortUrl, EXTRACTIONS_MANIFEST, serveBucket } from "./bucket";
-import { captureBytes } from "./store";
+import { captureBytes, documentsIn } from "./store";
 import { SCRATCH_DATA_HOME } from "./preload";
 
 const config = loadAppConfig(CONFIG_PATH);
@@ -343,7 +343,7 @@ test("a successful run answers with the placed artifacts and their hashes", asyn
 
   expect(response.status).toBe(200);
   const outcome = ExtractionOutcomeSchema.parse(await response.json());
-  expect(readdirSync(root).sort()).toEqual(["lattices"]);
+  expect(documentsIn(root)).toEqual(["lattices"]);
   const markdown = readFileSync(join(root, "lattices", "lattices.md"));
   const pdf = readFileSync(join(root, "lattices", "lattices.pdf"));
   expect(outcome).toEqual({
@@ -399,7 +399,7 @@ test("a failing plugin answers 502 with its stderr and a rejected PDF answers 42
     violations: [{ limit: { kind: "max_pages", value: 5 }, observed: 10 }],
   });
 
-  expect(readdirSync(root)).toEqual(["lattices"]);
+  expect(documentsIn(root)).toEqual(["lattices"]);
 });
 
 test("a plugin restricted to arXiv is rejected before its command runs for another source", async () => {
@@ -423,7 +423,7 @@ test("a plugin restricted to arXiv is rejected before its command runs for anoth
       },
     ],
   });
-  expect(readdirSync(root)).toEqual(["lattices"]);
+  expect(documentsIn(root)).toEqual(["lattices"]);
 });
 
 test("a plugin past its time limit is killed with its children and answers 504 timed_out, placing nothing", async () => {
@@ -450,7 +450,7 @@ test("a plugin past its time limit is killed with its children and answers 504 t
   });
   expect(answeredAfter).toBeLessThan(3000);
   await Bun.sleep(3500 - answeredAfter);
-  expect(readdirSync(root)).toEqual(["lattices"]);
+  expect(documentsIn(root)).toEqual(["lattices"]);
 }, 15_000);
 
 test("unknown items and unknown plugins are not found", async () => {
@@ -674,7 +674,7 @@ test("a later run moves the whole previous extraction to the trash; a failed run
   });
 
   expect(later.status).toBe(200);
-  expect(readdirSync(root).sort()).toEqual(["lattices"]);
+  expect(documentsIn(root)).toEqual(["lattices"]);
   expect(readFileSync(join(root, "lattices", "lattices.md"), "utf8")).toBe(
     "# Extracted by the markdown mode\n",
   );
@@ -717,7 +717,7 @@ test("a plugin that exits 0 without writing extraction.md answers 502 plugin_con
   expect(ApiErrorSchema.parse(await response.json()).error.kind).toBe(
     "plugin_contract_broken",
   );
-  expect(readdirSync(root)).toEqual(["lattices"]);
+  expect(documentsIn(root)).toEqual(["lattices"]);
 });
 
 test("an extraction finishing after key reuse cannot publish into the replacement paper", async () => {
@@ -864,7 +864,7 @@ test("the server stores the arXiv provider's source archive as authoritative", a
         { method: "POST" },
       );
       expect(failed.status).toBe(502);
-      expect(readdirSync(root)).toEqual(["source"]);
+      expect(documentsIn(root)).toEqual(["source"]);
       expect((await app.request("/api/ai/text/source")).status).toBe(404);
       expect(existsSync(join(root, "source", "source.md"))).toBe(false);
     }
@@ -946,7 +946,7 @@ test("an arXiv provider without source artifacts cannot create an authoritative 
     expect(ApiErrorSchema.parse(await response.json()).error.kind).toBe(
       "plugin_contract_broken",
     );
-    expect(readdirSync(root)).toEqual(["lattices"]);
+    expect(documentsIn(root)).toEqual(["lattices"]);
   } finally {
     await checked.stop();
     await app.stop();

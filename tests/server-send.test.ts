@@ -15,7 +15,7 @@ import {
   type ZoteroRecord,
 } from "../src/contract/library";
 import { closedPortUrl, EXTRACTIONS_MANIFEST, serveBucket } from "./bucket";
-import { captureBytes, unfiled, writeOrganization } from "./store";
+import { captureBytes, recordZotero } from "./store";
 import { refusal, type ZoteroStub, zoteroStub } from "./zotero-stub";
 
 const lectureNotes = join(import.meta.dir, "fixtures/lecture-notes.pdf");
@@ -72,23 +72,6 @@ const SENT: ZoteroRecord = {
   method: "page_metadata",
   steps: [{ step: "fields" }, { step: "pdf", attachmentKey: "EFGH6789" }],
 };
-
-function recordSent(bucket: Bucket, key: string): void {
-  writeOrganization(bucket.root, {
-    version: 2,
-    collections: [],
-    savedSearches: [],
-    items: {
-      [key]: { ...unfiled({ captured_at: SENT.sentAt }), zotero: SENT },
-    },
-    activity: [],
-    preferences: {
-      outlineOnOpen: false,
-      theme: "system",
-      readerNightMode: false,
-    },
-  });
-}
 
 async function item(
   bucket: Bucket,
@@ -151,7 +134,7 @@ test("a send while Zotero is not running says to start Zotero and records no Zot
 test("a second send of an item already in Zotero is refused without contacting Zotero", async () => {
   const bucket = await emptyBucket();
   await capture(bucket, "lattices");
-  recordSent(bucket, "lattices");
+  recordZotero(bucket.root, "lattices", SENT);
   const before = await localPaper(bucket, "lattices");
 
   const response = await bucket.request("/api/items/lattices/zotero", {
@@ -170,7 +153,7 @@ test("a second send of an item already in Zotero is refused without contacting Z
 test("an extraction made after the send is owed to Zotero, and a later send goes to attach it", async () => {
   const bucket = await emptyBucket();
   await capture(bucket, "lattices");
-  recordSent(bucket, "lattices");
+  recordZotero(bucket.root, "lattices", SENT);
   writeFileSync(
     join(bucket.root, "lattices", "lattices.md"),
     "# Lattices and Quadratic Forms\n",
@@ -196,7 +179,7 @@ test("an extraction made after the send is owed to Zotero, and a later send goes
 test("a note added after the send is owed to Zotero, and a later send goes to add it", async () => {
   const bucket = await emptyBucket();
   await capture(bucket, "lattices");
-  recordSent(bucket, "lattices");
+  recordZotero(bucket.root, "lattices", SENT);
 
   await bucket.request("/api/items/lattices/notes", {
     method: "POST",
@@ -419,23 +402,7 @@ const STANDALONE: ZoteroRecord = {
 test("a standalone PDF in Zotero owes nothing more, and every send of it is refused", async () => {
   const bucket = await emptyBucket();
   await capture(bucket, "lattices");
-  writeOrganization(bucket.root, {
-    version: 2,
-    collections: [],
-    savedSearches: [],
-    items: {
-      lattices: {
-        ...unfiled({ captured_at: STANDALONE.sentAt }),
-        zotero: STANDALONE,
-      },
-    },
-    activity: [],
-    preferences: {
-      outlineOnOpen: false,
-      theme: "system",
-      readerNightMode: false,
-    },
-  });
+  recordZotero(bucket.root, "lattices", STANDALONE);
   writeFileSync(
     join(bucket.root, "lattices", "lattices.md"),
     "# Lattices and Quadratic Forms\n",

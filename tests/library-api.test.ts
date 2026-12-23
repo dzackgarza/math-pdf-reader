@@ -413,10 +413,9 @@ test("filing survives a server restart, and deleting the filing leaves every ite
   expect(pruned.collections).toEqual([]);
   expect(byId(pruned.items).get("lattices")?.collections).toEqual([]);
 
-  renameSync(
-    join(bucket.root, "organization.json"),
-    join(tmpdir(), `organization-${Date.now()}.json`),
-  );
+  const away = mkdtempSync(join(tmpdir(), "pdf-bucket-records-away-"));
+  for (const name of ["bucket.sqlite", "bucket.sqlite-wal", "bucket.sqlite-shm"])
+    renameSync(join(bucket.root, name), join(away, name));
   const unfiled = byId((await library(await open(bucket.root))).items);
   expect(unfiled.get("lattices")?.provenance).toEqual(lattices.provenance);
   expect(unfiled.get("lattices")?.tags).toEqual([]);
@@ -663,7 +662,7 @@ test("settings report the served root and its filing file", async () => {
 
   expect(settings).toEqual({
     root: bucket.root,
-    organizationFile: join(bucket.root, "organization.json"),
+    recordsFile: join(bucket.root, "bucket.sqlite"),
   });
 });
 

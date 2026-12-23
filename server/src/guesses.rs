@@ -1,5 +1,3 @@
-//! Metadata inference: one structured model command reads a stored PDF and its provenance, then
-//! the store records its required title, authors, and year inside the PDF.
 use std::time::Duration;
 
 use axum::extract::{Path, State};
@@ -11,7 +9,7 @@ use crate::contract::{
     from_json, ApiErrorErrorKind, GuessMetadataResponse, GuessMetadataResult, TitleSource,
 };
 use crate::error::{AppError, AppResult};
-use crate::state::{bucket_item, Shared};
+use crate::state::Shared;
 use crate::store::ResolvedMetadata;
 
 const INFERENCE_TIMEOUT: Duration = Duration::from_secs(600);
@@ -74,7 +72,7 @@ async fn guess(
             "{key} left the store while its metadata was guessed"
         ))
     })?;
-    let item = bucket_item(&refreshed, &state.organizations.read().await?)?;
+    let item = state.item(&refreshed)?;
     Ok(Json(GuessMetadataResponse {
         provider: result.provider,
         model: result.model,
