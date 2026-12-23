@@ -88,34 +88,34 @@ No new module is added.
 
 ## Current Architecture
 
-- **One manager (FR-001).** `Reader.tsx:253` renders one `PDFViewer`. `viewer.ts:258`
-  sets `tabBar: "never"` and `viewer.ts:277` starts with no documents. Every awake PDF is
-  one document in the one DocumentManagerPlugin (`documents.ts:142-146`).
+- **One manager (FR-001).** `Reader.tsx` renders one `PDFViewer`. `viewerConfig` in
+  `viewer.ts` sets `tabBar: "never"` and starts with no documents. Every awake PDF is
+  one document in the one DocumentManagerPlugin (`openLoaded` in `documents.ts`).
 - **Tab row (FR-003, FR-004).** `tabs.tsx` draws `ReaderProjection` from
   `Reader.tsx`. The projection is the host's `tabs`, one record for each PDF tab in tab order
   (data-model.md, Workspace Tab). Its `active` is `host.focus`, the PDF asked for last, not
-  `getActiveDocumentId()`. The Library tab is fixed first (`tabs.tsx:30`, `:68`).
-- **Sleep (FR-005, FR-009).** Past `AWAKE_READERS = 5` (`documents.ts:35`) the tab shown
+  `getActiveDocumentId()`. The Library tab is fixed first.
+- **Sleep (FR-005, FR-009).** Past `AWAKE_READERS = 5` (`documents.ts`) the tab shown
   longest ago settles its save and closes in the manager; its record keeps its
   `Position {pageNumber, x, y, zoom}`. Wake reopens it and
   `positions.ts` restores the place once the zoom gate opens. EmbedPDF 2.15.1 has no
   suspend.
-- **Navigation history (FR-002).** `Positions` (`documentStorage.ts:70`) follows the
-  PDF.js PDFHistory model. `viewer.ts:505` records a jump; `commands.ts:31`, `:79` step.
+- **Navigation history (FR-002).** `Positions` (`documentStorage.ts`) follows the
+  PDF.js PDFHistory model. `viewer.ts` records a jump; the back and forward commands of `commands.ts` step.
   EmbedPDF's history plugin is annotation undo, not navigation.
-- **Shortcut scope.** EmbedPDF's shortcuts listen on `document`. `Reader.tsx:138-155`
-  disables every shortcut category while the Library is shown. `tabs.tsx:204` adds
+- **Shortcut scope.** EmbedPDF's shortcuts listen on `document`. `Reader.tsx`
+  disables every shortcut category while the Library is shown. `tabs.tsx` adds
   capture-phase keys for tab stepping and close.
 - **URL (FR-006).** The standalone page writes `#page=N` (`reader/main.tsx`). In the
   library window `tabs.tsx` passes `onPage` to `Reader`, and `windowAddress.ts` writes
   `/read/<key>#page=N` while a PDF's tab shows and the library route while the Library
   shows (contracts/reader-control.md, Window address).
 - **Saves (FR-007).** `DocumentStorage` PUTs the exported bytes with `If-Match`
-  (`documentStorage.ts:154`); a 412 sets the conflict (`:171`), which `Reader.tsx:222-245`
+  (`documentStorage.ts`); a 412 sets the conflict, which `Reader.tsx`
   shows with "Save my copy over it" and "Discard my copy".
-- **Reading record (FR-008).** `documentStorage.ts:266-282` PUTs page, pages, zoom and edition
+- **Reading record (FR-008).** `documentStorage.ts` PUTs page, pages, zoom and edition
   to `/api/items/<key>/reading`.
-- **Reload (FR-009).** `/read/<key>` opens at the recorded page (`viewer.ts:59`). The
+- **Reload (FR-009).** `/read/<key>` opens at the recorded page (`viewer.ts`). The
   library window restores its tabs after a reload (contracts/reader-control.md, Window tabs
   across a reload).
 
