@@ -1,11 +1,4 @@
 #!/bin/sh
-# Extraction plugin for runner tests: `extractor.sh MODE PDF OUTPUT`.
-#   record    Markdown = its own arguments, one per line; artifacts/source.pdf = the PDF.
-#   markdown  Markdown only.
-#   misnamed  Markdown under the PDF's own name instead of extraction.md.
-#   fail      partial Markdown and artifacts, a message on stderr, exit 3.
-#   hang      sleeps 3 s, then writes Markdown and `hang-survived` beside the PDF: a run
-#             killed at its time limit leaves neither.
 set -eu
 mode=$1
 pdf=$2
@@ -26,6 +19,12 @@ markdown)
 	;;
 misnamed)
 	printf '# Extracted\n' >"$output/$(basename "$pdf" .pdf).md"
+	;;
+provider-keys)
+	for name in MISTRAL_API_KEY MINERU_API_KEY MINERU_API_TOKEN GEMINI_API_KEY; do
+		if printenv "$name" >/dev/null; then state=set; else state=unset; fi
+		printf '%s: %s\n' "$name" "$state"
+	done >"$output/extraction.md"
 	;;
 fail)
 	printf '# partial\n' >"$output/extraction.md"
