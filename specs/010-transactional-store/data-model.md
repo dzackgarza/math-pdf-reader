@@ -1,0 +1,40 @@
+# Data model: Transactional store
+
+The database is `DATA/bucket.sqlite`, schema version 1. Contract types are those of `src/contract/library.ts`; their schemas stay the validation of each JSON column and of the export.
+
+| Table | Key | Content | Rules |
+| --- | --- | --- | --- |
+| `preferences` | single row | the preferences object | created with the present defaults |
+| `collections` | `id` | position, name, parent, description, pin, Keep offline, creation time | the listing keeps the position order |
+| `saved_searches` | `id` | position, name, match, rules | deletion of a collection repairs the rules in the same transaction |
+| `filings` | `item` | `modified_at`, reading state, source check, source lineage | an absent row means no filing |
+| `filing_tags`, `filing_collections` | `item`, value | position | order kept; no duplicate; indexed by value |
+| `notes` | `id` | item, position, text, times | |
+| `mirrors` | `item`, `url` | position | |
+| `zotero_records` | `item` | the Zotero link and its steps | |
+| `activity` | sequence | the entry | only the newest entries that the contract limit permits stay |
+| `reading_sessions` | `id` | sequence, session with its paper snapshot | no reference to a paper; an update moves the session to the end |
+| `removed_keys` | `item` | | a stored PDF and a removed key exclude each other after each reconciliation |
+| `catalog` | `item` | inode, size, modification time, original SHA-256, edition SHA-256, preferred-source lineage, the record read from the PDF or the reason that it is not readable | derived; indexed by original SHA-256 and by the original key of the lineage |
+| `publications` | `item` | kind (removal, replacement, extraction), state (prepared, committed), private directory, detail of the kind | one unfinished operation for each paper |
+| `legacy_imports` | `file` | SHA-256, time | the files that the creating transaction read |
+
+Deletion of a filing deletes its tags, membership, notes, mirrors and Zotero record (`ON DELETE CASCADE` from `filings`). It does not touch `reading_sessions` or `activity`.
+
+## Authority
+
+| Datum | Authority | Rebuilt from |
+| --- | --- | --- |
+| Filing, sessions, removed keys | database | index export |
+| Provenance, original digest, lineage of a stored PDF | the PDF | |
+| Catalog | the PDFs | listing, one paper's read, `rebuild-catalog` |
+| Lineage of a promoted paper whose PDF is gone | the catalog row, which stays for a promoted paper | index export |
+| Extraction presence | the files in `KEY/` | |
+
+## Publication protocol
+
+[Publication.tla](Publication.tla) models the states of a `publications` row, the file steps, a kill at each step and the recovery. `Publication.cfg` checks that after recovery the files and the records are both old or both new, that no private directory stays without a row, and that a foreign change to the PDF is not lost.
+
+## Creation
+
+The creating transaction holds the schema, the imported records and the recovered operations. The sources are read and validated before the database file exists. A file with schema version 0 counts as not created. Each JSON original moves to `legacy-records/` after the commit; an original that is still in place at a later start and has the recorded digest is moved then.
