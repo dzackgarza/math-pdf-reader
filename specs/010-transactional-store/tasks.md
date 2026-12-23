@@ -1,5 +1,7 @@
 # Tasks for [Transactional store](https://github.com/dzackgarza/math-pdf-reader/issues/68)
 
+Units 1 to 5 go to `main` in one push. No unit is published alone.
+
 <!-- itree-task-document:v1:start -->
 ### Unit 1: T001
 Paths: server/src/organization.rs, tests/server-store.test.ts, tests/bucket.ts
@@ -12,8 +14,8 @@ Focused preparation: just test-prepare web
     goals = []
     description = "Add the gate PDF_BUCKET_TEST_RECORDS_CHANGED between the two record writes of OrganizationStore::prune and the red regression in tests/server-store.test.ts: start on a removed key with its filing and no PDF, kill at the gate, start again, capture the paper. (FR-002)"
     acceptance = "just test-file tests/server-store.test.ts \"an interrupted deletion does not change the key of the next capture\" fails because the capture gets another key."
-### Unit 2: T002, T003, T004, T005, T006
-Paths: server/**, Cargo.toml, Cargo.lock, src/contract/**, scripts/**, tests/**
+### Unit 2: T002, T003, T008, T004, T005, T006
+Paths: server/**, Cargo.toml, Cargo.lock, src/contract/**, scripts/**, tests/**, specs/010-transactional-store/**, justfile
 Focused preparation: just test-prepare web
 - [ ] T002 id = "T002"
     order = 1
@@ -29,18 +31,26 @@ Focused preparation: just test-prepare web
     requirements = []
     evidence = {"pending":"result of the acceptance"}
     goals = []
-    description = "Write each record change of organization.rs, sessions.rs, state.rs, export.rs, arxiv.rs, send.rs, library.rs, source_routes.rs, guesses.rs and ai.rs as row changes in one transaction. Delete OrganizationStore, FilingLock, the tombstone file and the JSON writers. (FR-002, FR-003, FR-008, FR-012, FR-013)"
+    description = "Write each record change of organization.rs, sessions.rs, state.rs, store.rs, export.rs, arxiv.rs, send.rs, library.rs, source_routes.rs, guesses.rs and ai.rs as row changes in one transaction. Delete OrganizationStore, FilingLock, the tombstone file and the JSON writers. (FR-002, FR-003, FR-008, FR-012, FR-013)"
     acceptance = "The test of T001 passes unchanged. The User Story 1 cases of tests/server-store.test.ts pass with a kill at each gate, and two processes that change one paper both keep their change."
-- [ ] T004 id = "T004"
+- [ ] T008 id = "T008"
     order = 3
-    prerequisites = ["T002"]
+    prerequisites = []
+    requirements = []
+    evidence = {"pending":"result of the acceptance"}
+    goals = []
+    description = "Write Publication.tla, Publication.cfg and the just recipe machine for the three file operations and their recovery. (FR-011)"
+    acceptance = "just machine passes, and it fails when a named step is broken once by hand."
+- [ ] T004 id = "T004"
+    order = 4
+    prerequisites = ["T002","T008"]
     requirements = []
     evidence = {"pending":"result of the acceptance"}
     goals = []
     description = "Give the deletion of a paper its publications row, its gates and its recovery at the next publication. (FR-011, FR-012)"
     acceptance = "The User Story 1 scenario 1 case passes with a kill at each gate of the deletion."
 - [ ] T005 id = "T005"
-    order = 4
+    order = 5
     prerequisites = ["T002"]
     requirements = []
     evidence = {"pending":"result of the acceptance"}
@@ -48,7 +58,7 @@ Focused preparation: just test-prepare web
     description = "Import the JSON records and the index export when the database is created, in server/src/legacy.rs, and move the originals to legacy-records/. (FR-006, FR-007)"
     acceptance = "The User Story 2 cases (except scenario 4 for replacements and extractions) and the User Story 3 cases of tests/server-store.test.ts pass."
 - [ ] T006 id = "T006"
-    order = 5
+    order = 6
     prerequisites = ["T003","T004","T005"]
     requirements = []
     evidence = {"pending":"result of the acceptance"}
@@ -59,27 +69,19 @@ Focused preparation: just test-prepare web
 Paths: server/**, tests/**
 Focused preparation: just test-prepare web
 - [ ] T007 id = "T007"
-    order = 6
+    order = 7
     prerequisites = ["T006"]
     requirements = []
     evidence = {"pending":"result of the acceptance"}
     goals = []
     description = "Keep the PDF catalog in the catalog table. Look up one paper by key or digest through an index, compare the directory listing on a miss and in the library listing, and add the command rebuild-catalog. Delete the read caches. (FR-004, FR-005, FR-012)"
-    acceptance = "The User Story 4 cases of tests/server-store.test.ts pass with the directories of the other papers unreadable during the lookup."
-### Unit 4: T008, T009
-Paths: server/**, tests/**, specs/010-transactional-store/**, justfile
+    acceptance = "The User Story 4 cases of tests/server-store.test.ts pass with the directories of the other papers unreadable during the lookup. The row of a promoted paper whose PDF is gone stays after a listing and after rebuild-catalog, and the next export lists the paper."
+### Unit 4: T009
+Paths: server/**, tests/**, specs/010-transactional-store/**
 Focused preparation: just test-prepare web
-- [ ] T008 id = "T008"
-    order = 7
-    prerequisites = ["T007"]
-    requirements = []
-    evidence = {"pending":"result of the acceptance"}
-    goals = []
-    description = "Write Publication.tla, Publication.cfg and the just recipe machine for the three file operations and their recovery. (FR-011)"
-    acceptance = "just machine passes, and it fails when a named step is broken once by hand."
 - [ ] T009 id = "T009"
     order = 8
-    prerequisites = ["T008"]
+    prerequisites = ["T007","T008"]
     requirements = []
     evidence = {"pending":"result of the acceptance"}
     goals = []
@@ -90,7 +92,7 @@ Paths: tests/**, README.md, ARCHITECTURE.md, docs/**, specs/**, server/**
 Focused preparation: just test-prepare web
 - [ ] T010 id = "T010"
     order = 9
-    prerequisites = ["T009"]
+    prerequisites = []
     requirements = []
     evidence = {"pending":"result of the acceptance"}
     goals = []
@@ -102,6 +104,6 @@ Focused preparation: just test-prepare web
     requirements = []
     evidence = {"pending":"result of the acceptance"}
     goals = []
-    description = "Correct README.md, ARCHITECTURE.md, docs and the specifications 002 and 006 where they name the JSON files as the store. (FR-012)"
+    description = "Correct README.md, ARCHITECTURE.md, docs and the specifications 002 and 006 where they name the JSON files as the store, and correct the restore text of README.md: a start without a database imports the export, and import-index is for another file. (FR-012)"
     acceptance = "No maintained document names organization.json, removed.json or reading-sessions.json as the store."
 <!-- itree-task-document:v1:end -->

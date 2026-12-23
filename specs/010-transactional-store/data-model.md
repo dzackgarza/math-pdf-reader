@@ -9,13 +9,13 @@ The database is `DATA/bucket.sqlite`, schema version 1. Contract types are those
 | `saved_searches` | `id` | position, name, match, rules | deletion of a collection repairs the rules in the same transaction |
 | `filings` | `item` | `modified_at`, reading state, source check, source lineage | an absent row means no filing |
 | `filing_tags`, `filing_collections` | `item`, value | position | order kept; no duplicate; indexed by value |
-| `notes` | `id` | item, position, text, times | |
-| `mirrors` | `item`, `url` | position | |
+| `notes` | `item`, position | id, text, times | order kept; the id is unique within its paper |
+| `mirrors` | `item`, `url` | position, source check | order kept |
 | `zotero_records` | `item` | the Zotero link and its steps | |
 | `activity` | sequence | the entry | only the newest entries that the contract limit permits stay |
 | `reading_sessions` | `id` | sequence, session with its paper snapshot | no reference to a paper; an update moves the session to the end |
 | `removed_keys` | `item` | | a stored PDF and a removed key exclude each other after each reconciliation |
-| `catalog` | `item` | inode, size, modification time, original SHA-256, edition SHA-256, preferred-source lineage, the record read from the PDF or the reason that it is not readable | derived; indexed by original SHA-256 and by the original key of the lineage |
+| `catalog` | `item` | inode, size, modification time, original SHA-256, edition SHA-256, preferred-source lineage, the record read from the PDF or the reason that it is not readable | derived, except the row of a promoted paper whose PDF is gone, which the listing and `rebuild-catalog` keep; indexed by original SHA-256 and by the original key of the lineage |
 | `publications` | `item` | kind (removal, replacement, extraction), state (prepared, committed), private directory, detail of the kind | one unfinished operation for each paper |
 | `legacy_imports` | `file` | SHA-256, time | the files that the creating transaction read |
 
