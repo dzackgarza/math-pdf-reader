@@ -664,24 +664,101 @@ async function sendPdfOnly(bucket: Bucket, key: string): Promise<Response> {
   return bucket.request(`/api/items/${key}/zotero/pdf-only`, { method: "POST" });
 }
 
+async function keepOffline(bucket: Bucket, key: string): Promise<void> {
+  const collection = await (
+    await json(bucket, "POST", "/api/collections", { name: "Offline shelf" })
+  ).json();
+  expect(
+    (await json(bucket, "PATCH", `/api/collections/${collection.id}`, { keepOffline: true }))
+      .status,
+  ).toBe(200);
+  expect(
+    (
+      await json(bucket, "POST", "/api/bulk/collections", {
+        keys: [key],
+        add: [collection.id],
+        remove: [],
+      })
+    ).status,
+  ).toBe(200);
+}
+
+const refusesCollectionName = ({ path }: { path: string }) =>
+  path.includes("/collections/LATT2345") ? new Response("Unavailable", { status: 503 }) : null;
+
 test("Send PDF Only retains the paper until the target collection can be named", async () => {
   const { bucket, zotero } = await stubbedBucket({ quota: "fail" });
   zotero.selection = { kind: "collection", key: "LATT2345", name: "Lattices" };
   await capture(bucket, "lattices");
-  zotero.refuse = ({ path }) =>
-    path.includes("/collections/LATT2345") ? new Response("Unavailable", { status: 503 }) : null;
-  expect(await errorKind(await sendPdfOnly(bucket, "lattices"))).toBe("zotero_failed");
+  const before = await localPaper(bucket, "lattices");
+  zotero.refuse = refusesCollectionName;
+
+  const failed = await sendPdfOnly(bucket, "lattices");
+
+  expect(failed.status).toBe(502);
+  expect(await errorKind(failed)).toBe("zotero_failed");
   expect(zotero.standalone).toHaveLength(1);
-  expect(await item(bucket, "lattices")).toBeDefined();
+  const attachmentKey = zotero.standalone[0]?.key ?? "";
+  await expectPaperKept(bucket, "lattices", before);
+  expect((await item(bucket, "lattices"))?.zotero).toEqual({
+    status: "sent",
+    record: {
+      itemKey: attachmentKey,
+      pendingCollectionKey: "LATT2345",
+      sentAt: expect.any(String),
+      method: "standalone_attachment",
+      steps: [{ step: "pdf", attachmentKey }],
+    },
+    pending: [],
+  });
+
   zotero.refuse = null;
   const response = await sendPdfOnly(bucket, "lattices");
+
   expect(response.status).toBe(200);
-  expect(SendResponseSchema.parse(await response.json())).toMatchObject({
-    itemKey: zotero.standalone[0]?.key,
-    target: { kind: "collection", collectionKey: "LATT2345", collectionName: "Lattices" },
+  expect(SendResponseSchema.parse(await response.json())).toEqual({
+    itemKey: attachmentKey,
+    created: false,
+    performed: [],
     kept: false,
+    target: { kind: "collection", collectionKey: "LATT2345", collectionName: "Lattices" },
   });
   expect(zotero.standalone).toHaveLength(1);
+  expect(await item(bucket, "lattices")).toBeUndefined();
+  expect((await bucket.request("/read/lattices")).status).toBe(404);
+});
+
+test("Send PDF Only of a paper that Keep offline holds owes nothing once the target collection is named", async () => {
+  const { bucket, zotero } = await stubbedBucket(undefined, { existingPaper: true });
+  await keepOffline(bucket, "lattices");
+  zotero.selection = { kind: "collection", key: "LATT2345", name: "Lattices" };
+  const before = await localPaper(bucket, "lattices");
+  zotero.refuse = refusesCollectionName;
+  expect(await errorKind(await sendPdfOnly(bucket, "lattices"))).toBe("zotero_failed");
+  const attachmentKey = zotero.standalone[0]?.key ?? "";
+
+  zotero.refuse = null;
+  const response = await sendPdfOnly(bucket, "lattices");
+
+  expect(SendResponseSchema.parse(await response.json())).toEqual({
+    itemKey: attachmentKey,
+    created: false,
+    performed: [],
+    kept: true,
+    target: { kind: "collection", collectionKey: "LATT2345", collectionName: "Lattices" },
+  });
+  expect(zotero.standalone).toHaveLength(1);
+  await expectPaperKept(bucket, "lattices", before);
+  expect((await item(bucket, "lattices"))?.zotero).toEqual({
+    status: "sent",
+    record: {
+      itemKey: attachmentKey,
+      sentAt: expect.any(String),
+      method: "standalone_attachment",
+      steps: [{ step: "pdf", attachmentKey }],
+    },
+    pending: [],
+  });
 });
 
 test("Send PDF Only names the collection selected in Zotero that holds the standalone PDF", async () => {
@@ -1033,6 +1110,50 @@ test("Send to Zotero and Extract attaches the downloaded arXiv source archive", 
   expect(sent.extractions).toEqual([]);
   const attached = zotero.requests.filter((request) => request.path === "/attach" && request.body?.file_name === "source.eprint");
   expect(attached.map((request) => request.body?.file_bytes_base64)).toEqual([Buffer.from(archive).toString("base64")]);
+}, 30_000);
+
+test("Send to Zotero and Extract attaches the arXiv source archive that its chain downloads", async () => {
+  const { bucket, zotero } = await stubbedBucket(
+    { source: "source" },
+    { arxivPlugin: "source", existingPaper: true },
+  );
+  await keepOffline(bucket, "lattices");
+  expect((await item(bucket, "lattices"))?.extraction).toEqual({ status: "none" });
+
+  const response = await bucket.request("/api/items/lattices/zotero/extracted", { method: "POST" });
+
+  expect(response.status).toBe(200);
+  const { send: sent, extractions } = SendAndExtractResponseSchema.parse(await response.json());
+  expect(extractions.map((outcome) => [outcome.plugin_id, outcome.status])).toEqual([
+    ["source", "succeeded"],
+  ]);
+  expect(sent.performed).toEqual(["fields", "pdf", "source"]);
+  const [pdf, source] = zotero.children(sent.itemKey);
+  expect(zotero.children(sent.itemKey).map((child) => child.data.filename)).toEqual([
+    "lattices.pdf",
+    "source.eprint",
+  ]);
+  const attached = zotero.requests.find(
+    (request) => request.path === "/attach" && request.body?.file_name === "source.eprint",
+  );
+  expect(attached?.body?.file_bytes_base64).toBe(
+    readFileSync(join(bucket.root, "lattices", "lattices.extraction", "source.eprint")).toString(
+      "base64",
+    ),
+  );
+  expect((await item(bucket, "lattices"))?.zotero).toMatchObject({
+    status: "sent",
+    record: {
+      itemKey: sent.itemKey,
+      steps: [
+        { step: "fields" },
+        { step: "pdf", attachmentKey: pdf?.key },
+        { step: "source", attachmentKey: source?.key },
+      ],
+    },
+    pending: [],
+  });
+  expect(zotero.items.size).toBe(1);
 }, 30_000);
 
 test("Send to Zotero and Extract reports source service failure before trying OCR", async () => {
