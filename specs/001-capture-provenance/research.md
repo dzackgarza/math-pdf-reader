@@ -54,11 +54,11 @@ the local server is the existing boundary shared by both browsers and the librar
 **Rationale:** The [xdg-activation protocol](https://wayland.app/protocols/xdg-activation-v1)
 lets a compositor refuse to activate a window, and the call that asks for the focus succeeds
 in both cases. After a capture the follower script therefore looks at whether the page gets the
-focus. If the page has no focus at any moment within three seconds, the library shows "The
+focus. If the page has no focus at any moment within three seconds, the reader pane shows "The
 reader opened, but Math PDF Reader could not focus its window. Click the window to focus it."
-The bound is an estimate. It covers a hidden window, which gets the focus only after the
-compositor maps it (`docs/m5.md`, Focus after show). Other desktops also tell the user of a
-refusal: [GNOME Shell](https://gitlab.gnome.org/GNOME/gnome-shell/-/blob/main/js/ui/windowAttentionHandler.js)
+When the call itself fails, the message also gives the reason of that failure. The bound is
+an estimate. It covers a hidden window, which gets the focus only after the compositor maps
+it (`docs/m5.md`, Focus after show). Other desktops also tell the user of a refusal: [GNOME Shell](https://gitlab.gnome.org/GNOME/gnome-shell/-/blob/main/js/ui/windowAttentionHandler.js)
 shows a notification, and
 [Windows](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-setforegroundwindow)
 flashes the taskbar button.
@@ -67,7 +67,8 @@ flashes the taskbar button.
 returns to the browser for the next paper would get a false report. The window's `focus` event
 was rejected because the assistant pane is a frame, and a frame takes that event;
 `document.hasFocus()` includes frames. The tray's Show item is not in the message, because it
-sends the request that the desktop just refused.
+sends the request that the desktop just refused. The library's own message area was rejected
+because it is invisible while a paper's tab is open, and a capture always opens one.
 
 ## Decision: Treat the recovery validation corpus as a named fixture module
 

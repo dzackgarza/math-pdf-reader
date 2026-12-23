@@ -179,7 +179,8 @@ bar, and the dialogs and palettes. The panels only draw that state.
 - A message (failure, shortfall, progress or notice) shows at the lower left of the library
   pane, never over the sidebar or the inspector. When the inspector overlays the pane on a
   narrow window, the message stops at the inspector's edge, so Open and Send to Zotero stay
-  usable while it shows.
+  usable while it shows. The report of a refused focus shows in the reader pane instead
+  (`src/web/tabs.tsx`), because a capture opens the paper's tab over the library.
 
 ### Library actions
 

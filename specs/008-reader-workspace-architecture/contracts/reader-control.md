@@ -119,7 +119,8 @@ and the library page and the reader page cannot use different keys.
   save. A PDF that cannot settle when put to sleep stays awake and is shown with its
   failure.
 - The desktop app's tray Quit (`desktop/src-tauri/src/follow-open-events.js`) sends
-  `pdf-bucket-quit`. The window hands it `settleAll()`; the app quits once that settles and
+  `pdf-bucket-quit`. The window hands `settleAll()` to `detail.waitUntil`, as a service
+  worker does with `ExtendableEvent.waitUntil`; the app quits once that settles and
   asks first when it rejects.
 
 ## Window address (`src/web/windowAddress.ts`), FR-006

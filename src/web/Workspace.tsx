@@ -267,19 +267,6 @@ export default function Workspace({
     });
   }, [api, context]);
 
-  useEffect(() => {
-    const reportFocusFailure = (event: Event) => {
-      const message = (event as CustomEvent<{ message?: unknown }>).detail?.message;
-      context.error(
-        typeof message === "string"
-          ? message
-          : "The reader opened, but Math PDF Reader could not focus its window. Use the tray Show action or click the window to focus it.",
-      );
-    };
-    window.addEventListener("pdf-bucket-focus-failed", reportFocusFailure);
-    return () => window.removeEventListener("pdf-bucket-focus-failed", reportFocusFailure);
-  }, [context]);
-
   const view = useMemo(() => tableView(payload, screen), [payload, screen]);
   const items = useMemo(
     () => (view === null ? [] : visibleItems(payload, view, search)),

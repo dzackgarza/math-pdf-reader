@@ -58,9 +58,10 @@ concern and is not encoded as a success or failure field in `open-reader`.
 
 For Wayland sessions, the desktop shell MUST catch failures from showing,
 unminimizing, or focusing the window and expose an actionable focus-failure
-status to the library UI. A focus failure MUST NOT turn an already stored
-capture into a capture failure. Other desktop sessions are outside this focus
-contract.
+status to the library UI. A window that does not get the focus after a capture
+is also a focus failure: the compositor can refuse the focus without an error. A
+focus failure MUST NOT turn an already stored capture into a capture failure.
+Other desktop sessions are outside this focus contract.
 
 ## Recovery endpoints
 

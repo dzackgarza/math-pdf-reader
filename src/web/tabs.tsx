@@ -7,6 +7,7 @@ import { AiPane, useAiPane } from "./AiPane";
 import { onBucketEvent } from "./bucketEvents";
 import ConfirmDialog, { type ConfirmRequest } from "./components/ConfirmDialog";
 import { MENU_ITEM, MENU_PANEL } from "./components/ItemContextMenu";
+import Toast from "./components/Toast";
 import { keybindings, matchesShortcut } from "./keyboardShortcuts";
 import { Reader } from "./reader/Reader";
 import type { ReaderControl, ReaderProjection, TabEntry } from "./reader/readerHost";
@@ -16,6 +17,7 @@ import { keepTabs, tabsToRestore } from "./windowTabs";
 
 declare global {
   interface WindowEventMap {
+    "pdf-bucket-focus-failed": CustomEvent<{ message: string }>;
     "pdf-bucket-quit": CustomEvent<{ waitUntil(settled: Promise<void>): void }>;
   }
 }
@@ -214,6 +216,15 @@ export function ReaderTabs({ children }: { children: ReactNode }) {
     return () => window.removeEventListener("pdf-bucket-quit", quitting);
   }, []);
 
+  const [focusFailure, setFocusFailure] = useState<string | null>(null);
+  useEffect(() => {
+    const failed = (event: WindowEventMap["pdf-bucket-focus-failed"]) => {
+      setFocusFailure(event.detail.message);
+    };
+    window.addEventListener("pdf-bucket-focus-failed", failed);
+    return () => window.removeEventListener("pdf-bucket-focus-failed", failed);
+  }, []);
+
   useEffect(() => {
     const stepping = (step: 1 | -1) => {
       const { projection: current, shown: from } = stateRef.current;
@@ -368,6 +379,13 @@ export function ReaderTabs({ children }: { children: ReactNode }) {
                 onControl={onControl}
                 onProjection={setProjection}
                 onPage={onPage}
+              />
+            )}
+            {focusFailure !== null && (
+              <Toast
+                toast={{ kind: "error", message: focusFailure }}
+                besideInspector={false}
+                onDismiss={() => setFocusFailure(null)}
               />
             )}
           </div>

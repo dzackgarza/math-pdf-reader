@@ -3,8 +3,8 @@
 ## Prerequisites
 
 - Bun, Rust, uv and the checkout's `.envrc` allowed with direnv.
-- For the window test: Weston, `/usr/bin/WebKitWebDriver`, and user namespaces
-  (`unshare -rn`).
+- For the window test: Weston, `xvfb-run` (the case that gives the window the focus),
+  `/usr/bin/WebKitWebDriver`, and user namespaces (`unshare -rn`).
 
 ## Automated checks
 
