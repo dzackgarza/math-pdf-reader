@@ -39,7 +39,7 @@ No violation.
 | `server/src/publication.rs` | new: the three operations and their recovery; `extraction_publication.rs` and the `clean_pending_*` and `missing_promotions` functions go |
 | `server/src/arxiv.rs`, `store.rs`, `layout.rs`, `library.rs`, `app.rs`, `ai.rs`, `export.rs`, `main.rs`, `lib.rs`, `send.rs`, `guesses.rs`, `source_routes.rs` | callers |
 | `specs/010-transactional-store/Publication.tla`, `.cfg`, `justfile` | the model and its recipe `machine` |
-| `src/contract/library.ts`, `src/web` | the settings field `organizationFile` becomes `recordsFile` |
+| `src/contract/library.ts` | the settings field `organizationFile` becomes `recordsFile` |
 
 ## Units
 
