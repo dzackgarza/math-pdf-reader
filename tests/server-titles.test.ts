@@ -11,6 +11,7 @@ import {
   ArxivSearchResponseSchema,
   FolderImportResponseSchema,
   LibraryPayloadSchema,
+  type RetrieveMetadataOutcome,
   RetrieveMetadataResponseSchema,
 } from "../src/contract/library";
 import {
@@ -315,7 +316,9 @@ function heldZotero(answer: string, status = 200) {
   };
 }
 
-test.each([
+test.each<
+  [reply: string, answer: string, status: number, ownOutcome: RetrieveMetadataOutcome["status"]]
+>([
   ["a resolved", resolvedArxiv, 200, "error"],
   ["an unidentified", unidentified, 422, "unidentified"],
 ])("%s Zotero reply for the old edition leaves a promoted paper's arXiv metadata in place", async (_reply, answer, status, ownOutcome) => {
