@@ -102,6 +102,10 @@ action. Inspect each paper directory when enrichment ends.
   captured PDF, its extraction, filing, and reading state intact.
 - The promotion test environment must use a deterministic arXiv-shaped local fixture
   boundary; production validation still permits only HTTPS arXiv hosts.
+- A run of the MinerU Precise provider can stop after the PDF arrived at MinerU and before
+  the provider received the answer. MinerU starts the extraction when the upload completes.
+- A run can stop before the PDF arrived, and the next run can start after the upload URL
+  expired (24 hours).
 - Generic full-document text dumps produced by PDF text libraries are not extraction
   providers and cannot satisfy the structured-extraction requirement.
 
@@ -175,6 +179,22 @@ action. Inspect each paper directory when enrichment ends.
   follows FR-003. It tries eligible OCR providers in configured order until one
   produces a complete extraction. If none qualifies or all fail, it shows the
   reason in the item's extraction panel.
+- **FR-021**: The MinerU Precise provider MUST send every request to MinerU through the
+  MinerU Python SDK. The provider command MUST NOT build a MinerU endpoint, header or
+  response envelope itself.
+- **FR-022**: The MinerU Precise provider MUST store the Submission Receipt of a chunk
+  before it sends the chunk. A later run on the same PDF MUST use that batch. It MUST
+  submit the chunk again only when MinerU reports the batch as failed, or when MinerU
+  reports that the batch waits for its file and the upload URL is refused as expired.
+- **FR-023**: The MinerU Precise provider MUST repeat only the upload to the same URL,
+  the batch query and the result download. It MUST NOT repeat a batch creation whose
+  answer was lost. It MUST report that the outcome is unknown and that no file was sent.
+- **FR-024**: The MinerU Precise provider MUST publish the joined `content_list.json` and
+  `layout.json` with all their fields and whole-document page indexes, and the images of
+  the result. It MUST keep the complete result of each finished chunk until every chunk
+  of the PDF is finished.
+- **FR-025**: A failed MinerU Precise run MUST name the page range and the reason of every
+  failed chunk. Its output MUST NOT contain an upload URL, a download URL or the token.
 
 ## Open Questions
 
@@ -183,6 +203,7 @@ action. Inspect each paper directory when enrichment ends.
   several candidates. No score threshold gates a candidate.
 
 ### Key Entities
+- **Submission Receipt**: The MinerU batch ID and upload URL of one chunk of one PDF.
 - **Extraction Job**: Requested provider operation and status.
 - **Structured Extraction**: Source-backed paper text and metadata.
 - **Source Candidate**: Ranked possible external version with confidence.
@@ -205,6 +226,9 @@ action. Inspect each paper directory when enrichment ends.
   promotion leaves the captured paper intact.
 - **SC-007**: 100% of capture and promotion tests with an available source or provider
   leave a complete extraction in the paper directory with no further user action.
+
+- **SC-008**: In 100% of the interruption tests of the MinerU Precise provider, the service
+  receives one submission for each chunk whose batch can still be used.
 
 ## Assumptions
 - The application may use paper title, authors, abstract, and provenance URL as

@@ -32,6 +32,19 @@ Represents source-backed output stored beside a PDF.
 For arXiv, the source artifact is the LaTeX source itself. For non-arXiv items, the
 provider must be a configured OCR or document-structure extractor.
 
+## Submission Receipt
+
+One chunk of one PDF at MinerU. It is in the user cache directory, under the SHA-256 of the
+PDF and the page range of the chunk. It is not part of the paper directory.
+
+| Field | Constraint |
+|---|---|
+| batch ID | Required; stored before the upload starts |
+| upload URL | Required; signed by MinerU, valid for 24 hours, never printed |
+
+FR-022 states when a receipt is replaced. A successful extraction of the whole PDF removes
+its receipts and results.
+
 ## Source Candidate
 
 One ranked arXiv discovery result.
