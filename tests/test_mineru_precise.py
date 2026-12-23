@@ -3,6 +3,7 @@ import json
 import os
 import re
 import signal
+import stat
 import subprocess
 import sys
 import threading
@@ -11,6 +12,7 @@ import zipfile
 from collections import Counter
 from collections.abc import Iterator
 from dataclasses import dataclass, field
+from datetime import UTC, datetime, timedelta
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Literal
@@ -333,6 +335,7 @@ def test_a_run_killed_before_its_upload_landed_uploads_to_that_batch(mineru: Min
 
     assert first.returncode == -signal.SIGKILL
     assert mineru.uploads == set()
+    assert [stat.S_IMODE(receipt.stat().st_mode) for receipt in cache.rglob("receipt.json")] == [0o600]
 
     second = run_plugin(mineru, tmp_path / "second", cache, TEN_PAGE_NOTES)
 
@@ -352,6 +355,26 @@ def test_a_batch_whose_upload_url_expired_unused_is_replaced_in_the_same_run(min
     assert second.returncode == 0, second.stderr
     assert mineru.upload_requests == ["batch-0", "batch-0", "batch-1"]
     assert len(mineru.submissions) == 2
+    assert mineru.uploads == {"batch-1"}
+
+
+def test_a_batch_whose_stored_url_expiry_has_passed_is_replaced_without_an_upload_to_it(mineru: MinerU, tmp_path: Path) -> None:
+    mineru.interruption = "killed before it lands"
+    cache = tmp_path / "cache"
+    started = datetime.now(UTC)
+    run_plugin(mineru, tmp_path / "first", cache, TEN_PAGE_NOTES)
+    ended = datetime.now(UTC)
+    [stored] = cache.rglob("receipt.json")
+    receipt = json.loads(stored.read_text())
+
+    assert "upload_url_expires" in receipt
+    assert started <= datetime.fromisoformat(receipt["upload_url_expires"]) - timedelta(hours=24) <= ended
+
+    stored.write_text(json.dumps({**receipt, "upload_url_expires": started.isoformat()}))
+    second = run_plugin(mineru, tmp_path / "second", cache, TEN_PAGE_NOTES)
+
+    assert second.returncode == 0, second.stderr
+    assert mineru.upload_requests == ["batch-0", "batch-1"]
     assert mineru.uploads == {"batch-1"}
 
 
