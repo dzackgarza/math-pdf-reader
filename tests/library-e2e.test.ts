@@ -1691,6 +1691,91 @@ test("past five PDF tabs the one shown longest ago sleeps, its PDF closed in the
   }
 }, 60_000);
 
+const openerAlert = (key: string) =>
+  page.evaluate(
+    (css) => document.querySelector(css)?.textContent ?? null,
+    `${readerOf(key)} [role="alert"]`,
+  );
+const holdPdf = async (key: string) => {
+  const held: HTTPRequest[] = [];
+  const hold = (request: HTTPRequest) => {
+    if (request.url().endsWith(`/pdf/${key}.pdf`)) {
+      held.push(request);
+      return;
+    }
+    void request.continue();
+  };
+  await page.setRequestInterception(true);
+  page.on("request", hold);
+  return {
+    asked: async (ordinal: number) => {
+      for (;;) {
+        const request = held[ordinal];
+        if (request !== undefined) {
+          return request;
+        }
+        await Bun.sleep(20);
+      }
+    },
+    end: async () => {
+      page.off("request", hold);
+      await page.setRequestInterception(false);
+    },
+  };
+};
+const failRequest = async (request: HTTPRequest) => {
+  await request.abort("failed");
+  await Bun.sleep(500);
+};
+
+test("a PDF request that fails after its tab was closed leaves the tab opened again for that PDF loading", async () => {
+  await openLibrary();
+  const pdf = await holdPdf("problems");
+  try {
+    await page.click(row("problems"), { count: 2 });
+    const closed = await pdf.asked(0);
+    await page.click(`${tab("problems")} button[aria-label^="Close"]`);
+    await page.waitForSelector(row("problems"), { visible: true });
+    expect(await openTabKeys()).toEqual([]);
+    await page.click(row("problems"), { count: 2 });
+    const current = await pdf.asked(1);
+
+    await failRequest(closed);
+    expect(await openerAlert("problems")).toBeNull();
+    await current.continue();
+    await shownReader("problems");
+    expect(await openTabKeys()).toEqual(["problems"]);
+    expect(await openerAlert("problems")).toBeNull();
+  } finally {
+    await pdf.end();
+  }
+}, 60_000);
+
+test("a PDF request that fails after its tab was closed leaves the PDF opened again readable, and a note written then is saved", async () => {
+  await openLibrary();
+  const pdf = await holdPdf("outlined");
+  try {
+    await page.click(row("outlined"), { count: 2 });
+    const closed = await pdf.asked(0);
+    await page.click(`${tab("outlined")} button[aria-label^="Close"]`);
+    await page.waitForSelector(row("outlined"), { visible: true });
+    await page.click(row("outlined"), { count: 2 });
+    await (await pdf.asked(1)).continue();
+    await shownReader("outlined");
+
+    await failRequest(closed);
+    expect(await openerAlert("outlined")).toBeNull();
+  } finally {
+    await pdf.end();
+  }
+  const note = `Written after the stale failure ${Date.now()}`;
+  await writeNote("outlined", note);
+  await page.click(`${tab("outlined")} button[aria-label^="Close"]`);
+  await page.waitForSelector(row("outlined"), { visible: true });
+  await page.goto(`${bucket.origin}/read/outlined`);
+  expect(await notesOnFirstPage("outlined")).toContain(note);
+}, 60_000);
+
 test("closing a PDF's tab right after a note is written saves the note into the PDF first", async () => {
   console.info("reader note-close test", { stage: "open-library" });
   await openLibrary();
