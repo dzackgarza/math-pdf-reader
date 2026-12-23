@@ -236,3 +236,12 @@ and repository QC.
 - [X] T077 [US4] Start enrichment from capture and from a successful promotion in the server so that T076 passes, with a failed enrichment visible on the item, per FR-020 and FR-003.
 - [X] T080 [US2] Exercise discovery with more than five valid feed entries and return every match, per FR-006.
 - [X] T079 [US3] Preserve unresolved references as written and keep the previous source when a subsequent request returns only a PDF.
+
+## Phase 12: MinerU Precise on the official SDK
+
+Issue [#67](https://github.com/dzackgarza/math-pdf-reader/issues/67). The regression of commit 6a927f5 comes first.
+
+- [X] T081 [US3] In `tests/test_mineru_precise.py`, make the expired-URL case expect one new batch in the same run, and add cases for a lost allocation answer, a refused token, and the images, page indexes and cached chunk of a two-chunk PDF. Run each to observe its state on the present client, per FR-022, FR-023, FR-024 and FR-025. See Submission Receipt in `data-model.md` for the batch ID and the upload URL.
+- [X] T082 [US3] In the `dzackgarza/MinerU-Ecosystem` fork, make `create_upload_batch` and `upload_file` public in `sdk/python/src/mineru/client.py`, with `submit` built on them, per FR-021 and FR-022. Prove the request order there with a local HTTP server.
+- [X] T083 [US3] Pin the fork commit in `pyproject.toml` and `uv.lock`, and replace the MinerU client in `src/pdfbucket_extractors/mineru_precise.py` with the SDK, per FR-021 to FR-025. Remove the statement that a submission is a paid job. Every case of `tests/test_mineru_precise.py` passes.
+- [X] T084 [US3] State the SDK, the receipt and the published images in `docs/m4.md`.

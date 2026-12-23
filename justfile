@@ -42,6 +42,11 @@ test-prepare target="server":
     if [[ "$target" == web ]]; then python3 scripts/test-runtime.py prepare server; fi
     python3 scripts/test-runtime.py prepare "$target"
 
+[doc("Prepare the Python, server and web assets that focused tests read. The workflow gates run it through prepare_focused.")]
+[private]
+_prepare-test:
+    @just test-prepare web
+
 [doc("Build the web bundle and desktop binary into dist/ and target/. The private `_provision-extensions` recipe builds the browser extensions.")]
 [private]
 build:

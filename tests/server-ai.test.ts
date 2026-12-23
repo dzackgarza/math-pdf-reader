@@ -25,10 +25,13 @@ import { recordMetadata } from "./store";
 
 const longNotes = join(import.meta.dir, "fixtures/long-notes.pdf");
 
+type PageLines = { page: number; first_line: number; last_line: number };
+
 function extraction(
   root: string,
   markdown: string,
   sourceKind: "document_structure" | "arxiv_latex" = "document_structure",
+  pages?: PageLines[],
 ) {
   const artifactDirectory = join(root, "long-notes", "long-notes.extraction");
   mkdirSync(artifactDirectory, { recursive: true });
@@ -37,6 +40,12 @@ function extraction(
     JSON.stringify({ sourceKind, authoritative: true }),
   );
   writeFileSync(join(root, "long-notes", "long-notes.md"), markdown);
+  if (pages !== undefined) {
+    writeFileSync(
+      join(artifactDirectory, "pages.json"),
+      JSON.stringify(pages),
+    );
+  }
   if (sourceKind === "arxiv_latex") {
     writeFileSync(join(artifactDirectory, "source.tex"), "\\section{Notes}\n");
     writeFileSync(
@@ -387,10 +396,66 @@ const anchoredExtraction = [
   "",
 ].join("\n");
 
+const anchoredPages: PageLines[] = [
+  { page: 1, first_line: 1, last_line: 6 },
+  { page: 2, first_line: 7, last_line: 12 },
+  { page: 3, first_line: 13, last_line: 16 },
+  { page: 4, first_line: 17, last_line: 19 },
+];
+
+test("a line of the paper that looks like a page anchor does not move the lines of the page", async () => {
+  const root = mkdtempSync(join(tmpdir(), "pdf-bucket-ai-"));
+  const app = await storedBucket("true", root);
+  const quoted = [
+    "<!-- page 1 -->",
+    "",
+    "The marker is",
+    "",
+    "<!-- page 2 -->",
+    "",
+    "on page one.",
+    "",
+    "<!-- page 2 -->",
+    "",
+    "Second page.",
+    "",
+  ].join("\n");
+  extraction(root, quoted, "document_structure", [
+    { page: 1, first_line: 1, last_line: 8 },
+    { page: 2, first_line: 9, last_line: 11 },
+  ]);
+  try {
+    expect((await readPage(app, 1)).status).toBe(200);
+    expect(await view(app)).toContain(
+      "Lines 1-8 of long-notes.md are the extraction of page 1.",
+    );
+    expect((await readPage(app, 2)).status).toBe(200);
+    expect(await view(app)).toContain(
+      "Lines 9-11 of long-notes.md are the extraction of page 2.",
+    );
+  } finally {
+    await app.stop();
+  }
+});
+
+test("a line that looks like a page anchor names no lines in an extraction without a page index", async () => {
+  const root = mkdtempSync(join(tmpdir(), "pdf-bucket-ai-"));
+  const app = await storedBucket("true", root);
+  extraction(root, "The marker is\n\n<!-- page 2 -->\n\non page one.\n");
+  try {
+    expect((await readPage(app, 2)).status).toBe(200);
+    const shown = await view(app);
+    expect(shown).toContain("No page-anchored extraction holds page 2.");
+    expect(shown).toContain("search hint");
+  } finally {
+    await app.stop();
+  }
+});
+
 test("the view names the lines of the displayed page, up to the next page anchor, and gives no hint", async () => {
   const root = mkdtempSync(join(tmpdir(), "pdf-bucket-ai-"));
   const app = await storedBucket("true", root);
-  extraction(root, anchoredExtraction);
+  extraction(root, anchoredExtraction, "document_structure", anchoredPages);
   try {
     expect((await readPage(app, 2)).status).toBe(200);
     const shown = await view(app);
@@ -407,7 +472,7 @@ test("the view names the lines of the displayed page, up to the next page anchor
 test("the view names the lines of the last page up to the end of the extraction", async () => {
   const root = mkdtempSync(join(tmpdir(), "pdf-bucket-ai-"));
   const app = await storedBucket("true", root);
-  extraction(root, anchoredExtraction);
+  extraction(root, anchoredExtraction, "document_structure", anchoredPages);
   try {
     expect((await readPage(app, 4)).status).toBe(200);
     const shown = await view(app);

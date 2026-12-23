@@ -33,10 +33,10 @@ the page changed. If that edition has since been replaced, the server returns
 `GET /api/ai/view/{key}` returns the recorded page for the assistant. The
 session's `reader-view` instruction entry carries the same text.
 
-When `<key>.md` holds the anchor `<!-- page N -->` of the recorded page N, the text
-holds `Lines A-B of <key>.md are the extraction of page N.`: A is the line of that
-anchor and B the last line before the next anchor, or the last line of the file
-(1-based). It then holds no search hint.
+When `<key>.md` exists and `<key>.extraction/pages.json` lists the recorded page N, the
+text holds `Lines A-B of <key>.md are the extraction of page N.`: A and B are the
+`first_line` and `last_line` of that entry (1-based). It then holds no search hint. A
+`pages.json` that is not the array of [FR-020](../spec.md) is an internal error.
 
 Otherwise it holds `No page-anchored extraction holds page N.`, then
 `PDF text search hint only (not authoritative source text):` with the first 500

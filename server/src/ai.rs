@@ -56,7 +56,8 @@ entry gives the displayed page. When the Markdown extraction has page anchors, t
 entry names the lines of the displayed page: read those lines. The line <!-- page N --> begins \
 the extraction of PDF page N. The line <!-- page N continues the last text paragraph before \
 this anchor --> after it means that the page begins inside the last text paragraph before its \
-anchor. Without an anchor for the page, the entry may contain a low-fidelity text-layer search \
+anchor. The text of the paper can hold such a line too: pages.json in the extraction directory \
+gives the first and last line of every page and decides. Without lines for the page, the entry may contain a low-fidelity text-layer search \
 hint. Use text from PyMuPDF, pdftotext or similar tools only to locate a passage; it is never a reading source. \
 Ground answers in the most faithful source that holds the passage, and use the PDF to check a \
 passage where a conversion lost information. If you cannot read the source, report the \
@@ -535,30 +536,26 @@ async fn open_session(
     }))
 }
 
-fn is_page_anchor(line: &str) -> bool {
-    line.strip_prefix("<!-- page ")
-        .and_then(|rest| rest.strip_suffix(" -->"))
-        .is_some_and(|number| {
-            !number.is_empty() && number.bytes().all(|byte| byte.is_ascii_digit())
-        })
+#[derive(Deserialize)]
+struct PageLines {
+    page: u32,
+    first_line: usize,
+    last_line: usize,
 }
 
-async fn page_lines(markdown: &FsPath, page: u32) -> AppResult<Option<(usize, usize)>> {
-    let text = match tokio::fs::read_to_string(markdown).await {
-        Ok(text) => text,
+async fn page_lines(root: &FsPath, key: &Key, page: u32) -> AppResult<Option<PageLines>> {
+    if !tokio::fs::try_exists(layout::markdown_path(root, key)).await? {
+        return Ok(None);
+    }
+    let path = layout::extraction_dir(root, key).join("pages.json");
+    let index = match tokio::fs::read(&path).await {
+        Ok(index) => index,
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
         Err(error) => return Err(error.into()),
     };
-    let anchor = format!("<!-- page {page} -->");
-    let lines: Vec<&str> = text.lines().collect();
-    let Some(start) = lines.iter().position(|line| *line == anchor) else {
-        return Ok(None);
-    };
-    let end = lines[start + 1..]
-        .iter()
-        .position(|line| is_page_anchor(line))
-        .map_or(lines.len(), |offset| start + 1 + offset);
-    Ok(Some((start + 1, end)))
+    let entries: Vec<PageLines> = serde_json::from_slice(&index)
+        .map_err(|error| AppError::internal(format!("{}: {error}", path.display())))?;
+    Ok(entries.into_iter().find(|entry| entry.page == page))
 }
 
 async fn shown(state: &Shared, key: &str) -> AppResult<Option<(u32, String)>> {
@@ -580,10 +577,14 @@ async fn shown(state: &Shared, key: &str) -> AppResult<Option<(u32, String)>> {
         viewed_at.as_str()
     );
     let parsed = Key::parse(key).expect("an indexed key is a key");
-    let markdown = layout::markdown_path(&state.ai.data_root, &parsed);
-    if let Some((first, last)) = page_lines(&markdown, page).await? {
+    if let Some(PageLines {
+        first_line,
+        last_line,
+        ..
+    }) = page_lines(&state.ai.data_root, &parsed, page).await?
+    {
         sentences.push_str(&format!(
-            " Lines {first}-{last} of {key}.md are the extraction of page {page}."
+            " Lines {first_line}-{last_line} of {key}.md are the extraction of page {page}."
         ));
         return Ok(Some((page, sentences)));
     }

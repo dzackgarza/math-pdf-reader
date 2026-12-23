@@ -39,3 +39,7 @@ scenarios 2, 5 and 6; FR-019 is checked by T102. SC-007 and SC-008 measure them.
 edge cases name cross-page paragraphs, pages that begin with a figure, pages without
 body blocks and Markdown without anchors; User Story 4, scenario 4 covers chunked
 PDFs.
+
+Revision 2026-12-23 (exact pages, complete pages and images): FR-020 has User Story 2,
+scenario 6; FR-021 and FR-022 have User Story 4, scenarios 7 and 8. SC-007 to SC-010
+measure them.
