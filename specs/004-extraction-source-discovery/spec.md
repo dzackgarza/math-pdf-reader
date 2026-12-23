@@ -184,14 +184,18 @@ action. Inspect each paper directory when enrichment ends.
   response envelope itself.
 - **FR-022**: The MinerU Precise provider MUST store the Submission Receipt of a chunk
   before it sends the chunk. A later run on the same PDF MUST use that batch. It MUST
-  submit the chunk again only when MinerU reports the batch as failed, or when MinerU
-  reports that the batch waits for its file and the upload URL is refused as expired.
+  submit the chunk again in only two cases. When MinerU reports the batch as failed, the run
+  reports the failure and a later run submits the chunk again. When MinerU reports that the
+  batch waits for its file and the upload URL is refused as expired, the same run submits it
+  again. A batch that is not finished within the time limit is reported as still running,
+  and a later run queries it again.
 - **FR-023**: The MinerU Precise provider MUST repeat only the upload to the same URL,
-  the batch query and the result download. It MUST NOT repeat a batch creation whose
-  answer was lost. It MUST report that the outcome is unknown and that no file was sent.
+  the batch query and the result download. A run MUST NOT repeat a batch creation
+  whose answer was lost. It MUST report that the outcome is unknown and that no file was
+  sent. A later run creates a new batch.
 - **FR-024**: The MinerU Precise provider MUST publish the joined `content_list.json` and
   `layout.json` with all their fields and whole-document page indexes, and the images of
-  the result. It MUST keep the complete result of each finished chunk until every chunk
+  the result as `artifacts/images/NAME`, beside `content_list.json`. It MUST keep the complete result of each finished chunk until every chunk
   of the PDF is finished.
 - **FR-025**: A failed MinerU Precise run MUST name the page range and the reason of every
   failed chunk. Its output MUST NOT contain an upload URL, a download URL or the token.
