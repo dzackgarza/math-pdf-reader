@@ -23,6 +23,7 @@ import {
   type ReaderControl,
   type ReaderHost,
   type SleepingTab,
+  type TabState,
   tabOf,
 } from "./readerHost";
 
@@ -108,7 +109,6 @@ function closeDocument({ host, caps, changed }: Context, key: string) {
     .documents.closeDocument(key)
     .toPromise()
     .catch((error: Error) => {
-      console.error(`Close the PDF ${key}: ${error.message}`);
       const waiting = tabOf(host, key);
       if (waiting?.state.status === "loading") {
         waiting.state = {
@@ -118,7 +118,42 @@ function closeDocument({ host, caps, changed }: Context, key: string) {
         };
         changed();
       }
+      throw new Error(`Close the PDF ${key}: ${error.message}`, { cause: error });
     });
+}
+
+function shownAfter(host: ReaderHost, tab: PaperTab): PaperTab | undefined {
+  const others = host.tabs.filter((other) => other !== tab);
+  return host.focus === tab.key
+    ? others[Math.min(host.tabs.indexOf(tab), others.length - 1)]
+    : others.find((other) => other.key === host.focus);
+}
+
+function documentHeld(documents: Capabilities["documents"], key: string, state: TabState): boolean {
+  return state.status === "open"
+    ? state.opening.documentLoaded
+    : documents.getDocumentState(key)?.status === "error";
+}
+
+function releaseDocument(
+  context: Context,
+  key: string,
+  state: TabState,
+  next: PaperTab | undefined,
+) {
+  if (state.status !== "open" && state.status !== "failed") {
+    return;
+  }
+  const { documents } = context.caps();
+  if (state.status === "open") {
+    state.storage.dispose();
+  }
+  if (next?.state.status === "open") {
+    documents.setActiveDocument(next.key);
+  }
+  if (documentHeld(documents, key, state)) {
+    closeDocument(context, key);
+  }
 }
 
 function placeAmongDocuments(host: ReaderHost, order: string[], tab: PaperTab): number {
@@ -305,40 +340,20 @@ export function useDocuments(context: Context) {
   const leave = useCallback(
     (tab: PaperTab, sleeping: SleepingTab | null) => {
       const { key, state } = tab;
-      const index = host.tabs.indexOf(tab);
-      const others = host.tabs.filter((other) => other !== tab);
-      const next =
-        host.focus === key
-          ? others[Math.min(index, others.length - 1)]
-          : others.find((other) => other.key === host.focus);
+      const next = shownAfter(host, tab);
       if (sleeping === null) {
-        host.tabs = others;
+        host.tabs = host.tabs.filter((other) => other !== tab);
       } else {
         tab.state = sleeping;
       }
       host.focus = next === undefined ? null : next.key;
-      if (state.status === "open" || state.status === "failed") {
-        const { documents } = caps();
-        if (state.status === "open") {
-          state.storage.dispose();
-        }
-        if (next?.state.status === "open") {
-          documents.setActiveDocument(next.key);
-        }
-        if (
-          state.status === "open"
-            ? state.opening.documentLoaded
-            : documents.getDocumentState(key)?.status === "error"
-        ) {
-          closeDocument(context, key);
-        }
-      }
+      releaseDocument(context, key, state, next);
       changed();
       if (next?.state.status === "sleeping") {
         show(next, null);
       }
     },
-    [host, caps, changed, show],
+    [host, changed, show, context],
   );
 
   const placeKept = useCallback(
