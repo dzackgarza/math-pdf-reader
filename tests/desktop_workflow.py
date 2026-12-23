@@ -321,7 +321,6 @@ def watch(driver: webdriver.WebKitGTK) -> None:
         if (args[1]?.method === 'PUT' && String(args[0]).endsWith('/pdf')) window.__saves.push([String(args[0]), response.status]);
         return response;
       };
-      // A ResizeObserver loop is reported as an error event that carries no thrown value.
       window.addEventListener('error', (e) => { if (e.error !== null) window.__errors.push(String(e.message)); });
       window.addEventListener('unhandledrejection', (e) => window.__errors.push(String(e.reason)));
     """)
@@ -1677,6 +1676,24 @@ def test_a_failure_the_reader_shows_is_in_the_app_log(
     shown = alert.text.removeprefix("The PDF could not be opened: ")
     assert shown != ""
     wait_for_logged(app, tmp_path, shown)
+
+
+def test_a_start_failure_the_window_shows_is_in_the_app_log(
+    data_home: Path, tmp_path: Path
+) -> None:
+    """A file in place of the library folder stops the start: the window shows the cause, and the
+    run's log holds it."""
+    (data_home / "pdf-bucket").write_text("not a folder")
+    with ExitStack() as stack:
+        driver = open_window(stack, data_home, tmp_path)
+        WebDriverWait(driver, 60).until(
+            lambda d: d.execute_script(
+                "return !document.getElementById('failure').hidden"
+            )
+        )
+        shown = driver.find_element(By.ID, "report").text
+        assert shown != ""
+        wait_for_logged(driver, tmp_path, shown)
 
 
 def port_holders(port: int) -> str:

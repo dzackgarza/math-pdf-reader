@@ -2004,6 +2004,26 @@ test("the status bar shows Zotero's state; a capture's reader opened before Retr
   }
 });
 
+test("a failure that a notice of the library shows is an error on the page's console", async () => {
+  const errors: string[] = [];
+  page.on("console", (message) => {
+    if (message.type() === "error") errors.push(message.text());
+  });
+  await openRoot();
+  const form = new FormData();
+  form.set("pdf", new File([fixture("linked-notes.pdf")], "linked-notes.pdf"));
+  form.set("pdf_url", published("/~author/linked-notes.pdf"));
+  form.set("title_hint", "Linked notes");
+  const captured = await fetch(`${bucket.origin}/capture-bytes`, { method: "POST", body: form });
+  expect(captured.status).toBe(200);
+  const { key } = CaptureResponseSchema.parse(await captured.json());
+  const shown = await page.waitForSelector(
+    `[role="alert"] span::-p-text(Retrieve metadata for ${key}: )`,
+  );
+  if (shown === null) throw new Error("the library shows no notice");
+  expect(errors).toContain(await shown.evaluate((element) => element.textContent));
+});
+
 test("a PDF that asks for its outline opens with the outline closed, unless the setting opens it", async () => {
   const outlineShown = (css: string) => {
     const viewer = document.querySelector(css);

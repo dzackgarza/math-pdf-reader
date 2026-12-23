@@ -242,9 +242,15 @@ export default function Workspace({
       },
       confirm: setConfirmRequest,
       fail,
-      error: (message) => setToast({ kind: "error", message }),
+      error: (message) => {
+        console.error(message);
+        setToast({ kind: "error", message });
+      },
       progress: (message) => setToast({ kind: "progress", message }),
-      report: (message) => setToast({ kind: "shortfall", message }),
+      report: (message) => {
+        console.error(message);
+        setToast({ kind: "shortfall", message });
+      },
       notify: (message) => setToast({ kind: "notice", message }),
     }),
     [api, tabs.closeReader, navigate, fail],
