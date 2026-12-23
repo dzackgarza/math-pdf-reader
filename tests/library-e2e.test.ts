@@ -1326,6 +1326,32 @@ test("a link in the PDF to another page is a jump that back returns from, to the
   expect(deleted.ok).toBe(true);
 });
 
+test("a scroll that follows a jump shows the number of the page it reaches", async () => {
+  await page.goto(`${bucket.origin}/read/outlined`);
+  await readerLoaded("outlined");
+  await scrollSettled("outlined");
+  await page.evaluate(async (css) => {
+    const registry = await document.querySelector<EmbedPdfContainer>(css)?.registry;
+    const scroll = registry?.getPlugin<ScrollPlugin>("scroll")?.provides();
+    const viewport = registry?.getPlugin<ViewportPlugin>("viewport")?.provides();
+    if (scroll === undefined || viewport === undefined) {
+      throw new Error(`${css} has no scroll or viewport plugin`);
+    }
+    scroll.scrollToPage({ pageNumber: 3, behavior: "smooth" });
+    while (!scroll.getMetrics().visiblePages.includes(3)) {
+      await new Promise((resolve) => requestAnimationFrame(resolve));
+    }
+    viewport.scrollTo({ x: 0, y: 0, behavior: "instant" });
+    while (viewport.getMetrics().scrollTop !== 0) {
+      await new Promise((resolve) => requestAnimationFrame(resolve));
+    }
+  }, viewerOf("outlined"));
+  await scrollSettled("outlined");
+  expect(
+    await page.$eval(pageInput("outlined"), (input) => (input as HTMLInputElement).value),
+  ).toBe("1");
+});
+
 test("the reader draws a font the PDF does not embed with a fallback font the bucket serves", async () => {
   const form = new FormData();
   form.set("pdf", new File([fixture("japanese-text.pdf")], "japanese.pdf"));
