@@ -63,8 +63,9 @@ impl Directories<'_> {
     fn stored(&self, path: PathBuf) -> AppResult<Classified<Stored>> {
         let name = path
             .file_name()
-            .map(|name| name.to_string_lossy().into_owned())
-            .unwrap_or_default();
+            .expect("a stored PDF has a file name")
+            .to_string_lossy()
+            .into_owned();
         let signature = Signature::of(&fs::metadata(&path)?);
         let sha256 = sha256(&fs::read(&path)?);
         let read = Handle::current()
