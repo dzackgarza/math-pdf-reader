@@ -67,6 +67,31 @@ its arXiv provenance and the captured provenance as historical lineage.
 in the library. Replacing only the PDF would strand an extraction from the old source.
 The old PDF remains intact when validation, fetch, or publication fails.
 
+## Decision: Identify a single source file by arXiv's own TeX marks
+
+**Rationale**: arXiv documents a source as "either a gzipped TeX file, or a gzipped tar file"
+([view help](https://info.arxiv.org/help/view.html)). The file has no name or type, so its
+content decides. arXiv's classifier
+([file_type.py](https://github.com/arXiv/arxiv-filemanager/blob/dfb71a40125324b1c1f4eb865c84cd9d2e512e6c/filemanager/process/check/file_type.py))
+reads the content for a fixed set of TeX commands and tells HTML and PostScript apart from
+TeX. The source command uses those marks. A file with none of them, or with a NUL byte, is
+not TeX.
+
+**Alternatives considered**: A list of known bad replies accepts the next unknown one.
+Compilation needs a TeX installation and fails for old papers with valid source.
+
+## Decision: Compare the edition before metadata is written
+
+**Rationale**: A Zotero lookup can last longer than a promotion. The store compares the
+provenance for which the metadata was looked up with the current one, under the lock that
+the replacement also takes, as it does when it publishes an extraction. This is the
+conditional write of [RFC 9110, 13.1.1](https://www.rfc-editor.org/rfc/rfc9110#section-13.1.1),
+with the edition as validator.
+
+**Alternatives considered**: The SHA-256 of the file changes with each annotation save, so
+it would discard valid metadata. Cancelling the lookup at promotion still leaves the time
+between its answer and its write.
+
 ## Decision: Require server-side validation of promotion candidates
 
 **Rationale**: The browser is not trusted to preserve the search response. The server must

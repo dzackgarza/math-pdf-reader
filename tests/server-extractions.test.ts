@@ -162,6 +162,59 @@ test("capture uses OCR only when arXiv source is absent", async () => {
   }
 }, 30_000);
 
+test("a malformed arXiv source is a visible failure that starts no OCR and keeps the last complete source", async () => {
+  const complete = gzipSync(Buffer.from("\\documentclass{article}\\begin{document}Complete source.\\end{document}"));
+  const webPage = gzipSync(Buffer.from("<html><body>Try again later.</body></html>"));
+  let published = webPage;
+  const publisher = Bun.serve({ hostname: "127.0.0.1", port: 0, fetch: () => new Response(new Uint8Array(published)) });
+  const root = mkdtempSync(join(tmpdir(), "pdf-malformed-source-"));
+  const manifestPath = join(mkdtempSync(join(tmpdir(), "pdf-malformed-manifest-")), "extractions.json");
+  const pdf = { kind: "pdf", id: "pdf", label: "PDF", limits: [] };
+  writeFileSync(manifestPath, JSON.stringify({ plugins: [
+    { id: "source", name: "arXiv source", source_kind: "arxiv_latex", authoritative: true, command: ["pdfbucket-arxiv-source", "$pdf", "$output", publisher.url.origin], accepted_inputs: [{ ...pdf, limits: [{ kind: "source", value: "arxiv" }] }] },
+    { id: "ocr", name: "OCR", source_kind: "document_structure", authoritative: true, command: ["sh", extractor, "markdown", "$pdf", "$output"], accepted_inputs: [pdf] },
+  ] }));
+  const app = await serveBucket({
+    root,
+    zoteroUrl: closedPortUrl(),
+    extractionsManifest: manifestPath,
+    config: { ...config, plugins: { ...config.plugins, send_extraction_chain: ["source", "ocr"] } },
+  });
+  const paper = async () => {
+    const { items } = LibraryPayloadSchema.parse(await (await app.request("/api/library")).json());
+    const found = items.find((item) => item.id === "paper");
+    if (found === undefined) throw new Error("the library lists no captured paper");
+    return found;
+  };
+  const extract = () => app.request("/api/items/paper/extractions/source", { method: "POST" });
+  try {
+    const form = new FormData();
+    form.set("pdf", new File([readFileSync(fixture)], "paper.pdf", { type: "application/pdf" }));
+    form.set("pdf_url", "https://arxiv.org/pdf/2301.01234v1");
+    form.set("title_hint", "Malformed source fixture");
+    expect((await app.request("/capture-bytes", { method: "POST", body: form })).status).toBe(200);
+    const deadline = Date.now() + 8000;
+    while (!(await paper()).enrichmentFailure && Date.now() < deadline) await Bun.sleep(50);
+    const refused = await paper();
+    expect(refused.extraction.status).toBe("none");
+    expect(refused.enrichmentFailure).toContain("arXiv");
+    expect(readdirSync(join(root, "paper")).sort()).toEqual([".enrichment-error", "paper.pdf"]);
+
+    published = complete;
+    expect((await extract()).status).toBe(200);
+    published = webPage;
+    expect((await extract()).status).toBe(502);
+    expect(readFileSync(join(root, "paper", "paper.extraction/source.eprint"))).toEqual(complete);
+    expect(readFileSync(join(root, "paper", "paper.extraction/source/main.tex"), "utf8")).toContain("Complete source.");
+    expect(existsSync(join(root, "paper", "paper.md"))).toBe(false);
+    const served = await app.request("/pdf/paper.pdf");
+    expect(new Uint8Array(await served.arrayBuffer())).toEqual(new Uint8Array(readFileSync(join(root, "paper", "paper.pdf"))));
+  } finally {
+    await app.stop();
+    publisher.stop(true);
+  }
+}, 30_000);
+
 function sha256(bytes: Uint8Array): string {
   return createHash("sha256").update(bytes).digest("hex");
 }
