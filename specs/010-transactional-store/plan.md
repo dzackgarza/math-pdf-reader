@@ -37,8 +37,9 @@ No violation.
 | `server/src/organization.rs`, `sessions.rs`, `state.rs` | record functions on a transaction; `OrganizationStore`, `FilingLock` and the JSON writers go |
 | `server/src/index.rs` | the catalog; the caches and the scan for each lookup go |
 | `server/src/publication.rs` | new: the three operations and their recovery; `extraction_publication.rs` and the `clean_pending_*` and `missing_promotions` functions go |
-| `server/src/store.rs`, `layout.rs`, `library.rs`, `app.rs`, `ai.rs`, `export.rs`, `main.rs`, `lib.rs`, `send.rs`, `guesses.rs`, `source_routes.rs` | callers |
+| `server/src/arxiv.rs`, `store.rs`, `layout.rs`, `library.rs`, `app.rs`, `ai.rs`, `export.rs`, `main.rs`, `lib.rs`, `send.rs`, `guesses.rs`, `source_routes.rs` | callers |
 | `specs/010-transactional-store/Publication.tla`, `.cfg`, `justfile` | the model and its recipe `machine` |
+| `src/contract/library.ts`, `src/web` | the settings field `organizationFile` becomes `recordsFile` |
 
 ## Units
 
@@ -58,10 +59,10 @@ Each consumer seeds records through the public interface, or through JSON files 
 
 | Consumer | Dependency | Unit |
 | --- | --- | --- |
-| `tests/store.ts` helpers and their callers in `tests/index-export.test.ts`, `tests/library-api.test.ts`, `tests/server-send.test.ts`, `tests/server-sources.test.ts`, `tests/library-e2e.test.ts` | read or write `organization.json` | 2 |
+| `tests/store.ts` helpers and their callers in `tests/index-export.test.ts`, `tests/library-api.test.ts`, `tests/server-send.test.ts`, `tests/server-sources.test.ts`, `tests/library-e2e.test.ts` | read or write `organization.json`, `reading-sessions.json` or `removed.json` | 2 |
 | `tests/cache-evidence.ts`, `scripts/library_screenshots.py` | write `organization.json` | 2 |
 | `tests/server-capture.test.ts`, `tests/server-extractions.test.ts`, `tests/server-status.test.ts` | exact listing of the data root; the listing leaves out the three database files | 2 |
-| `tests/server-sources.test.ts`, the case that replaces `organization.json` with a directory | failure of the record change after a file change; the new injection is a gate that fails the record transaction | 2 |
+| `tests/server-sources.test.ts`, the case that replaces `organization.json` with a directory | failure of the filing read before a promotion changes files; the new injection renames the `filings` table through a second connection during the request, and the assertions stay | 2 |
 | `tests/server-sources.test.ts`, the cases that name `.promotion-*`, `.replacement-*` or `.linked-retired-*` | hidden-directory state | 4 |
 
 `origin/main` is merged at each unit boundary. The focused tests of the merged files run again.
