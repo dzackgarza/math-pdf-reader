@@ -23,9 +23,7 @@ export const MessagesSchema = z.object({
     z.object({
       finish: z.string().optional(),
       error: RecordedErrorSchema.optional(),
-      retry: z
-        .object({ attempt: z.number(), error: RecordedErrorSchema })
-        .optional(),
+      retry: z.object({ attempt: z.number(), error: RecordedErrorSchema }).optional(),
       content: z.array(
         z
           .object({
@@ -35,9 +33,7 @@ export const MessagesSchema = z.object({
             state: z
               .object({
                 status: z.string(),
-                content: z
-                  .array(z.object({ text: z.string().optional() }))
-                  .optional(),
+                content: z.array(z.object({ text: z.string().optional() })).optional(),
               })
               .passthrough()
               .optional(),
@@ -60,10 +56,7 @@ export function freePort(): number {
 
 export function assistantClient(indexExport: string, pairUrl: string) {
   const origin = new URL(pairUrl).origin;
-  const password = readFileSync(
-    join(dirname(indexExport), "ai/password"),
-    "utf8",
-  ).trim();
+  const password = readFileSync(join(dirname(indexExport), "ai/password"), "utf8").trim();
   const authorization = `Basic ${Buffer.from(`opencode:${password}`).toString("base64")}`;
   return (path: string, init?: RequestInit) =>
     fetch(`${origin}${path}`, {
@@ -77,22 +70,16 @@ export async function askAssistant(
   chat: string,
   text: string,
 ) {
-  const prompt = await assistantRequest(
-    `/api/session/${chat}/prompt`,
-    {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ text }),
-    },
-  );
+  const prompt = await assistantRequest(`/api/session/${chat}/prompt`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ text }),
+  });
   expect(prompt.status).toBe(200);
-  const waited = await assistantRequest(
-    `/api/experimental/session/${chat}/wait`,
-    {
-      method: "POST",
-      signal: AbortSignal.timeout(300_000),
-    },
-  );
+  const waited = await assistantRequest(`/api/experimental/session/${chat}/wait`, {
+    method: "POST",
+    signal: AbortSignal.timeout(300_000),
+  });
   expect(waited.status).toBe(204);
   const results = await assistantRequest(
     `/api/session/${chat}/message?type=idle&order=desc&limit=1`,
@@ -101,8 +88,7 @@ export async function askAssistant(
   const [{ outcome, error }] = TurnResultSchema.parse(await results.json()).data;
   if (outcome !== "succeeded") {
     const status = error?.status === undefined ? "" : ` (${error.status})`;
-    const reason =
-      error === undefined ? "" : `: ${error.type}${status}: ${error.message}`;
+    const reason = error === undefined ? "" : `: ${error.type}${status}: ${error.message}`;
     throw new Error(`the assistant's turn ${outcome}${reason}`);
   }
   const messages = await assistantRequest(
@@ -111,11 +97,9 @@ export async function askAssistant(
   expect(messages.status).toBe(200);
   const answers = MessagesSchema.parse(await messages.json()).data;
   const parts = answers.flatMap((message) => message.content);
-  if (!parts.some((part) => part.type === "text" && part.text)) {
+  if (!parts.some((part) => part.type === "text" && part.text !== undefined && part.text !== "")) {
     const finish = answers.map((message) => message.finish).join(", ");
-    throw new Error(
-      `the assistant ended its turn without text (finish: ${finish})`,
-    );
+    throw new Error(`the assistant ended its turn without text (finish: ${finish})`);
   }
   return parts;
 }
