@@ -688,7 +688,7 @@ wheels = [
 [[package]]
 name = "mineru-open-sdk"
 version = "0.1.1"
-source = { git = "https://github.com/dzackgarza/MinerU-Ecosystem?subdirectory=sdk%2Fpython&rev=20a89fb1d31d1b514a2d73b82befe7180d977008#20a89fb1d31d1b514a2d73b82befe7180d977008" }
+source = { git = "https://github.com/dzackgarza/MinerU-Ecosystem?subdirectory=sdk%2Fpython&rev=62e239dedb2cf3ffb4931c4dd63f02f8cf413b10#62e239dedb2cf3ffb4931c4dd63f02f8cf413b10" }
 dependencies = [
     { name = "httpx" },
 ]
@@ -806,7 +806,7 @@ requires-dist = [
     { name = "cyclopts", specifier = ">=4.25.3" },
     { name = "google-genai", specifier = ">=2.25.0" },
     { name = "httpx", specifier = ">=0.28.1" },
-    { name = "mineru-open-sdk", git = "https://github.com/dzackgarza/MinerU-Ecosystem?subdirectory=sdk%2Fpython&rev=20a89fb1d31d1b514a2d73b82befe7180d977008" },
+    { name = "mineru-open-sdk", git = "https://github.com/dzackgarza/MinerU-Ecosystem?subdirectory=sdk%2Fpython&rev=62e239dedb2cf3ffb4931c4dd63f02f8cf413b10" },
     { name = "mistralai", specifier = ">=2.10.1" },
     { name = "pikepdf", specifier = ">=10.13.0.post1" },
     { name = "platformdirs", specifier = ">=4.11.13" },

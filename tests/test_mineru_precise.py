@@ -60,7 +60,8 @@ class MinerU:
     fail_first_batch_of: set[str] = field(default_factory=set)
     busy_first_poll: bool = False
     busy_first_download: bool = False
-    first_upload: Literal["answered", "killed before it lands", "killed after it lands", "answer lost"] = "answered"
+    interruption: Literal["none", "killed before it lands", "killed after it lands", "answer lost"] = "none"
+    interrupted_upload: int = 1
     upload_urls_expired: bool = False
     lose_first_batch_answer: bool = False
     refuse_token: bool = False
@@ -83,7 +84,7 @@ class MinerU:
         if pages in self.fail_first_batch_of and self.submissions.count(data_id) == 1:
             return {"state": "failed", "err_msg": "file parsing failed"}
         if batch not in self.uploads:
-            assert self.first_upload == "killed before it lands", f"{batch} polled before its upload"
+            assert self.interruption == "killed before it lands", f"{batch} polled before its upload"
             return {"state": "waiting-file"}
         return {"state": "done", "full_zip_url": f"{self.origin}/zip/{batch}?signature=download-secret"}
 
@@ -120,18 +121,18 @@ def handler(mineru: MinerU) -> type[BaseHTTPRequestHandler]:
             assert body.startswith(b"%PDF-")
             batch = self.path.removeprefix("/upload/").removesuffix("?signature=upload-secret")
             mineru.upload_requests.append(batch)
-            first = len(mineru.upload_requests) == 1
-            if first and mineru.first_upload == "killed before it lands":
+            interruption = mineru.interruption if len(mineru.upload_requests) == mineru.interrupted_upload else "none"
+            if interruption == "killed before it lands":
                 mineru.kill_plugin()
                 return
             if mineru.upload_urls_expired and batch == "batch-0":
                 self.answer(403, b"Request has expired", "text/plain")
                 return
             mineru.uploads.add(batch)
-            if first and mineru.first_upload == "killed after it lands":
+            if interruption == "killed after it lands":
                 mineru.kill_plugin()
                 return
-            if first and mineru.first_upload == "answer lost":
+            if interruption == "answer lost":
                 self.close_connection = True
                 return
             self.answer(200, b"", "text/plain")
@@ -202,6 +203,17 @@ def test_a_failed_chunk_keeps_the_finished_chunk_and_a_rerun_submits_only_the_fa
     assert list((cache / "pdfbucket" / "mineru-precise").iterdir()) == []
 
 
+def test_every_failed_chunk_is_reported(mineru: MinerU, tmp_path: Path) -> None:
+    mineru.fail_first_batch_of = {"0001-0200", "0201-0210"}
+
+    completed = run_plugin(mineru, tmp_path / "output", tmp_path / "cache")
+
+    assert completed.returncode != 0
+    assert "2 of 2 chunks failed" in completed.stderr
+    assert "pages 1-200: MinerU task failed: file parsing failed" in completed.stderr
+    assert "pages 201-210: MinerU task failed: file parsing failed" in completed.stderr
+
+
 def test_a_transient_poll_failure_resumes_polling_the_submitted_batch(mineru: MinerU, tmp_path: Path) -> None:
     mineru.busy_first_poll = True
 
@@ -216,15 +228,15 @@ def test_a_transient_poll_failure_resumes_polling_the_submitted_batch(mineru: Mi
 def test_a_transient_download_failure_does_not_submit_the_chunk_again(mineru: MinerU, tmp_path: Path) -> None:
     mineru.busy_first_download = True
 
-    completed = run_plugin(mineru, tmp_path / "output", tmp_path / "cache", TEN_PAGE_NOTES)
+    completed = run_plugin(mineru, tmp_path / "output", tmp_path / "cache")
 
     assert completed.returncode == 0, completed.stderr
-    assert len(mineru.submissions) == 1
-    assert mineru.downloads == {"batch-0": 2}
+    assert len(mineru.submissions) == 2
+    assert mineru.downloads == {"batch-0": 2, "batch-1": 1}
 
 
 def test_a_lost_upload_answer_repeats_the_upload_to_the_same_batch(mineru: MinerU, tmp_path: Path) -> None:
-    mineru.first_upload = "answer lost"
+    mineru.interruption = "answer lost"
 
     completed = run_plugin(mineru, tmp_path / "output", tmp_path / "cache", TEN_PAGE_NOTES)
 
@@ -234,24 +246,26 @@ def test_a_lost_upload_answer_repeats_the_upload_to_the_same_batch(mineru: Miner
 
 
 def test_a_run_killed_after_its_upload_landed_resumes_that_batch(mineru: MinerU, tmp_path: Path) -> None:
-    mineru.first_upload = "killed after it lands"
+    mineru.interruption = "killed after it lands"
+    mineru.interrupted_upload = 2
     cache = tmp_path / "cache"
 
-    first = run_plugin(mineru, tmp_path / "first", cache, TEN_PAGE_NOTES)
+    first = run_plugin(mineru, tmp_path / "first", cache)
 
     assert first.returncode == -signal.SIGKILL
-    assert mineru.uploads == {"batch-0"}
+    assert mineru.uploads == {"batch-0", "batch-1"}
 
-    second = run_plugin(mineru, tmp_path / "second", cache, TEN_PAGE_NOTES)
+    second = run_plugin(mineru, tmp_path / "second", cache)
 
     assert second.returncode == 0, second.stderr
-    assert len(mineru.submissions) == 1
-    assert mineru.upload_requests == ["batch-0"]
-    assert anchors((tmp_path / "second" / "extraction.md").read_text()) == list(range(1, 11))
+    assert len(mineru.submissions) == 2
+    assert mineru.upload_requests == ["batch-0", "batch-1"]
+    assert mineru.downloads == {"batch-0": 1, "batch-1": 1}
+    assert anchors((tmp_path / "second" / "extraction.md").read_text()) == [*range(1, 11), *range(201, 211)]
 
 
 def test_a_run_killed_before_its_upload_landed_uploads_to_that_batch(mineru: MinerU, tmp_path: Path) -> None:
-    mineru.first_upload = "killed before it lands"
+    mineru.interruption = "killed before it lands"
     cache = tmp_path / "cache"
 
     first = run_plugin(mineru, tmp_path / "first", cache, TEN_PAGE_NOTES)
@@ -267,7 +281,7 @@ def test_a_run_killed_before_its_upload_landed_uploads_to_that_batch(mineru: Min
 
 
 def test_a_batch_whose_upload_url_expired_unused_is_replaced_in_the_same_run(mineru: MinerU, tmp_path: Path) -> None:
-    mineru.first_upload = "killed before it lands"
+    mineru.interruption = "killed before it lands"
     mineru.upload_urls_expired = True
     cache = tmp_path / "cache"
     run_plugin(mineru, tmp_path / "first", cache, TEN_PAGE_NOTES)

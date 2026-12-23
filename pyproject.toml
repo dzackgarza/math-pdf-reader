@@ -39,7 +39,7 @@ build-backend = "hatchling.build"
 packages = ["src/pdfbucket", "src/pdfbucket_extractors"]
 
 [tool.uv.sources]
-mineru-open-sdk = { git = "https://github.com/dzackgarza/MinerU-Ecosystem", subdirectory = "sdk/python", rev = "20a89fb1d31d1b514a2d73b82befe7180d977008" }
+mineru-open-sdk = { git = "https://github.com/dzackgarza/MinerU-Ecosystem", subdirectory = "sdk/python", rev = "62e239dedb2cf3ffb4931c4dd63f02f8cf413b10" }
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
