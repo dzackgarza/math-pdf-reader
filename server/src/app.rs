@@ -67,16 +67,20 @@ pub(crate) async fn store(state: &Shared, origin: &str, upload: &Upload) -> AppR
     }
     state.stored();
     if !captured.existing {
-        let (state, origin, key) = (
+        let (state, origin, key, provenance) = (
             Arc::clone(state),
             origin.to_string(),
             captured.item.key.clone(),
+            captured.item.provenance.clone(),
         );
         tokio::spawn(async move {
             let outcome = retrieve_metadata(&state, &origin, &key).await;
-            state
-                .events
-                .publish_metadata(MetadataEvent { key, outcome });
+            match state.indexed(&key).await {
+                Ok(Some(current)) if current.stored.provenance != provenance => {}
+                Ok(_) | Err(_) => state
+                    .events
+                    .publish_metadata(MetadataEvent { key, outcome }),
+            }
         });
     }
     Ok(captured)

@@ -89,7 +89,7 @@ A successful capture or replacement starts enrichment before returning. Clients 
 
 The arXiv source command exits 0 after publishing the downloaded archive and
 authored files. It exits 2 when arXiv has no TeX source for that version, as
-shown by a missing archive, a PDF response, or a valid package without TeX
-files. The server then tries configured OCR providers. An HTTP refusal,
+shown by a missing archive, a PDF or PostScript response, or a valid package
+without TeX files. The server then tries configured OCR providers. An HTTP refusal,
 connection failure, timeout, or malformed archive leaves the paper without a
 new extraction and exposes the source error on the library item.

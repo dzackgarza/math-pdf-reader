@@ -7,6 +7,7 @@ import io
 import re
 import sys
 import tarfile
+import zlib
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from urllib.parse import urlsplit
@@ -17,6 +18,11 @@ from cyclopts import App
 from pdfbucket.provenance import read_record
 
 ARXIV_ID = re.compile(r"/(?:pdf|abs|e-print)/((?:(?:[a-z-]+(?:\.[A-Za-z]{2})?/\d{7})|(?:\d{4}\.\d{4,5}))(?:v\d+)?)/?", re.IGNORECASE)
+TEX_COMMENT = re.compile(rb"%[^\r\n]*")
+WEB_PAGE_OR_TEX = re.compile(
+    rb"(?i:(?P<web_page><!doctype html|<html[>\s]))"
+    rb"|\\(?:documentclass|documentstyle|font|magnification|input|def|special|baselineskip|begin|end|bye)(?![A-Za-z])"
+)
 REQUEST_TIMEOUT_SECONDS = 120
 
 app = App(help="arXiv LaTeX source extraction plugin")
@@ -50,6 +56,11 @@ def unpack(package: bytes, into: Path) -> None:
         tex = gzip.decompress(package)
         if tex.startswith(b"%PDF-"):
             raise ArxivSourceUnavailable("arXiv has only a PDF for this paper, no LaTeX source")
+        if tex.startswith(b"%!PS"):
+            raise ArxivSourceUnavailable("arXiv has only PostScript for this paper, no LaTeX source")
+        mark = WEB_PAGE_OR_TEX.search(TEX_COMMENT.sub(b"", tex))
+        if b"\0" in tex or mark is None or mark["web_page"]:
+            raise ArxivSourceError("it is neither a tar archive nor one TeX file")
         (into / "main.tex").write_bytes(tex)
 
 
@@ -76,3 +87,6 @@ def extract(pdf: Path, output: Path, arxiv_base: str) -> None:
     except ArxivSourceUnavailable as error:
         print(error, file=sys.stderr)
         raise SystemExit(2) from error
+    except (ArxivSourceError, EOFError, gzip.BadGzipFile, zlib.error, tarfile.TarError) as error:
+        print(f"arXiv sent a damaged source package: {error}", file=sys.stderr)
+        raise SystemExit(1) from error

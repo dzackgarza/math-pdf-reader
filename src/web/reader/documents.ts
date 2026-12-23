@@ -457,9 +457,7 @@ export function useDocuments(context: Context) {
           continue;
         }
         const at: OpenAt =
-          position === null
-            ? null
-            : { position: { ...position, zoom: viewerZoom(position.zoom) } };
+          position === null ? null : { position: { ...position, zoom: viewerZoom(position.zoom) } };
         host.tabs.push({ key, title, state: { status: "sleeping", at } });
       }
       changed();

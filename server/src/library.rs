@@ -168,6 +168,7 @@ async fn edit_metadata(
     body: Bytes,
 ) -> AppResult<Json<BucketItem>> {
     let request: ManualMetadataRequest = parse_body(&body)?;
+    let provenance = state.require(&key).await?.stored.provenance;
     let metadata = ResolvedMetadata {
         title: String::from(request.title),
         authors: request.authors.into_iter().map(String::from).collect(),
@@ -176,7 +177,7 @@ async fn edit_metadata(
     };
     state
         .store
-        .record_metadata(&key, TitleSource::Manual, &metadata)
+        .record_metadata(&key, &provenance, TitleSource::Manual, &metadata)
         .await?;
     state.stored();
     let indexed = state.indexed(&key).await?.ok_or_else(|| {
