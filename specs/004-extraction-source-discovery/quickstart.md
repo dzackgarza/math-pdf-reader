@@ -36,6 +36,20 @@ and reading state remain intact.
 Run the same scenario with the deterministic local Atom/PDF fixture boundary; no live
 network or production-host bypass is permitted in the test.
 
+## Validate long documents
+
+```bash
+just test-file tests/test_chunks.py
+just test-file tests/test_mineru_precise.py
+just test-file tests/test_mistral_ocr.py
+just test-file tests/test_mineru_flash.py
+just test-file tests/server-extractions.test.ts 'the server extracts long PDFs in chunks with the shipped providers'
+```
+
+The services are local HTTP servers with fixed data. The cases check that a rerun requests only
+the failed chunk, that a refused credential stops the run, and that the server publishes every
+page of a PDF that is longer than one request can take.
+
 ## CI acceptance
 
 ```bash

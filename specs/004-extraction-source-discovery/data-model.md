@@ -45,6 +45,19 @@ PDF and the page range of the chunk. It is not part of the paper directory.
 FR-022 states when a receipt is replaced. A successful extraction of the whole PDF removes
 its receipts and results.
 
+## Stored Chunk Result
+
+The complete answer of a provider for one chunk of one PDF. It is in the user cache directory of
+the caller, under the provider, the model, the SHA-256 of the PDF and the page range. It is
+not part of the paper directory.
+
+| Field | Constraint |
+|---|---|
+| provider, model | Required; a result of another model is never used. The other options that change a result are fixed for each provider and model |
+| SHA-256 of the PDF | Required; a changed PDF has no stored result |
+| page range | Required; the position of the chunk in the PDF |
+| answer | The files or the JSON of the service, unchanged; accepted only when it covers every page of the chunk |
+
 ## Source Candidate
 
 One ranked arXiv discovery result.

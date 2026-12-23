@@ -6,6 +6,7 @@ import signal
 import subprocess
 import sys
 import threading
+import time
 import zipfile
 from collections import Counter
 from collections.abc import Iterator
@@ -15,8 +16,12 @@ from pathlib import Path
 from typing import Literal
 from urllib.parse import unquote
 
+import mineru as mineru_sdk
 import pikepdf
 import pytest
+
+from pdfbucket_extractors import mineru_precise
+from pdfbucket_extractors.chunks import ExtractionError, chunk_results
 
 FIXTURES = Path(__file__).resolve().parent / "fixtures"
 MINERU = FIXTURES / "mineru-ten-page-notes"
@@ -97,6 +102,11 @@ class MinerU:
     refuse_token: bool = False
     refused_tokens: int = 0
     refuse_downloads: bool = False
+    refused_creations: int = 0
+    broken_creation: bool = False
+    broken_creations: int = 0
+    stalled_upload_seconds: float = 0
+    unfinished_polls: int = 0
     plugin: subprocess.Popen[str] | None = None
     submissions: list[str] = field(default_factory=list)
     uploads: set[str] = field(default_factory=set)
@@ -120,13 +130,17 @@ class MinerU:
         if batch not in self.uploads:
             assert self.interruption == "killed before it lands", f"{batch} polled before its upload"
             return {"state": "waiting-file"}
+        if self.polls.total() <= self.unfinished_polls:
+            return {"state": "running"}
         return {"state": "done", "full_zip_url": f"{self.origin}/zip/{batch}?signature=download-secret"}
 
 
 def handler(mineru: MinerU) -> type[BaseHTTPRequestHandler]:
     class Handler(BaseHTTPRequestHandler):
-        def answer(self, status: int, body: bytes, content_type: str = "application/json") -> None:
+        def answer(self, status: int, body: bytes, content_type: str = "application/json", retry_after: int | None = None) -> None:
             self.send_response(status)
+            if retry_after is not None:
+                self.send_header("Retry-After", str(retry_after))
             self.send_header("Content-Type", content_type)
             self.send_header("Content-Length", str(len(body)))
             self.end_headers()
@@ -143,6 +157,14 @@ def handler(mineru: MinerU) -> type[BaseHTTPRequestHandler]:
                 self.answer(401, b'{"msgCode":"A0202","msg":"user authenticate failed"}')
                 return
             request = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+            if mineru.refused_creations:
+                mineru.refused_creations -= 1
+                self.answer(429, b"too many requests", "text/plain", retry_after=1)
+                return
+            if mineru.broken_creation:
+                mineru.broken_creations += 1
+                self.answer(500, b"internal error", "text/plain")
+                return
             batch = f"batch-{len(mineru.submissions)}"
             mineru.submissions.append(request["files"][0]["data_id"])
             if mineru.lose_first_batch_answer and batch == "batch-0":
@@ -156,6 +178,10 @@ def handler(mineru: MinerU) -> type[BaseHTTPRequestHandler]:
             assert body.startswith(b"%PDF-")
             batch = self.path.removeprefix("/upload/").removesuffix("?signature=upload-secret")
             mineru.upload_requests.append(batch)
+            if mineru.stalled_upload_seconds and len(mineru.upload_requests) == 1:
+                time.sleep(mineru.stalled_upload_seconds)
+                self.close_connection = True
+                return
             interruption = mineru.interruption if len(mineru.upload_requests) == mineru.interrupted_upload else "none"
             if interruption == "killed before it lands":
                 mineru.kill_plugin()
@@ -368,6 +394,17 @@ def test_a_lost_batch_creation_answer_is_reported_as_unknown_and_not_repeated(mi
     assert len(mineru.submissions) == 2
 
 
+def test_a_batch_creation_that_ends_in_a_server_error_is_reported_as_unknown_and_not_repeated(mineru: MinerU, tmp_path: Path) -> None:
+    mineru.broken_creation = True
+
+    completed = run_plugin(mineru, tmp_path / "output", tmp_path / "cache", TEN_PAGE_NOTES)
+
+    assert completed.returncode == 1
+    assert "pages 1-10: the outcome of the batch creation is unknown; no file was sent (HTTP 500 from 127.0.0.1: internal error)" in completed.stderr
+    assert mineru.broken_creations == 1
+    assert mineru.upload_requests == []
+
+
 def test_a_refused_token_is_reported_with_minerus_reason(mineru: MinerU, tmp_path: Path) -> None:
     mineru.refuse_token = True
 
@@ -377,6 +414,55 @@ def test_a_refused_token_is_reported_with_minerus_reason(mineru: MinerU, tmp_pat
     assert "pages 1-10: HTTP 401 from 127.0.0.1" in completed.stderr
     assert "user authenticate failed" in completed.stderr
     assert "test-token" not in completed.stderr
+
+
+def test_a_failure_text_is_the_pages_and_the_reason_without_a_traceback(mineru: MinerU, tmp_path: Path) -> None:
+    mineru.refuse_token = True
+
+    completed = run_plugin(mineru, tmp_path / "output", tmp_path / "cache", TEN_PAGE_NOTES)
+
+    assert completed.returncode == 1
+    assert completed.stderr == 'pages 1-10: HTTP 401 from 127.0.0.1: {"msgCode":"A0202","msg":"user authenticate failed"} (authentication failure)\n'
+
+
+def test_a_rate_limited_batch_creation_is_repeated_after_the_named_wait(mineru: MinerU, tmp_path: Path) -> None:
+    mineru.refused_creations = 1
+
+    completed = run_plugin(mineru, tmp_path / "output", tmp_path / "cache", TEN_PAGE_NOTES)
+
+    assert completed.returncode == 0, completed.stderr
+    assert mineru.refused_creations == 0
+    assert len(mineru.submissions) == 1
+
+
+def test_a_batch_that_outlasts_the_time_limit_of_the_caller_is_queried_again_by_the_next_run(mineru: MinerU, tmp_path: Path) -> None:
+    mineru.unfinished_polls = 1
+
+    with mineru_sdk.MinerU("test-token", base_url=f"{mineru.origin}/api/v4") as client:
+        with (
+            pytest.raises(ExtractionError, match="batch batch-0 is still running after 1s"),
+            chunk_results(mineru_precise.provider(client, poll_seconds=1), TEN_PAGE_NOTES, [(0, 10)], tmp_path),
+        ):
+            pass
+        with chunk_results(mineru_precise.provider(client), TEN_PAGE_NOTES, [(0, 10)], tmp_path) as chunks:
+            pages = mineru_precise.page_bodies(TEN_PAGE_NOTES, mineru_precise.document(chunks))
+
+    assert [number for number, _ in pages] == list(range(1, 11))
+    assert len(mineru.submissions) == 1
+    assert mineru.upload_requests == ["batch-0"]
+
+
+def test_an_upload_that_outlasts_the_time_limit_of_the_caller_is_repeated_to_the_same_batch(mineru: MinerU, tmp_path: Path) -> None:
+    mineru.stalled_upload_seconds = 2
+
+    with (
+        mineru_sdk.MinerU("test-token", base_url=f"{mineru.origin}/api/v4") as client,
+        chunk_results(mineru_precise.provider(client, upload_seconds=0.5), TEN_PAGE_NOTES, [(0, 10)], tmp_path) as chunks,
+    ):
+        assert len(chunks) == 1
+
+    assert len(mineru.submissions) == 1
+    assert mineru.upload_requests == ["batch-0", "batch-0"]
 
 
 def test_a_refused_token_stops_the_run_at_the_first_chunk(mineru: MinerU, tmp_path: Path) -> None:

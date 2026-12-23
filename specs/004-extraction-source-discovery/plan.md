@@ -98,8 +98,18 @@ src/web/
     ├── ExtractionRunner.tsx
     └── InspectorPanel.tsx
 plugins/manifests/extractions.json
+src/pdfbucket_extractors/
+├── chunks.py
+├── pages.py
+├── mineru_precise.py
+├── mineru_flash.py
+└── mistral_ocr.py
 tests/
 ├── server-extractions.test.ts
+├── test_chunks.py
+├── test_mineru_flash.py
+├── test_mineru_precise.py
+├── test_mistral_ocr.py
 ├── server-sources.test.ts
 ├── capture-contract.test.ts
 └── fixtures/
@@ -108,6 +118,18 @@ tests/
 **Structure Decision**: Extend the existing Rust local server, shared Zod/Rust contracts,
 React inspector/extraction controls, manifest-driven plugins, and Bun integration fixtures.
 No new service or storage subsystem is introduced.
+
+## Shared Chunk Extraction
+
+`chunks.py` owns the sequence for one PDF (FR-026 to FR-030): split at the caller's ranges, reuse
+a stored result, call the provider, check the answer, publish the result with one rename, and
+name each failed chunk. It is an ordinary sequential function, not a queue or a service. A
+provider is five functions and two names. `tenacity` does the waits and repeats. `mineru_precise.py`
+and `mistral_ocr.py` keep what is specific to their service and write the output of the reader.
+`mineru_flash.py` calls the Flash function of the SDK with the same waits (FR-031).
+
+Each command turns a failure into its message and exit code 1. The server puts that text in the
+extraction panel, as before. No change of the server, the web client or the manifest is needed.
 
 ## Required State Transition
 

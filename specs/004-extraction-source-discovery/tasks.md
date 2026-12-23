@@ -245,3 +245,27 @@ Issue [#67](https://github.com/dzackgarza/math-pdf-reader/issues/67). The regres
 - [X] T082 [US3] In the `dzackgarza/MinerU-Ecosystem` fork, make `create_upload_batch` and `upload_file` public in `sdk/python/src/mineru/client.py`, with `submit` built on them, per FR-021 and FR-022. Prove the request order there with a local HTTP server.
 - [X] T083 [US3] Pin the fork commit in `pyproject.toml` and `uv.lock`, and replace the MinerU client in `src/pdfbucket_extractors/mineru_precise.py` with the SDK, per FR-021 to FR-025. Remove the statement that a submission is a paid job. Every case of `tests/test_mineru_precise.py` passes.
 - [X] T084 [US3] State the SDK, the receipt and the published images in `docs/m4.md`.
+
+## Phase 13: Chunk extraction shared by the providers
+
+Issue [#65](https://github.com/dzackgarza/math-pdf-reader/issues/65). The regressions of commit 28a94a9 come first. The body of
+[zotero-library#20](https://github.com/dzackgarza/zotero-library/issues/20) is the source of what its commands need. This table states which parts #65 builds.
+
+| Sentence of zotero-library#20 | Part of #65 |
+|---|---|
+| "one provider-neutral chunk execution and recovery implementation at the existing extractor owner" | T086, T087, T088 |
+| "Keep the provider reusable without requiring the reader UI." | T086, T089 |
+| "Use the existing package's page range/split implementation with explicit provider-specific limits and the current single-file bypass semantics" | T086. The limits of the library stay in zotero-library. |
+| "scope completed results by all extraction-affecting options" | T086. The identity of a provider names its model; its other options are fixed. |
+| "Preserve the raw rich archive and unknown fields" | T086, T087, T088 |
+| "A reader run may continue independent failed chunks as it does today while Zotero can stop a failed provider… express this as explicit calling policy over the same execution mechanism" | T086. The choice of the library stays in zotero-library. |
+| "Preserve bounded operation deadlines, cancellation, auth/rate-limit diagnostics and per-PDF failure reporting." | T086, T087. The values of the library stay in zotero-library. |
+| "TOC-only extraction does not become a full paid extraction merely to satisfy a generic interface." | T089, access to Flash only |
+| "Keep only conversion between the shared provider's complete result and Zotero's artifact contract" | None: this conversion is in zotero-library. |
+
+- [X] T086 [US3] Add `src/pdfbucket_extractors/chunks.py`, and the range by mean page size and the unchanged single-range PDF to `pages.py`, per FR-026 to FR-030. Cover in `tests/test_chunks.py` the progress steps, the stop at the first failure, a new job in the same run, the refusal of an empty result, a named wait and its limit, a changed PDF, and the original bytes. See Stored Chunk Result in `data-model.md`.
+- [X] T087 [US3] Use it in `src/pdfbucket_extractors/mineru_precise.py`, per FR-022 to FR-030. Add to `tests/test_mineru_precise.py` the cases of a rate-limited batch creation, a batch that is still running at the time limit, an upload past its time limit, a batch creation that ends in a server error, and a failure text without a traceback. Every earlier case passes.
+- [X] T088 [US3] Use it in `src/pdfbucket_extractors/mistral_ocr.py`, per FR-026 to FR-029, SC-009. The cases of commit 28a94a9 pass. Add the cases of the stored answer, a named wait, equal output from new and stored chunks, and a failure text without the key or a signed URL to `tests/test_mistral_ocr.py`.
+- [X] T089 [US3] Add `src/pdfbucket_extractors/mineru_flash.py`, per FR-031, with `tests/test_mineru_flash.py` against a local service.
+- [X] T090 [US3] In `tests/server-extractions.test.ts`, run both long-document providers of the shipped commands through the server against local services: 210 pages with MinerU Precise and 1050 pages with Mistral OCR. Check the published Markdown, page index and artifacts, per FR-002, FR-024, FR-026 and SC-009.
+- [X] T091 [US3] State the shared extraction, the failure text and the Mistral behaviour in `docs/m4.md`, and the commands of this phase in `quickstart.md`.

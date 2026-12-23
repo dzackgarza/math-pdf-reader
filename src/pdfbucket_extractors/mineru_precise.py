@@ -1,15 +1,12 @@
 """MinerU precise extraction: page-anchored Markdown, MinerU's `content_list.json` and `layout.json`, and the images.
 
-The MinerU SDK owns the protocol. A long PDF goes in chunks, and the chunk results are joined
-with their page indexes shifted back to the whole document. Reads `MINERU_API_TOKEN` from the
-environment; the API base URL is the third argument.
+The MinerU SDK owns the protocol. A long PDF goes in chunks (`chunks.py`), and the chunk results
+are joined with their page indexes shifted back to the whole document. The command reads
+`MINERU_API_TOKEN` from the environment; the API base URL is its third argument.
 
-Each chunk's receipt (batch id and upload URL) is kept under the user cache directory, per PDF
-digest, before the chunk is uploaded, and its complete result as soon as MinerU has it. A failed
-chunk does not stop the others; the run then fails naming every failed chunk. A rerun on the same
-PDF reuses the finished chunks and the batches that it can still use. A result that does not
-cover every page of its chunk is a failure. The cache for a PDF is
-removed once its extraction is written.
+Each chunk's receipt (batch id and upload URL) is stored before the chunk is uploaded, and a rerun
+on the same PDF uses the batches that it can still use. A result that does not cover every page
+of its chunk is a failure.
 
 The Markdown is written from the joined `content_list.json` and `layout.json`, and
 `pages.json` holds the lines of each page: the line
@@ -24,33 +21,30 @@ import os
 import shutil
 import time
 from collections import Counter, defaultdict
-from hashlib import sha256
+from functools import partial
 from pathlib import Path
-from tempfile import TemporaryDirectory
 from typing import Annotated, Literal
 
 import httpx
 from cyclopts import App
-from mineru import ExtractResult, FileParam, MinerU, MinerUError
+from mineru import AuthError, ExtractResult, FileParam, MinerU, MinerUError
 from platformdirs import user_cache_path
 from pydantic import BaseModel, ConfigDict, Field, TypeAdapter
-from tenacity import retry, retry_if_exception, stop_after_attempt, wait_exponential
 
-from pdfbucket_extractors.pages import page_count, page_ranges, published_link, split_pdf, write_pages
+from pdfbucket_extractors.chunks import Chunk, ExtractionError, Kind, Provider, chunk_results, deadline, http_failure
+from pdfbucket_extractors.pages import page_count, page_ranges, pages_within_bytes, published_link, write_pages
 
 MODEL_VERSION = "vlm"
 MAX_PAGES = 200
 MAX_UPLOAD_BYTES = 4 * 1024 * 1024
 POLL_INTERVAL_SECONDS = 5
 POLL_TIMEOUT_SECONDS = 600
-RETRYABLE_CODES = frozenset({"-10001", "-60001", "-60007", "-60009", "-60010", "-60018", "-60020", "-60021", "-60022"})
+UPLOAD_TIMEOUT_SECONDS = 600
+RATE_LIMIT_CODES = frozenset({"-60018"})
+TRANSIENT_CODES = frozenset({"-10001", "-60001", "-60007", "-60009", "-60010", "-60020", "-60021", "-60022"})
 UNFINISHED_STATES = frozenset({"waiting-file", "pending", "running", "converting"})
 
 app = App(help="MinerU precise extraction plugin")
-
-
-class ExtractionError(RuntimeError):
-    """A chunk or the whole PDF has no result."""
 
 
 class Receipt(BaseModel):
@@ -193,104 +187,108 @@ def page_bodies(pdf: Path, result: ChunkResult) -> list[tuple[int, str]]:
     return pages
 
 
-def pages_per_chunk(pdf_bytes: int, total_pages: int) -> int:
-    """Pages per chunk within MinerU's page limit and the upload byte budget."""
-    bytes_per_page = pdf_bytes / total_pages
-    return max(1, min(MAX_PAGES, int(MAX_UPLOAD_BYTES // bytes_per_page)))
+def kind_of(code: str) -> Kind:
+    if code in RATE_LIMIT_CODES:
+        return "rate_limit"
+    return "transient" if code in TRANSIENT_CODES else "fatal"
 
 
-def transient(error: BaseException) -> bool:
+def classify(error: Exception) -> ExtractionError | None:
     match error:
         case httpx.HTTPStatusError():
-            return error.response.status_code == 429 or error.response.status_code >= 500
+            return http_failure(error.response)
+        case httpx.TransportError():
+            return ExtractionError(str(error), "transient")
+        case AuthError():
+            return ExtractionError(f"MinerU {error}", "auth")
         case MinerUError():
-            return error.code in RETRYABLE_CODES
+            return ExtractionError(f"MinerU {error}", kind_of(error.code))
         case _:
-            return isinstance(error, httpx.TransportError)
+            return None
 
 
-def reason(error: ExtractionError | MinerUError | httpx.HTTPError) -> str:
-    """The failure text; the text of an HTTP status error would hold the signed URL."""
-    match error:
-        case httpx.HTTPStatusError():
-            return f"HTTP {error.response.status_code} from {error.response.url.host}: {error.response.text[:500]}"
-        case MinerUError():
-            return f"MinerU {error}"
-        case _:
-            return str(error)
+def receipt_file(chunk: Chunk) -> Path:
+    return chunk.state / "receipt.json"
 
 
-idempotent = retry(
-    retry=retry_if_exception(transient),
-    stop=stop_after_attempt(4),
-    wait=wait_exponential(multiplier=5, max=60),
-    reraise=True,
-)
+def stored_receipt(chunk: Chunk) -> Receipt:
+    return Receipt.model_validate_json(receipt_file(chunk).read_bytes())
 
 
-@idempotent
-def upload(client: MinerU, pdf: Path, receipt: Receipt) -> None:
-    client.upload_file(str(pdf), receipt.upload_url)
+def upload(client: MinerU, chunk: Chunk, upload_seconds: float) -> None:
+    """Send the chunk to the upload URL of its receipt; each attempt has UPLOAD_SECONDS in total."""
+
+    def send() -> None:
+        with deadline(upload_seconds, f"the upload did not end within {upload_seconds:g}s"):
+            client.upload_file(str(chunk.pdf), stored_receipt(chunk).upload_url)
+
+    chunk.retried(send)
 
 
-@idempotent
-def query(client: MinerU, receipt: Receipt) -> ExtractResult:
-    """The state of the batch's one file, with the downloaded result when it is done."""
-    return client.get_batch(receipt.batch_id)[0]
+def submit(client: MinerU, chunk: Chunk, upload_seconds: float) -> None:
+    """Create a batch for the chunk, store its receipt, then upload the chunk to it."""
 
-
-def submit(client: MinerU, pdf: Path, data_id: str, receipt_file: Path) -> None:
-    """Create a batch for PDF, keep its receipt in RECEIPT_FILE, then upload PDF to it."""
-    try:
-        batch = client.create_upload_batch([str(pdf)], model=MODEL_VERSION, file_params={str(pdf): FileParam(data_id=data_id)})
-    except httpx.ConnectError, httpx.ConnectTimeout:
-        raise
-    except httpx.TransportError as error:
-        raise ExtractionError(f"the answer to the batch creation was lost, so its outcome is unknown; no file was sent ({error})") from error
-    receipt = Receipt(batch_id=batch.batch_id, upload_url=batch.upload_urls[0])
-    partial = receipt_file.with_suffix(".partial")
-    partial.write_text(receipt.model_dump_json(), encoding="utf-8")
-    partial.replace(receipt_file)
-    upload(client, pdf, receipt)
-
-
-def upload_again(client: MinerU, pdf: Path, data_id: str, receipt_file: Path) -> None:
-    """Upload PDF to the batch that waits for it, or to a new batch when its upload URL expired."""
-    try:
-        upload(client, pdf, Receipt.model_validate_json(receipt_file.read_bytes()))
-    except httpx.HTTPStatusError as error:
-        if error.response.status_code != httpx.codes.FORBIDDEN:
+    def create() -> Receipt:
+        try:
+            batch = client.create_upload_batch([str(chunk.pdf)], model=MODEL_VERSION, file_params={str(chunk.pdf): FileParam(data_id=chunk.job_name)})
+        except httpx.ConnectError, httpx.ConnectTimeout:
             raise
-        submit(client, pdf, data_id, receipt_file)
+        except httpx.TransportError as error:
+            raise ExtractionError(f"the answer to the batch creation was lost, so its outcome is unknown; no file was sent ({error})", "unknown") from None
+        except httpx.HTTPStatusError as error:
+            if error.response.status_code < httpx.codes.INTERNAL_SERVER_ERROR:
+                raise
+            raise ExtractionError(f"the outcome of the batch creation is unknown; no file was sent ({http_failure(error.response)})", "unknown") from None
+        return Receipt(batch_id=batch.batch_id, upload_url=batch.upload_urls[0])
+
+    receipt = chunk.retried(create)
+    unfinished = receipt_file(chunk).with_suffix(".partial")
+    unfinished.write_text(receipt.model_dump_json(), encoding="utf-8")
+    unfinished.replace(receipt_file(chunk))
+    upload(client, chunk, upload_seconds)
 
 
-def finished(client: MinerU, pdf: Path, data_id: str, receipt_file: Path) -> ExtractResult:
-    """The done batch of PDF: the one in RECEIPT_FILE, else a new one."""
-    uploaded = not receipt_file.exists()
+def upload_again(client: MinerU, chunk: Chunk, upload_seconds: float) -> None:
+    """Upload the chunk to the batch that waits for it, or to a new batch when its upload URL expired."""
+    try:
+        upload(client, chunk, upload_seconds)
+    except ExtractionError as error:
+        if error.status != httpx.codes.FORBIDDEN:
+            raise
+        submit(client, chunk, upload_seconds)
+
+
+def finished(client: MinerU, chunk: Chunk, upload_seconds: float, poll_seconds: float) -> ExtractResult:
+    """The done batch of the chunk: the one of its receipt, else a new one."""
+    uploaded = not receipt_file(chunk).exists()
     if uploaded:
-        submit(client, pdf, data_id, receipt_file)
-    deadline = time.monotonic() + POLL_TIMEOUT_SECONDS
-    while time.monotonic() < deadline:
-        receipt = Receipt.model_validate_json(receipt_file.read_bytes())
-        task = query(client, receipt)
+        submit(client, chunk, upload_seconds)
+    end = time.monotonic() + poll_seconds
+    while time.monotonic() < end:
+        batch_id = stored_receipt(chunk).batch_id
+        task = chunk.retried(partial(client.get_batch, batch_id))[0]
         if task.state == "done":
             return task
         if task.state == "failed":
-            receipt_file.unlink()
-            raise ExtractionError(f"MinerU task failed: {task.error}")
+            raise ExtractionError(f"MinerU task failed: {task.error}", kind_of(task.err_code), spent=True)
         if task.state not in UNFINISHED_STATES:
-            raise ExtractionError(f"batch {receipt.batch_id} has the unknown state {task.state}")
+            raise ExtractionError(f"batch {batch_id} has the unknown state {task.state}")
         if task.state == "waiting-file" and not uploaded:
-            upload_again(client, pdf, data_id, receipt_file)
+            upload_again(client, chunk, upload_seconds)
             uploaded = True
         else:
             time.sleep(POLL_INTERVAL_SECONDS)
-    raise ExtractionError(f"batch {receipt.batch_id} is still running after {POLL_TIMEOUT_SECONDS}s; a rerun queries it again")
+    raise ExtractionError(f"batch {stored_receipt(chunk).batch_id} is still running after {poll_seconds:g}s; a rerun queries it again")
+
+
+def fetch(client: MinerU, upload_seconds: float, poll_seconds: float, chunk: Chunk, directory: Path) -> None:
+    finished(client, chunk, upload_seconds, poll_seconds).save_all(str(directory))
 
 
 def result_file(result: Path, suffix: str) -> Path:
     matches = list(result.rglob(f"*{suffix}"))
-    assert len(matches) == 1, f"MinerU's result must hold exactly one *{suffix}: {matches}"
+    if len(matches) != 1:
+        raise ExtractionError(f"MinerU's result holds {len(matches)} files *{suffix} instead of one", spent=True)
     return matches[0]
 
 
@@ -301,31 +299,33 @@ def chunk_result(result: Path) -> ChunkResult:
     )
 
 
-def require_complete(directory: Path, pages: int) -> None:
-    """Raise unless the result in DIRECTORY holds every page, body block and image of a chunk of PAGES pages."""
+def check(chunk: Chunk, directory: Path) -> None:
+    """Raise unless the result in DIRECTORY holds every page, body block and image of the chunk."""
+    pages = chunk.page_total
     result = chunk_result(directory)
     if [page.page_idx for page in result.layout.pdf_info] != list(range(pages)):
-        raise ExtractionError(f"MinerU's result does not list each of the {pages} submitted pages once, in order")
+        raise ExtractionError(f"MinerU's result does not list each of the {pages} submitted pages once, in order", spent=True)
     blocks = Counter(block.page_idx for block in result.content_list)
     if blocks.keys() - set(range(pages)):
-        raise ExtractionError(f"MinerU's result holds content outside the {pages} submitted pages")
+        raise ExtractionError(f"MinerU's result holds content outside the {pages} submitted pages", spent=True)
     for page in (PageBlocks.model_validate(page.model_dump()) for page in result.layout.pdf_info):
         if blocks[page.page_idx] < len(page.para_blocks):
-            raise ExtractionError(f"MinerU's result holds {blocks[page.page_idx]} of the {len(page.para_blocks)} content blocks of submitted page {page.page_idx + 1}")
+            raise ExtractionError(
+                f"MinerU's result holds {blocks[page.page_idx]} of the {len(page.para_blocks)} content blocks of submitted page {page.page_idx + 1}", spent=True
+            )
     base = result_file(directory, "content_list.json").parent
     for path in (Illustration.model_validate(block.model_dump()).img_path for block in result.content_list):
         if path and not ((base / path).is_file() and (base / path).stat().st_size):
-            raise ExtractionError(f"MinerU's result names the image {path} without its data")
+            raise ExtractionError(f"MinerU's result names the image {path} without its data", spent=True)
 
 
-def require_complete_or_forget(directory: Path, pdf: Path, receipt_file: Path) -> None:
-    """Raise unless DIRECTORY holds a complete result for PDF, and drop it so that a rerun submits PDF again."""
-    try:
-        require_complete(directory, page_count(pdf))
-    except ExtractionError:
-        receipt_file.unlink()
-        shutil.rmtree(directory)
-        raise
+def empty(_: Chunk, directory: Path) -> bool:
+    return not result_file(directory, ".md").read_text(encoding="utf-8").strip()
+
+
+def provider(client: MinerU, *, upload_seconds: float = UPLOAD_TIMEOUT_SECONDS, poll_seconds: float = POLL_TIMEOUT_SECONDS) -> Provider:
+    """MinerU Precise through CLIENT for `chunk_results`; its uploads need the main thread."""
+    return Provider("mineru-precise", MODEL_VERSION, partial(fetch, client, upload_seconds, poll_seconds), check, empty, classify)
 
 
 def copy_images(images: Path, target: Path) -> None:
@@ -337,63 +337,42 @@ def copy_images(images: Path, target: Path) -> None:
         shutil.copyfile(image, copy)
 
 
-def extract_chunk(client: MinerU, pdf: Path, data_id: str, state: Path) -> Path:
-    """The directory in STATE with MinerU's complete result for the chunk PDF."""
-    result = state / "result"
-    receipt_file = state / "receipt.json"
-    if result.exists():
-        require_complete_or_forget(result, pdf, receipt_file)
-        return result
-    state.mkdir(parents=True, exist_ok=True)
-    task = finished(client, pdf, data_id, receipt_file)
-    partial = state / "result.partial"
-    if partial.exists():
-        shutil.rmtree(partial)
-    task.save_all(str(partial))
-    require_complete_or_forget(partial, pdf, receipt_file)
-    return partial.rename(result)
-
-
-def joined(chunks: list[tuple[int, int, ChunkResult]]) -> ChunkResult:
-    """One result for the whole PDF from chunk results that start at the given 0-based pages."""
+def joined(parts: list[tuple[int, ChunkResult]]) -> ChunkResult:
+    """One result for the whole PDF from the start page and the result of each chunk."""
     return ChunkResult(
-        content_list=[block.model_copy(update={"page_idx": block.page_idx + start}) for start, _, result in chunks for block in result.content_list],
-        layout=chunks[0][2].layout.model_copy(
-            update={"pdf_info": [page.model_copy(update={"page_idx": page.page_idx + start}) for start, _, result in chunks for page in result.layout.pdf_info]}
+        content_list=[block.model_copy(update={"page_idx": block.page_idx + start}) for start, result in parts for block in result.content_list],
+        layout=parts[0][1].layout.model_copy(
+            update={"pdf_info": [page.model_copy(update={"page_idx": page.page_idx + start}) for start, result in parts for page in result.layout.pdf_info]}
         ),
     )
+
+
+def document(chunks: list[Chunk]) -> ChunkResult:
+    """One result for the whole PDF from the stored results of its chunks."""
+    return joined([(chunk.start, chunk_result(chunk.result)) for chunk in chunks])
+
+
+def publish(pdf: Path, output: Path, chunks: list[Chunk]) -> None:
+    result = document(chunks)
+    pages_markdown = page_bodies(pdf, result)
+    artifacts = output / "artifacts"
+    artifacts.mkdir()
+    (artifacts / "content_list.json").write_text(ContentList.dump_json(result.content_list).decode("utf-8"), encoding="utf-8")
+    (artifacts / "layout.json").write_text(result.layout.model_dump_json(), encoding="utf-8")
+    for chunk in chunks:
+        images = result_file(chunk.result, "content_list.json").with_name("images")
+        if images.exists():
+            copy_images(images, artifacts / "images")
+    write_pages(output, pages_markdown)
 
 
 @app.default
 def extract(pdf: Path, output: Path, api_base: str) -> None:
     """Extract PDF with the MinerU API at API_BASE; write OUTPUT/extraction.md and OUTPUT/artifacts/."""
     total_pages = page_count(pdf)
-    ranges = page_ranges(total_pages, pages_per_chunk(pdf.stat().st_size, total_pages))
-    digest = sha256(pdf.read_bytes()).hexdigest()
-    state = user_cache_path("pdfbucket") / "mineru-precise" / f"{MODEL_VERSION}-{digest}"
-    results: list[tuple[int, int, Path]] = []
-    failures: list[str] = []
-    with MinerU(os.environ["MINERU_API_TOKEN"], base_url=api_base) as client, TemporaryDirectory() as scratch:
-        chunks = split_pdf(pdf, ranges, Path(scratch))
-        for (start, stop), chunk in zip(ranges, chunks, strict=True):
-            pages = f"pages-{start + 1:04d}-{stop:04d}"
-            try:
-                results.append((start, stop, extract_chunk(client, chunk, f"pdfbucket-{digest[:16]}-{pages}", state / pages)))
-            except (ExtractionError, MinerUError, httpx.HTTPError) as error:
-                failures.append(f"pages {start + 1}-{stop}: {reason(error)}")
-    if failures:
-        raise ExtractionError(
-            f"{len(failures)} of {len(ranges)} chunks failed; the finished chunks are kept in {state} and a rerun extracts only the rest\n" + "\n".join(failures)
-        )
-    result = joined([(start, stop, chunk_result(directory)) for start, stop, directory in results])
-    pages_markdown = page_bodies(pdf, result)
-    artifacts = output / "artifacts"
-    artifacts.mkdir()
-    (artifacts / "content_list.json").write_text(ContentList.dump_json(result.content_list).decode("utf-8"), encoding="utf-8")
-    (artifacts / "layout.json").write_text(result.layout.model_dump_json(), encoding="utf-8")
-    for _, _, directory in results:
-        images = result_file(directory, "content_list.json").with_name("images")
-        if images.exists():
-            copy_images(images, artifacts / "images")
-    write_pages(output, pages_markdown)
-    shutil.rmtree(state)
+    ranges = page_ranges(total_pages, pages_within_bytes(pdf.stat().st_size, total_pages, MAX_PAGES, MAX_UPLOAD_BYTES))
+    try:
+        with MinerU(os.environ["MINERU_API_TOKEN"], base_url=api_base) as client, chunk_results(provider(client), pdf, ranges, user_cache_path("pdfbucket")) as chunks:
+            publish(pdf, output, chunks)
+    except ExtractionError as error:
+        raise SystemExit(str(error)) from None

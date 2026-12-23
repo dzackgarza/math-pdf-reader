@@ -45,6 +45,72 @@ Calls to private SDK methods from the provider command would build the endpoint 
 payload here again. A copy of the SDK in this repository would make the whole client local
 source.
 
+## Decision: One chunk extraction for MinerU Precise and Mistral OCR
+
+**Rationale**: The two providers split a long PDF at different limits, but the user sees the same
+operation. The MinerU command kept finished chunks and named the pages of a failure. The
+Mistral command lost the finished chunks and ended with an SDK traceback. The owner's Zotero
+library commands need the same sequence with other limits and another policy after a failure
+([zotero-library#20](https://github.com/dzackgarza/zotero-library/issues/20)). One function
+serves the three callers; the differences are its arguments.
+
+The behaviour has precedents. [curl `--retry`](https://curl.se/docs/manpage.html#--retry) repeats
+only passing failures, obeys `Retry-After` and has a total limit. [rsync
+`--partial`](https://download.samba.org/pub/rsync/rsync.1#opt--partial) keeps what arrived for the
+next run. [GNU make `-k`](https://www.gnu.org/software/make/manual/html_node/Errors.html) lets the
+caller choose between a stop and the remaining work. [RFC
+9110](https://www.rfc-editor.org/rfc/rfc9110#section-15.5.2) defines 401 as a missing or invalid
+credential, which a repetition cannot correct.
+
+A lost answer to a MinerU batch creation, or a server error, does not tell whether a batch exists, so it is not
+repeated. A refusal, for example a rate limit, says that none exists, so it is.
+
+**Alternatives considered**: A copy of the MinerU sequence in the Mistral command gives two
+implementations of one operation. A queue with submit, poll and status commands repeats the
+scheduler that the server already has. The retry of the Mistral SDK repeats inside one call and cannot report
+its waits or keep a chunk.
+
+## Research: the earlier standalone extractor against the current providers
+
+Issue [#65](https://github.com/dzackgarza/math-pdf-reader/issues/65) asks which parts of the
+earlier extractor (`dzackgarza/pdf-extraction`, revision d6663de5) the reader lacks. The comparison used its code, its
+published artifacts and the recorded provider results in this repository. No provider was called.
+
+**Method for the output.** The artifact is a real 12-page chapter with mathematics, lists and
+figures, extracted by the MinerU pipeline 2.7.6: 153 text blocks, 24 equations, 3 images and
+30 discarded blocks. Its content list and its middle JSON (the `layout.json` of the current service)
+went through the current page assembly. The old image blocks have no `content` field, so the
+comparison added an empty one; the current model stays strict. The document is not ours to
+publish, so the tests use the fixtures of this repository.
+
+**Result.** The Markdown has the same non-blank lines, in the same order, except for two differences.
+The three image links name the published files. Pages 5, 7 and 10 have a line that says that they
+continue a paragraph. With the pages stored as two chunks (1-5 and 6-12), the joined content
+list, layout and Markdown are equal to those of one chunk, and each block keeps every field.
+
+| Capability | Earlier extractor | Current providers | Decision |
+|---|---|---|---|
+| Mathematics and structure | LaTeX of the provider, unchanged | The same | Current |
+| Page anchors | None in the published books | An anchor for each page and `pages.json` | Current |
+| Provenance | Name of the input file | PDF with embedded URL, time and SHA-256; SHA-256 of each output | Current |
+| Merge of parts | Joins Markdown files by name; does not join JSON | Shifts page indexes of all artifacts and refuses a missing page | Current |
+| Raw Mistral answer | Written beside the Markdown | Lost after a failure | Kept until the output is written (FR-027) |
+| Rerun after a failed part | State files of a job | MinerU only | Both providers (FR-026, FR-027) |
+| Selection of pages, table format | Options of the Mistral command | No caller asks for them | Not taken |
+| Kaggle jobs and notebooks | Submit, poll, status, refresh, download | The server runs one job | Not taken |
+| List of suspected OCR errors | A model reads the Markdown without the PDF page and writes "wrong" and "right" pairs to a separate file | None | Not taken |
+
+The list of suspected errors never changed the Markdown. The two published lists have another
+format than the command writes, so their origin is unknown. The list for Ahlfors has about 80
+entries: many repair a word or a symbol, some give no correction, and some rebuild a lost
+sentence, for example "Poalsnratal unins y peal nalys.", without a stated source. No current consumer reads
+such a list. A correct reading comes from the PDF page, and the assistant is told to render
+and read that page when a conversion lost information.
+
+**Limits.** The comparison covers one document from an earlier MinerU version. It says nothing about the
+recognition quality of the current services. The published books and lists stay readable in the
+archived repository.
+
 ## Decision: Treat arXiv LaTeX as a source-backed replacement target
 
 **Rationale**: An arXiv version of the paper provides a stronger extraction path than a generic

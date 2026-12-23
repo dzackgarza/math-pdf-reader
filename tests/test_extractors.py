@@ -3,8 +3,8 @@ from pathlib import Path
 
 import pikepdf
 
-from pdfbucket_extractors.mineru_precise import ChunkResult, ContentList, Layout, joined, pages_per_chunk
-from pdfbucket_extractors.pages import page_count, page_ranges, split_pdf
+from pdfbucket_extractors.mineru_precise import ChunkResult, ContentList, Layout, joined
+from pdfbucket_extractors.pages import page_count, page_ranges, pages_within_bytes, split_pdf
 
 FIXTURES = Path(__file__).resolve().parent / "fixtures"
 MINERU = FIXTURES / "mineru-ten-page-notes"
@@ -30,15 +30,15 @@ def test_a_long_pdf_splits_into_chunks_of_the_same_pages_in_order(tmp_path: Path
 
 
 def test_chunk_size_is_bounded_by_the_page_limit_and_by_the_upload_byte_budget() -> None:
-    assert pages_per_chunk(116_176, 210) == 200
-    assert pages_per_chunk(16_000_000, 200) == 52
-    assert pages_per_chunk(9_000_000, 1) == 1
+    assert pages_within_bytes(116_176, 210, 200, 4 * 1024 * 1024) == 200
+    assert pages_within_bytes(16_000_000, 200, 200, 4 * 1024 * 1024) == 52
+    assert pages_within_bytes(9_000_000, 1, 200, 4 * 1024 * 1024) == 1
 
 
 def test_joined_chunks_shift_page_indexes_back_to_the_whole_document_and_keep_mineru_fields() -> None:
     chunk = mineru_result()
 
-    whole = joined([(0, 10, chunk), (10, 20, chunk)])
+    whole = joined([(0, chunk), (10, chunk)])
 
     raw_blocks = json.loads((MINERU / "content_list.json").read_text())
     dumped_blocks = json.loads(ContentList.dump_json(whole.content_list))

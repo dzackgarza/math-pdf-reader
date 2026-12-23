@@ -52,13 +52,15 @@ class MistralFiles:
     """A stand-in for Mistral's files and OCR API.
 
     It answers OCR with PAGES, or with one line for each page of the uploaded PDF. The OCR
-    requests numbered in REFUSALS get that HTTP status.
+    requests numbered in REFUSALS get that HTTP status, with RETRY_AFTER in its header.
     """
 
     cache: Path
     origin: str = ""
     pages: list[OcrPage] = field(default_factory=list)
     refusals: dict[int, int] = field(default_factory=dict)
+    retry_after: int | None = None
+    answers: list[bytes] = field(default_factory=list)
     uploaded: list[str] = field(default_factory=list)
     page_counts: list[int] = field(default_factory=list)
     ocr_requests: list[int] = field(default_factory=list)
@@ -69,7 +71,11 @@ def handler(mistral: MistralFiles) -> type[BaseHTTPRequestHandler]:
     class Handler(BaseHTTPRequestHandler):
         def answer(self, status: int, body: dict[str, str | int | bool | dict[str, int] | list[dict[str, str]] | list[OcrPage]]) -> None:
             encoded = json.dumps(body).encode()
+            if self.path == "/v1/ocr":
+                mistral.answers.append(encoded)
             self.send_response(status)
+            if status == 429 and mistral.retry_after is not None:
+                self.send_header("Retry-After", str(mistral.retry_after))
             self.send_header("Content-Type", "application/json")
             self.send_header("Content-Length", str(len(encoded)))
             self.end_headers()
@@ -108,7 +114,7 @@ def handler(mistral: MistralFiles) -> type[BaseHTTPRequestHandler]:
             with_images = request.get("include_image_base64", False)
             answered = mistral.pages or [ocr_page(index, f"Page {index + 1} of {count}.") for index in range(count)]
             pages = [{**page, "images": [image if with_images else {**image, "image_base64": None} for image in page["images"]]} for page in answered]
-            self.answer(200, {"pages": pages, "model": "mistral-ocr-latest", "usage_info": {"pages_processed": len(pages)}})
+            self.answer(200, {"pages": pages, "model": "mistral-ocr-latest", "usage_info": {"pages_processed": len(pages)}, "request_label": "field of a later API"})
 
         def do_GET(self) -> None:
             file_id = self.path.removeprefix("/v1/files/").split("/url")[0]
@@ -180,6 +186,37 @@ def test_a_failed_chunk_keeps_the_finished_chunk_and_a_rerun_sends_only_the_fail
     assert "<!-- page 1000 -->\n\nPage 1000 of 1000.\n\n<!-- page 1001 -->\n\nPage 1 of 50.\n" in markdown
 
 
+def written(output: Path) -> dict[str, bytes]:
+    return {str(path.relative_to(output)): path.read_bytes() for path in output.rglob("*") if path.is_file()}
+
+
+def test_the_answer_for_a_finished_chunk_is_kept_unchanged_and_gives_the_output_of_a_run_without_failure(mistral: MistralFiles, tmp_path: Path) -> None:
+    pdf = two_chunk_notes(tmp_path / "notes.pdf")
+    mistral.refusals = {2: 400}
+    assert run_plugin(mistral, tmp_path / "failed", pdf).returncode == 1
+
+    kept = [path for path in mistral.cache.rglob("*") if path.is_file()]
+    assert [path.read_bytes() for path in kept] == [mistral.answers[0]]
+
+    assert run_plugin(mistral, tmp_path / "resumed", pdf).returncode == 0
+    assert run_plugin(mistral, tmp_path / "new", pdf).returncode == 0
+
+    assert mistral.ocr_requests == [1000, 50, 50, 1000, 50]
+    assert written(tmp_path / "resumed") == written(tmp_path / "new")
+    assert [path for path in mistral.cache.rglob("*") if path.is_file()] == []
+
+
+def test_a_rate_limited_request_is_repeated_after_the_named_wait_with_the_same_upload(mistral: MistralFiles, tmp_path: Path) -> None:
+    mistral.refusals = {1: 429}
+    mistral.retry_after = 1
+
+    completed = run_plugin(mistral, tmp_path / "output")
+
+    assert completed.returncode == 0, completed.stderr
+    assert mistral.ocr_requests == [10, 10]
+    assert mistral.deleted == mistral.uploaded == ["file-0"]
+
+
 def test_every_failed_chunk_is_reported(mistral: MistralFiles, tmp_path: Path) -> None:
     pdf = two_chunk_notes(tmp_path / "notes.pdf")
     mistral.refusals = {1: 400, 2: 400}
@@ -201,6 +238,9 @@ def test_a_refused_key_is_reported_once_and_stops_the_run(mistral: MistralFiles,
     assert completed.returncode != 0
     assert "authentication" in completed.stderr
     assert "HTTP 401" in completed.stderr
+    assert "test-key" not in completed.stderr
+    assert "/signed/" not in completed.stderr
+    assert "Traceback" not in completed.stderr
     assert mistral.ocr_requests == [1000]
     assert mistral.deleted == mistral.uploaded == ["file-0"]
 
