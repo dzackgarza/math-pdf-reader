@@ -3,6 +3,7 @@ import json
 import os
 import re
 import signal
+import stat
 import subprocess
 import sys
 import threading
@@ -333,6 +334,7 @@ def test_a_run_killed_before_its_upload_landed_uploads_to_that_batch(mineru: Min
 
     assert first.returncode == -signal.SIGKILL
     assert mineru.uploads == set()
+    assert [stat.S_IMODE(receipt.stat().st_mode) for receipt in cache.rglob("receipt.json")] == [0o600]
 
     second = run_plugin(mineru, tmp_path / "second", cache, TEN_PAGE_NOTES)
 
