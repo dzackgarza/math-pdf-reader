@@ -70,9 +70,18 @@ pub(crate) async fn store(state: &Shared, origin: &str, upload: &Upload) -> AppR
             let outcome = retrieve_metadata(&state, &origin, &key).await;
             match state.indexed(&key).await {
                 Ok(Some(current)) if current.stored.provenance != provenance => {}
-                Ok(_) | Err(_) => state
+                Ok(_) => state
                     .events
                     .publish_metadata(MetadataEvent { key, outcome }),
+                Err(error) => {
+                    eprintln!(
+                        "pdf-bucket: read of {} after Retrieve metadata: {error}",
+                        key.as_str()
+                    );
+                    state
+                        .events
+                        .publish_metadata(MetadataEvent { key, outcome });
+                }
             }
         });
     }

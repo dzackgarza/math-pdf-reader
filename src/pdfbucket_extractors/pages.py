@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import shutil
 from pathlib import Path
 from urllib.parse import quote
 
@@ -32,15 +33,23 @@ def page_ranges(total_pages: int, pages_per_chunk: int) -> list[tuple[int, int]]
     return [(start, min(start + pages_per_chunk, total_pages)) for start in range(0, total_pages, pages_per_chunk)]
 
 
+def pages_within_bytes(pdf_bytes: int, total_pages: int, max_pages: int, max_bytes: int) -> int:
+    """Pages per chunk: at most MAX_PAGES, and at most MAX_BYTES when each page has the mean size."""
+    return max(1, min(max_pages, int(max_bytes // (pdf_bytes / total_pages))))
+
+
 def split_pdf(pdf: Path, ranges: list[tuple[int, int]], directory: Path) -> list[Path]:
-    """Write one PDF per range into DIRECTORY, in range order."""
+    """Write one PDF per range into DIRECTORY, in range order; a range of the whole PDF gets its bytes unchanged."""
     chunks: list[Path] = []
     with pikepdf.open(pdf) as source:
         for start, stop in ranges:
-            chunk = pikepdf.new()
-            chunk.pages.extend(source.pages[start:stop])
             path = directory / f"pages-{start + 1:04d}-{stop:04d}.pdf"
-            chunk.save(path)
+            if (start, stop) == (0, len(source.pages)):
+                shutil.copyfile(pdf, path)
+            else:
+                chunk = pikepdf.new()
+                chunk.pages.extend(source.pages[start:stop])
+                chunk.save(path)
             chunks.append(path)
     return chunks
 
