@@ -22,5 +22,21 @@ T009 implements page hints, and T014 verifies the provisioned application.
   (FR-005, FR-017, FR-019).
 - [x] T105 Name the new cases in `quickstart.md`.
 
+## Exact pages, complete pages and images (revision 2026-12-23)
+
+- [ ] T106 [US2] [US4] Red tests: a paper line in the form of an anchor in
+  `tests/server-ai.test.ts`, `tests/test_mineru_precise.py` and
+  `tests/test_mistral_ocr.py` (FR-017, FR-020); a result that lacks a page or a content
+  block (FR-021); image files and references (FR-022). The stand-in APIs return one
+  result page for each submitted page.
+- [ ] T107 [US4] Page index writer in `src/pdfbucket_extractors/pages.py`, used by
+  `mineru_precise.py` and `mistral_ocr.py` (FR-020).
+- [ ] T108 [US2] Page locator from the page index and the session instruction in
+  `server/src/ai.rs` (FR-005, FR-017, FR-019).
+- [ ] T109 [US4] Page coverage in `mineru_precise.py` and `mistral_ocr.py` (FR-021).
+- [ ] T110 [US4] Image files in `mineru_precise.py` and `mistral_ocr.py` (FR-022).
+
+Order: T106 before T107 to T110; T107 before T108.
+
 Order: T100 before T101; T101 before T103; T102 before T104. Each red test is
 committed before its implementation.

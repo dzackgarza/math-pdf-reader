@@ -5,17 +5,21 @@
 OpenCode owns file discovery, tool choice and reading. The bucket sets the session
 location and updates the displayed page number when the reader reports it. An
 extraction plugin whose provider reports page indices writes `<!-- page N -->`
-anchors into the Markdown; the reader view then names the line range of the
-displayed page in `<key>.md`. Without an anchor for the page, a short text-layer
+anchors into the Markdown and the line range of each page into the page index
+`pages.json`; the reader view then names the line range of the
+displayed page in `<key>.md`. Without an index entry for the page, a short text-layer
 snippet can help locate the passage in a complete extraction. The assistant checks
 the passage against a paper artifact.
 
 ## Implementation owners
 
 - `server/src/ai.rs` owns session location, tool permissions and reader context,
-  including the page locator read from `<key>.md`.
+  including the page locator read from the page index.
 - `src/pdfbucket_extractors/mineru_precise.py` writes the page-anchored Markdown from
   the joined `content_list.json` and `layout.json`.
+- `src/pdfbucket_extractors/pages.py` writes the anchored Markdown and its page index
+  for both providers.
+- `src/pdfbucket_extractors/mistral_ocr.py` writes the OCR pages and their images.
 - Extraction commands place their completed files through the store's existing
   extraction contract. See [source discovery](../004-extraction-source-discovery/spec.md).
 - `tests/server-ai.test.ts` and `tests/server-ai-live.ts` exercise the HTTP and
@@ -28,9 +32,8 @@ the passage against a paper artifact.
   `type`, and each `layout.json` page with its `para_blocks` and their
   `lines_deleted` flag. After the chunk join it renders the Markdown of FR-015,
   FR-016 and FR-018 from the joined lists. It no longer reads MinerU's `full.md`.
-- `ai.rs` reads `<root>/<key>/<key>.md` when it builds the reader view. It finds the
-  line `<!-- page N -->` and the next line of the form `<!-- page M -->`, and states
-  the sentence of FR-017. A missing file or anchor gives the sentence of User Story
+- `ai.rs` reads the page index when it builds the reader view and states the sentence
+  of FR-017. A missing Markdown, index or entry gives the sentence of User Story
   2, scenario 4, then the hint of FR-005. The session instructions gain the
   sentences of FR-019.
 - Tests: `tests/test_mineru_precise.py` runs the plugin against the stand-in MinerU
@@ -43,3 +46,21 @@ the passage against a paper artifact.
   `tests/server-ai.test.ts` publishes an anchored `<key>.md` and checks the named
   lines and the absence of the hint, and checks the statement of scenario 4 for a
   Markdown without anchors.
+
+## Exact pages, complete pages and images (revision 2026-12-23)
+
+An anchor in the Markdown cannot be told from the same line in the text of a paper.
+Alternatives to the page index were an escape of such lines, which changes the source
+text, and an anchor with a random token, which the user cannot search for. The index
+keeps the text and the anchors as they are.
+
+- `pages.py` gains one function that takes the page numbers with their Markdown, writes
+  `extraction.md` and `artifacts/pages.json`, and counts lines as it writes (FR-020).
+- `mineru_precise.py` checks each chunk against its page count before it keeps the
+  chunk's result (FR-021) and carries the files under `images/` of each result archive
+  to `artifacts/` (FR-022).
+- `mistral_ocr.py` asks for `include_image_base64`, checks the page indices and writes
+  the decoded images.
+- Tests: `tests/test_mineru_precise.py` and `tests/test_mistral_ocr.py` run each plugin
+  against its stand-in API; the stand-ins return one result page for each submitted
+  page. `tests/server-ai.test.ts` publishes a page index beside the Markdown.

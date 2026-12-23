@@ -12,7 +12,12 @@
   `<!-- page N continues the last text paragraph before this anchor -->` after the anchor of a
   page whose first paragraph it merged into an earlier page.
 - **Page section**: The lines from the anchor of page N to the line before the next
-  anchor (or the end of the file).
+  anchor that the plugin wrote (or the end of the file).
+- **Page index**: `<root>/<key>/<key>.extraction/pages.json`, an array of
+  `{"page", "first_line", "last_line"}` (1-based, inclusive), one entry for each page
+  section in page order.
+- **Extracted images**: The provider's image files in `<key>.extraction/`, under
+  `pages-AAAA-BBBB/images/` for a MinerU chunk and `page-NNNN/` for a Mistral OCR page.
 - **Extraction artifacts**: `<root>/<key>/<key>.extraction/` when the plugin wrote
   artifacts. Other paper-specific files can occur anywhere beneath the document
   directory.
@@ -21,7 +26,7 @@
 
 ## Page locator
 
-When `<key>.md` holds the anchor of the displayed page, the reader view names the
+When the page index of `<key>.md` lists the displayed page, the reader view names the
 file and the first and last line of the page section.
 
 ## Page hint
