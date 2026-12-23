@@ -34,6 +34,7 @@ export type BucketOptions = {
   appBuild?: string;
   checkout?: string;
   env?: Record<string, string>;
+  log?: string;
 };
 
 export type Bucket = {
@@ -86,7 +87,7 @@ export async function serveBucket(options: BucketOptions): Promise<Bucket> {
   const server = Bun.spawn(command, {
     stdin: "pipe",
     stdout: "pipe",
-    stderr: "inherit",
+    stderr: options.log === undefined ? "inherit" : Bun.file(options.log),
     env: { ...process.env, ...options.env },
   });
   const reader = server.stdout.getReader();
