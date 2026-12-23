@@ -160,9 +160,11 @@ No new module is added.
   `ReaderProjection` and `DocumentStorage` stay.
 - **Acceptance**: the two regressions of commit 8338eca pass; new browser scenarios for nonadjacent
   sleeping tabs woken in another order, a sleeping and a loading tab closed, a title that arrives
-  while a tab sleeps or loads, overlapping loads, sleeps and closes, a reload, and a document that
-  EmbedPDF moves; each `just check-reader-tabs` configuration; the existing reader scenarios of
-  `tests/library-e2e.test.ts` unchanged.
+  while a tab sleeps or loads, overlapping loads, sleeps and closes, a reload, a reload while a
+  sleeping tab wakes, and a document that EmbedPDF moves. They verify what the issue lists: no
+  duplicate tab, no closed record that comes back, a stable logical order, the correct open
+  documents and the saved positions, also after a restore. Each `just check-reader-tabs` configuration passes, and the existing reader scenarios of
+  `tests/library-e2e.test.ts` pass unchanged.
 - **Commit boundary**: the model with its recipe, then the record with its scenarios.
 
 ### Measure the switch time
@@ -184,7 +186,8 @@ No new module is added.
 
 - Decision: The place of a tab is stable while it sleeps, wakes and loads.
   Rationale: Before, a waking tab stood after the awake tabs until its PDF opened, and a sleeping tab
-  kept an old index when an earlier tab closed.
+  kept an old index when an earlier tab closed. Two PDFs that load together keep their order; before,
+  the one that arrived first came first.
   Date/author: 2026-12-23, issue #66.
 - Decision: Wait for EmbedPDF to finish with a PDF's earlier document before it opens that PDF again.
   Rationale: EmbedPDF 2.15.1 applies load and close results by document id. The model finds a tab

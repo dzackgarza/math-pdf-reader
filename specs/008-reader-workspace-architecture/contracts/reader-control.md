@@ -23,7 +23,7 @@ Under FR-003 they display what the reader reports and hold no document lifecycle
 | `sleep(key)` | Settle, close in the manager, keep the tab and its position |
 | `retitle(key, title)` | Change the tab title |
 | `settleAll()` | Settle every save before quit |
-| `saved()` | Every tab in tab order, with its title and position (null while loading or failed) |
+| `saved()` | Every tab in tab order, with its title and position. A tab whose PDF is not laid out yet gives the exact position that its opening asked for; a tab that asked for none, or that failed, gives null |
 | `restore(tabs)` | Hold each saved tab as a sleeping tab at its place, unless the reader holds it already |
 
 Activate shows a PDF the reader holds and wakes it when it sleeps. Close and sleep settle the
@@ -48,7 +48,8 @@ it cannot settle. Leaving the page while an annotation is not yet saved asks fir
 - EmbedPDF names a document by its id only, so a late result of an earlier opening or close
   would act on a later document of the same PDF. A PDF therefore opens again only after EmbedPDF
   closed its earlier document, and a tab left while EmbedPDF loads its document has that document
-  closed when the load ends.
+  closed when the load ends. When EmbedPDF cannot close the earlier document, the opening that
+  waits for it fails, and the tab shows why.
 - `moving` is true while the reader itself moves a PDF (opening at a position, back,
   forward), which is no jump. EmbedPDF announces a page change synchronously inside
   `scrollToPage`.
