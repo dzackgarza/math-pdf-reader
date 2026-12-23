@@ -552,6 +552,7 @@ const goToPage = async (key: string, pageNumber: number) => {
     stage: "focus",
   });
   await page.click(pageInput(key), { count: 3 });
+  await page.evaluate(() => new Promise((resolve) => setTimeout(resolve, 0)));
   await page.keyboard.type(String(pageNumber));
   console.info("reader test page entry", {
     key,
@@ -745,7 +746,11 @@ beforeEach(async () => {
   context = await browser.createBrowserContext();
   await context.overridePermissions(bucket.origin, ["clipboard-read", "clipboard-sanitized-write"]);
   page = await context.newPage();
-  page.on("console", (message) => console.info("browser console", message.type(), message.text()));
+  page.on("console", (message) => {
+    void Promise.all(message.args().map((argument) => argument.jsonValue().catch(String))).then(
+      (values) => console.info("browser console", message.type(), JSON.stringify(values)),
+    );
+  });
 });
 
 afterEach(async () => {
@@ -1237,8 +1242,15 @@ test("a PDF with no outline and no text shows an empty outline and finds nothing
     await page.keyboard.down("Control");
     await page.keyboard.press("f");
     await page.keyboard.up("Control");
-    await page.waitForSelector(
-      inViewer(key, '[data-sidebar-id="search-panel"] input[type="text"]'),
+    await page.waitForFunction(
+      (css) =>
+        document
+          .querySelector(css)
+          ?.shadowRoot?.activeElement?.matches(
+            '[data-sidebar-id="search-panel"] input[type="text"]',
+          ) === true,
+      {},
+      viewerOf(key),
     );
     await page.keyboard.type("lattice");
     const searched = await page
@@ -1256,7 +1268,14 @@ test("a PDF with no outline and no text shows an empty outline and finds nothing
         viewerOf(key),
       )
       .then(async (handle) => await handle.jsonValue())
-      .catch(() => "no finished search");
+      .catch(() =>
+        page.evaluate(async (css) => {
+          const viewer = document.querySelector<EmbedPdfContainer>(css);
+          const { query, loading, total } =
+            (await viewer?.registry)?.getPlugin<SearchPlugin>("search")?.provides().getState() ?? {};
+          return { query, loading, total };
+        }, viewerOf(key)),
+      );
     expect(searched).toEqual({ total: 0 });
     await shot("reader-no-outline-no-text");
     expect({
@@ -1293,8 +1312,10 @@ test("a link in the PDF to another page is a jump that back returns from, to the
   const scale = corner.width / 612;
   await page.mouse.click(corner.x + 249 * scale, corner.y - (left.top - top) + 165 * scale);
   await showsPage(key, 3);
-  await scrollSettled(key);
+  console.info("reader test jump", { stage: "arrived", left, at: await scrollSettled(key) });
   await page.click(readerButton(key, "back"));
+  console.info("reader test jump", { stage: "sent back", at: await scrollSettled(key) });
+  await shot("reader-link-back");
   await showsPage(key, 1);
   await scrollSettled(key);
   expect((await scrollOf(key)).top).toBeCloseTo(left.top, 0);
@@ -1303,6 +1324,32 @@ test("a link in the PDF to another page is a jump that back returns from, to the
     method: "DELETE",
   });
   expect(deleted.ok).toBe(true);
+});
+
+test("a scroll that follows a jump shows the number of the page it reaches", async () => {
+  await page.goto(`${bucket.origin}/read/outlined`);
+  await readerLoaded("outlined");
+  await scrollSettled("outlined");
+  await page.evaluate(async (css) => {
+    const registry = await document.querySelector<EmbedPdfContainer>(css)?.registry;
+    const scroll = registry?.getPlugin<ScrollPlugin>("scroll")?.provides();
+    const viewport = registry?.getPlugin<ViewportPlugin>("viewport")?.provides();
+    if (scroll === undefined || viewport === undefined) {
+      throw new Error(`${css} has no scroll or viewport plugin`);
+    }
+    scroll.scrollToPage({ pageNumber: 3, behavior: "smooth" });
+    while (!scroll.getMetrics().visiblePages.includes(3)) {
+      await new Promise((resolve) => requestAnimationFrame(resolve));
+    }
+    viewport.scrollTo({ x: 0, y: 0, behavior: "instant" });
+    while (viewport.getMetrics().scrollTop !== 0) {
+      await new Promise((resolve) => requestAnimationFrame(resolve));
+    }
+  }, viewerOf("outlined"));
+  await scrollSettled("outlined");
+  expect(
+    await page.$eval(pageInput("outlined"), (input) => (input as HTMLInputElement).value),
+  ).toBe("1");
 });
 
 test("the reader draws a font the PDF does not embed with a fallback font the bucket serves", async () => {
@@ -1691,6 +1738,383 @@ test("past five PDF tabs the one shown longest ago sleeps, its PDF closed in the
   }
 }, 60_000);
 
+const openerAlert = (key: string) =>
+  page.evaluate(
+    (css) => document.querySelector(css)?.textContent,
+    `${readerOf(key)} [role="alert"]`,
+  );
+const holdPdf = async (key: string) => {
+  const held: HTTPRequest[] = [];
+  const hold = (request: HTTPRequest) => {
+    if (request.url().endsWith(`/pdf/${key}.pdf`)) {
+      held.push(request);
+      return;
+    }
+    void request.continue();
+  };
+  await page.setRequestInterception(true);
+  page.on("request", hold);
+  return {
+    asked: async (ordinal: number) => {
+      for (;;) {
+        const request = held[ordinal];
+        if (request !== undefined) {
+          return request;
+        }
+        await Bun.sleep(20);
+      }
+    },
+    end: async () => {
+      page.off("request", hold);
+      await page.setRequestInterception(false);
+    },
+  };
+};
+const failRequest = async (request: HTTPRequest) => {
+  await request.abort("failed");
+  await Bun.sleep(500);
+};
+
+test("a PDF request that fails after its tab was closed leaves the tab opened again for that PDF loading", async () => {
+  await openLibrary();
+  const pdf = await holdPdf("problems");
+  try {
+    await page.click(row("problems"), { count: 2 });
+    const closed = await pdf.asked(0);
+    await page.click(`${tab("problems")} button[aria-label^="Close"]`);
+    await page.waitForSelector(row("problems"), { visible: true });
+    expect(await openTabKeys()).toEqual([]);
+    await page.click(row("problems"), { count: 2 });
+    const current = await pdf.asked(1);
+
+    await failRequest(closed);
+    expect(await openerAlert("problems")).toBeUndefined();
+    await current.continue();
+    await shownReader("problems");
+    expect(await openTabKeys()).toEqual(["problems"]);
+    expect(await openerAlert("problems")).toBeUndefined();
+  } finally {
+    await pdf.end();
+  }
+}, 60_000);
+
+test("a PDF request that fails after its tab was closed leaves the PDF opened again readable, and a note written then is saved", async () => {
+  await openLibrary();
+  const pdf = await holdPdf("outlined");
+  try {
+    await page.click(row("outlined"), { count: 2 });
+    const closed = await pdf.asked(0);
+    await page.click(`${tab("outlined")} button[aria-label^="Close"]`);
+    await page.waitForSelector(row("outlined"), { visible: true });
+    await page.click(row("outlined"), { count: 2 });
+    await (await pdf.asked(1)).continue();
+    await shownReader("outlined");
+
+    await failRequest(closed);
+    expect(await openerAlert("outlined")).toBeUndefined();
+  } finally {
+    await pdf.end();
+  }
+  const note = `Written after the stale failure ${Date.now()}`;
+  await writeNote("outlined", note);
+  await page.click(`${tab("outlined")} button[aria-label^="Close"]`);
+  await page.waitForSelector(row("outlined"), { visible: true });
+  await page.goto(`${bucket.origin}/read/outlined`);
+  expect(await notesOnFirstPage("outlined")).toContain(note);
+}, 60_000);
+
+const tabMenu = async (key: string, label: string) => {
+  await page.click(tab(key), { button: "right" });
+  await (await menuItem(label)).click();
+};
+const fallsAsleep = (key: string) => page.waitForSelector(`${tab(key)}[data-asleep="true"]`);
+const documentOrder = () =>
+  page.evaluate(async () => {
+    const viewer = document.querySelector<EmbedPdfContainer>("embedpdf-container");
+    const documents = (await viewer?.registry)
+      ?.getPlugin<DocumentManagerPlugin>("document-manager")
+      ?.provides();
+    if (documents === undefined) {
+      throw new Error("the window's viewer has no document manager");
+    }
+    return documents.getDocumentOrder();
+  });
+const documentsOpen = (keys: string[]) =>
+  page.waitForFunction(
+    async (wanted) => {
+      const viewer = document.querySelector<EmbedPdfContainer>("embedpdf-container");
+      const documents = (await viewer?.registry)
+        ?.getPlugin<DocumentManagerPlugin>("document-manager")
+        ?.provides();
+      return JSON.stringify(documents?.getDocumentOrder()) === wanted;
+    },
+    {},
+    JSON.stringify(keys),
+  );
+const openRows = async (keys: string[]) => {
+  for (const key of keys) {
+    await (await byRole("tab", "Library")).click();
+    await page.click(row(key), { count: 2 });
+    await shownReader(key);
+  }
+};
+
+test("sleeping tabs that are not neighbours keep their places while one before them closes, while they wake in another order, and after a reload, each at its own page and zoom", async () => {
+  await openLibrary();
+  await openRows(["problems", "notes", "lattices", "reading", "outlined"]);
+  await page.click(`${tab("notes")} [role="tab"]`);
+  await shownReader("notes");
+  await goToPage("notes", 3);
+  await zoomTo("notes", 1.5);
+  const inNotes = await scrollBy("notes", 90);
+  await page.click(`${tab("reading")} [role="tab"]`);
+  await shownReader("reading");
+  await goToPage("reading", 5);
+  await zoomTo("reading", 0.8);
+  await page.click(`${tab("outlined")} [role="tab"]`);
+  await shownReader("outlined");
+  for (const key of ["notes", "reading"]) {
+    await tabMenu(key, "Sleep Tab");
+    await fallsAsleep(key);
+  }
+  expect(await openTabKeys()).toEqual(["problems", "notes", "lattices", "reading", "outlined"]);
+
+  await page.click(`${tab("problems")} button[aria-label^="Close"]`);
+  await page.waitForSelector(tab("problems"), { hidden: true });
+  const places = ["notes", "lattices", "reading", "outlined"];
+  expect(await openTabKeys()).toEqual(places);
+  await documentsOpen(["lattices", "outlined"]);
+
+  const pdf = await holdPdf("reading");
+  try {
+    await page.click(`${tab("reading")} [role="tab"]`);
+    const waking = await pdf.asked(0);
+    expect(await openTabKeys()).toEqual(places);
+    await waking.continue();
+    await shownReader("reading");
+  } finally {
+    await pdf.end();
+  }
+  await showsPage("reading", 5);
+  expect(await zoomOf("reading")).toBe(0.8);
+  expect(await openTabKeys()).toEqual(places);
+  expect(await documentOrder()).toEqual(["lattices", "reading", "outlined"]);
+
+  await page.click(`${tab("notes")} [role="tab"]`);
+  await shownReader("notes");
+  await showsPage("notes", 3);
+  expect(await zoomOf("notes")).toBe(1.5);
+  expect((await scrollOf("notes")).top).toBeCloseTo(inNotes.top, 0);
+  expect(await openTabKeys()).toEqual(places);
+  expect(await documentOrder()).toEqual(places);
+
+  await tabMenu("lattices", "Sleep Tab");
+  await fallsAsleep("lattices");
+  await page.click(`${tab("lattices")} button[aria-label^="Close"]`);
+  await page.waitForSelector(tab("lattices"), { hidden: true });
+  await page.waitForSelector(`${tab("notes")}[data-state="active"]`);
+  const left = ["notes", "reading", "outlined"];
+  expect(await openTabKeys()).toEqual(left);
+
+  await page.reload();
+  await shownReader("notes");
+  await showsPage("notes", 3);
+  expect(await openTabKeys()).toEqual(left);
+  await page.click(`${tab("outlined")} [role="tab"]`);
+  await shownReader("outlined");
+  await page.click(`${tab("reading")} [role="tab"]`);
+  await shownReader("reading");
+  await showsPage("reading", 5);
+  expect(await zoomOf("reading")).toBe(0.8);
+  expect(await openTabKeys()).toEqual(left);
+  expect(await documentOrder()).toEqual(left);
+}, 60_000);
+
+test("a tab moved in the viewer takes its new place in the tab row, and a sleeping tab between keeps its own", async () => {
+  await openLibrary();
+  await openRows(["problems", "notes", "lattices"]);
+  await tabMenu("notes", "Sleep Tab");
+  await fallsAsleep("notes");
+  await documentsOpen(["problems", "lattices"]);
+  await page.evaluate(async () => {
+    const viewer = document.querySelector<EmbedPdfContainer>("embedpdf-container");
+    (await viewer?.registry)
+      ?.getPlugin<DocumentManagerPlugin>("document-manager")
+      ?.provides()
+      .moveDocument("lattices", 0);
+  });
+  await documentsOpen(["lattices", "problems"]);
+  expect(await openTabKeys()).toEqual(["lattices", "notes", "problems"]);
+  await page.click(`${tab("notes")} [role="tab"]`);
+  await shownReader("notes");
+  expect(await openTabKeys()).toEqual(["lattices", "notes", "problems"]);
+  expect(await documentOrder()).toEqual(["lattices", "notes", "problems"]);
+}, 60_000);
+
+test("a tab closed while its PDF loads stays closed when the PDF arrives, and opened again it is one tab at the end; slept and shown at once, a tab opens its PDF once", async () => {
+  await openLibrary();
+  await openRows(["notes"]);
+  const pdf = await holdPdf("problems");
+  try {
+    await (await byRole("tab", "Library")).click();
+    await page.click(row("problems"), { count: 2 });
+    const closed = await pdf.asked(0);
+    await openRows(["lattices"]);
+    expect(await openTabKeys()).toEqual(["notes", "problems", "lattices"]);
+    await page.click(`${tab("problems")} button[aria-label^="Close"]`);
+    await page.waitForSelector(tab("problems"), { hidden: true });
+    await closed.continue();
+    await Bun.sleep(500);
+    expect(await openTabKeys()).toEqual(["notes", "lattices"]);
+    expect(await documentOrder()).toEqual(["notes", "lattices"]);
+
+    await (await byRole("tab", "Library")).click();
+    await page.click(row("problems"), { count: 2 });
+    await (await pdf.asked(1)).continue();
+    await shownReader("problems");
+  } finally {
+    await pdf.end();
+  }
+  expect(await openTabKeys()).toEqual(["notes", "lattices", "problems"]);
+
+  await tabMenu("lattices", "Sleep Tab");
+  await fallsAsleep("lattices");
+  await page.click(`${tab("lattices")} [role="tab"]`);
+  await shownReader("lattices");
+  expect(await openTabKeys()).toEqual(["notes", "lattices", "problems"]);
+  expect(await documentOrder()).toEqual(["notes", "lattices", "problems"]);
+}, 60_000);
+
+test("a tab closed while the viewer loads its PDF, and opened again at once, shows the PDF once and saves a note", async () => {
+  await openLibrary();
+  await openRows(["notes"]);
+  const loadingWhenClosed = page.evaluate(async (close) => {
+    const viewer = document.querySelector<EmbedPdfContainer>("embedpdf-container");
+    const documents = (await viewer?.registry)
+      ?.getPlugin<DocumentManagerPlugin>("document-manager")
+      ?.provides();
+    if (documents === undefined) {
+      throw new Error("the window's viewer has no document manager");
+    }
+    return new Promise<string | undefined>((resolve) => {
+      const stop = documents.onDocumentOrderChanged(({ order }) => {
+        if (order.includes("reading")) {
+          stop();
+          const status = documents.getDocumentState("reading")?.status;
+          document.querySelector<HTMLElement>(close)?.click();
+          resolve(status);
+        }
+      });
+    });
+  }, `${tab("reading")} button[aria-label^="Close"]`);
+  await (await byRole("tab", "Library")).click();
+  await page.click(row("reading"), { count: 2 });
+  expect(await loadingWhenClosed).toBe("loading");
+  await page.waitForSelector(tab("reading"), { hidden: true });
+  await openRows(["reading"]);
+  expect(await openTabKeys()).toEqual(["notes", "reading"]);
+  expect(await documentOrder()).toEqual(["notes", "reading"]);
+  const note = `Written after a close while loading ${Date.now()}`;
+  await writeNote("reading", note);
+  await page.click(`${tab("reading")} button[aria-label^="Close"]`);
+  await page.waitForSelector(tab("reading"), { hidden: true });
+  await documentsOpen(["notes"]);
+  await openRows(["reading"]);
+  expect(await notesOnFirstPage("reading")).toContain(note);
+}, 60_000);
+
+test("a title that arrives while one tab sleeps and another loads shows in both, and stays when they open", async () => {
+  const { promise: answered, resolve: answer } = Promise.withResolvers<void>();
+  const zotero = Bun.serve({
+    hostname: "127.0.0.1",
+    port: 0,
+    async fetch(request) {
+      const headers = { "Content-Type": "application/json" };
+      if (request.method === "GET") {
+        return new Response(readFileSync(join(fixtures, "zotero/version.json")), { headers });
+      }
+      await answered;
+      return new Response(readFileSync(join(fixtures, "zotero/resolve-arxiv.json")), { headers });
+    },
+  });
+  const app = await serveBucket({
+    root: mkdtempSync(join(tmpdir(), "pdf-bucket-library-e2e-titles-")),
+    zoteroUrl: zotero.url.origin,
+    extractionsManifest: EXTRACTIONS_MANIFEST,
+  });
+  const capture = async (file: string, pdfUrl: string, title: string) => {
+    const form = new FormData();
+    form.set("pdf", new File([fixture(file)], file));
+    form.set("pdf_url", pdfUrl);
+    form.set("title_hint", title);
+    const response = await app.request("/capture-bytes", { method: "POST", body: form });
+    expect(response.status).toBe(200);
+    const { key } = CaptureResponseSchema.parse(await response.json());
+    await shownReader(key);
+    return key;
+  };
+  try {
+    await page.goto(`${app.origin}/`);
+    await page.waitForSelector(
+      '[role="status"][aria-label="Zotero is running with its local write API 3.7.0"]',
+    );
+    const loads = await capture("lecture-notes.pdf", "https://arxiv.org/pdf/2609.21174v1", "First");
+    const sleeps = await capture("problem-set.pdf", "https://arxiv.org/pdf/2609.30001v1", "Second");
+    await tabMenu(loads, "Sleep Tab");
+    await fallsAsleep(loads);
+    await documentsOpen([sleeps]);
+    const pdf = await holdPdf(loads);
+    const title = "On The Cyclicity of Algebraic Lattices";
+    try {
+      await tabMenu(sleeps, "Sleep Tab");
+      await fallsAsleep(sleeps);
+      const loading = await pdf.asked(0);
+      answer();
+      await shows(tab(loads), title);
+      await shows(tab(sleeps), title);
+      expect(await openTabKeys()).toEqual([loads, sleeps]);
+      await loading.continue();
+      await shownReader(loads);
+    } finally {
+      await pdf.end();
+    }
+    await page.click(`${tab(sleeps)} [role="tab"]`);
+    await shownReader(sleeps);
+    for (const key of [loads, sleeps]) {
+      expect(await page.$eval(tab(key), (element) => element.textContent)).toContain(title);
+    }
+    expect(await openTabKeys()).toEqual([loads, sleeps]);
+  } finally {
+    answer();
+    zotero.stop(true);
+    await app.stop();
+  }
+}, 60_000);
+
+test("a reload while a sleeping tab's PDF loads opens it at the page, zoom and scroll where it slept", async () => {
+  await openLibrary();
+  await openRows(["problems", "notes"]);
+  await goToPage("notes", 3);
+  await zoomTo("notes", 1.5);
+  const slept = await scrollBy("notes", 90);
+  await tabMenu("notes", "Sleep Tab");
+  await fallsAsleep("notes");
+  await documentsOpen(["problems"]);
+  const pdf = await holdPdf("notes");
+  try {
+    await page.click(`${tab("notes")} [role="tab"]`);
+    await pdf.asked(0);
+    await page.reload();
+  } finally {
+    await pdf.end();
+  }
+  await shownReader("notes");
+  await showsPage("notes", 3);
+  expect(await zoomOf("notes")).toBe(1.5);
+  expect((await scrollOf("notes")).top).toBeCloseTo(slept.top, 0);
+  expect(await openTabKeys()).toEqual(["problems", "notes"]);
+}, 60_000);
+
 test("closing a PDF's tab right after a note is written saves the note into the PDF first", async () => {
   console.info("reader note-close test", { stage: "open-library" });
   await openLibrary();
@@ -2007,7 +2431,9 @@ test("the status bar shows Zotero's state; a capture's reader opened before Retr
 test("a failure that a notice of the library shows is an error on the page's console", async () => {
   const errors: string[] = [];
   page.on("console", (message) => {
-    if (message.type() === "error") errors.push(message.text());
+    if (message.type() === "error") {
+      errors.push(message.text());
+    }
   });
   await openRoot();
   const form = new FormData();

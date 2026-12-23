@@ -216,7 +216,7 @@ def process_status(pid: int) -> str:
     """A process's PPid, SigBlk, SigIgn and SigCgt lines from /proc/<pid>/status."""
     try:
         lines = Path(f"/proc/{pid}/status").read_text().splitlines()
-    except FileNotFoundError:
+    except (FileNotFoundError, ProcessLookupError):
         return "status gone"
     return ", ".join(
         line
@@ -231,12 +231,12 @@ def live_threads(pid: int) -> list[str]:
     live = []
     try:
         tasks = list(Path(f"/proc/{pid}/task").iterdir())
-    except FileNotFoundError:
+    except (FileNotFoundError, ProcessLookupError):
         return []
     for task in tasks:
         try:
             stat = (task / "stat").read_text()
-        except FileNotFoundError:
+        except (FileNotFoundError, ProcessLookupError):
             continue
         name = stat[stat.index("(") + 1 : stat.rindex(")")]
         state = stat.rsplit(")", 1)[1].split()[0]
@@ -1647,10 +1647,13 @@ def test_an_error_answer_of_the_bucket_is_in_the_app_log(
     """The reader address of a paper the library does not hold shows the bucket's error, and the
     run's log holds its message."""
     app.get(f"{ORIGIN}/read/no-such-paper")
-    body = WebDriverWait(app, 30).until(
-        lambda d: d.find_element(By.TAG_NAME, "body").text
+    answer = WebDriverWait(app, 30).until(
+        lambda d: (
+            d.current_url == f"{ORIGIN}/read/no-such-paper"
+            and d.find_element(By.XPATH, "//body[starts-with(normalize-space(), '{')]").text
+        )
     )
-    shown = json.loads(body)["error"]["message"]
+    shown = json.loads(answer)["error"]["message"]
     wait_for_logged(app, tmp_path, shown)
 
 

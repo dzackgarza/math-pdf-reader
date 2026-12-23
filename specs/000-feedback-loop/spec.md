@@ -10,10 +10,11 @@
 | Recipe | What it runs | Bound |
 |---|---|---|
 | `just test-file FILE [TEST_NAME]` | `ai-test-focus` with `--runner bun`, or `--runner pytest` for a `.py` file after `scripts/test-runtime.py check python`; `tests/connector_workflow.py` and `tests/desktop_workflow.py` run in a private network namespace | 60 s (ai-test-focus default) |
+| `just check-reader-tabs CONFIG [EXPECTED]` | TLC on `specs/008-reader-workspace-architecture/ReaderTabs.tla` with one configuration; fails when the exit code is not the expected one | 60 s |
 | `just test-commit` (pre-commit) | `ai-review-ci local-check --scope staged`, then `just test-prepare web` (prepares the server and web assets, reusing unchanged outputs) | none stated |
 | `just _prepare-test` (private; the workflow gate `prepare_focused`) | `just test-prepare web` | none stated |
 | `just test-push` (pre-push) | `ai-review-ci local-check --scope push` | none stated |
-| `just test-ci` | web and desktop preparation, two runtime-freshness cases, `bun run typecheck`, prior-name check, shared `bun-python.just test-ci`, Rust fmt/clippy/test, two connector cases, `test-assistant-live` (240 s, needs the configured provider), the desktop workflow | none stated |
+| `just test-ci` | web and desktop preparation, two runtime-freshness cases, `bun run typecheck`, prior-name check, the six `check-reader-tabs` configurations, shared `bun-python.just test-ci`, Rust fmt/clippy/test, two connector cases, `test-assistant-live` (240 s, needs the configured provider), the desktop workflow | none stated |
 | CI (`.github/workflows/qc-push.yml`) | shared `_qc.yml` with `tier: test-ci` on every push to main | GitHub job limits |
 | `just test-zotero-live` (private) | `ZOTERO_LIVE=1 bun test tests/server-send-live.ts --timeout 180000` against the real local Zotero write API | 180 s per test; not run by CI |
 
@@ -25,6 +26,7 @@
 
 1. **Given** prepared server and web assets, **When** the agent runs `just test-file tests/<name>.test.ts [TEST_NAME]`, **Then** the run ends inside 60 s or is killed at 60 s, its complete output is saved, and a name that matches nothing fails.
 2. **Given** stale inputs or outputs, **When** a focused test runs, **Then** it rejects them; no test preload installs or builds (`AGENTS.md`).
+3. **Given** a shell that has the provider keys, **When** a test captures a PDF through the harness, **Then** the plugins that the server starts have none of those keys.
 
 ### User Story 2 - The hooks and CI run every other check (Priority: P1)
 
@@ -42,6 +44,7 @@
 - **FR-004**: CI MUST run `just test-ci` on every push to main. *Current state: met.*
 - **FR-005**: Each test run MUST record its timing durably (shared default; the constitution has no timing article). *Current state: `ai-test-focus` keeps command, budget, exit and elapsed seconds under `<git-common-dir>/ai-review-ci/test-focus/`, outside Git; the hooks and `test-ci` keep no repository record. Where records are kept is open ([ai#84](https://github.com/dzackgarza/ai/issues/84)).*
 - **FR-006**: A slow loop is triaged from recorded timings before it is optimised (shared default).
+- **FR-007**: The bucket server that `tests/bucket.ts` starts MUST NOT get a provider key of the test process (`MISTRAL_API_KEY`, `MINERU_API_KEY`, `MINERU_API_TOKEN`, `GEMINI_API_KEY`), because the server gives its environment to each plugin, and a capture can start plugins. A test that runs a provider plugin against a local server gives that plugin a fixture key through the `env` option of `serveBucket`. The names leave the inherited environment before that option applies, the order of tox's [`disallow_pass_env` and `set_env`](https://github.com/tox-dev/tox/blob/main/docs/reference/config.rst). CI gives a provider key only to a job that is a live check. *Current state: no job gets one.*
 
 ## Success Criteria
 
@@ -50,4 +53,4 @@
 
 ## Assumptions
 
-- `test-assistant-live` in CI depends on the configured assistant provider being reachable; `test-zotero-live` stays out of CI because it writes to a real local Zotero library.
+- `test-assistant-live` in CI depends on the configured assistant provider being reachable. When a turn gives no answer, the test fails with the result that the assistant recorded for the turn (the type, status and message of the error, or the finish reason of a turn without text), so the log separates a provider refusal from a wrong answer. `test-zotero-live` stays out of CI because it writes to a real local Zotero library.

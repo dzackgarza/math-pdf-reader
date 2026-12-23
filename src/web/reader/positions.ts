@@ -1,6 +1,6 @@
 import { useCallback } from "react";
 import type { Position } from "./documentStorage";
-import type { Capabilities, ReaderHost } from "./readerHost";
+import { type Capabilities, openTab, type ReaderHost } from "./readerHost";
 
 export function usePositions(host: ReaderHost, caps: () => Capabilities) {
   const positionOf = useCallback(
@@ -24,10 +24,12 @@ export function usePositions(host: ReaderHost, caps: () => Capabilities) {
 
   const placeOf = useCallback(
     (key: string): Position => {
-      const parked = host.parked.get(key);
-      return caps().documents.getActiveDocumentId() === key || parked === undefined
+      const open = openTab(host, key);
+      return caps().documents.getActiveDocumentId() === key ||
+        open === null ||
+        open.parked === null
         ? positionOf(key)
-        : parked;
+        : open.parked;
     },
     [host, caps, positionOf],
   );

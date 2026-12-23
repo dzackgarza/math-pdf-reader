@@ -59,18 +59,28 @@ export type PageAsked = number | { fragment: string };
 
 export type OpenAt = { position: Position } | { page: number } | { fragment: string } | null;
 
-export type Bookmark = { title: string; position: Position | null; index: number };
+export type Opening = { at: OpenAt; documentLoaded: boolean };
 
-export type Held =
-  | { status: "loading"; openAt: OpenAt; index: number | null }
-  | { status: "failed"; message: string }
-  | {
-      status: "open";
-      storage: DocumentStorage;
-      item: BucketItem;
-      preferences: Preferences;
-      openAt: OpenAt;
-    };
+export type OpenTab = {
+  status: "open";
+  opening: Opening;
+  storage: DocumentStorage;
+  item: BucketItem;
+  preferences: Preferences;
+  laidOut: boolean;
+  parked: Position | null;
+  lastShown: number | null;
+};
+
+export type SleepingTab = { status: "sleeping"; at: OpenAt };
+
+export type TabState =
+  | SleepingTab
+  | { status: "loading"; opening: Opening }
+  | { status: "failed"; opening: Opening; message: string }
+  | OpenTab;
+
+export type PaperTab = { key: string; title: string; state: TabState };
 
 export type Capabilities = {
   documents: ReturnType<DocumentManagerPlugin["provides"]>;
@@ -88,24 +98,29 @@ export type Capabilities = {
 export function newHost() {
   return {
     caps: null as Capabilities | null,
-    held: new Map<string, Held>(),
-    titles: new Map<string, string>(),
-    bookmarks: new Map<string, Bookmark>(),
-    recent: [] as string[],
+    tabs: [] as PaperTab[],
+    showings: 0,
     focus: null as string | null,
     moving: false,
     nightMode: false,
     whenReady: [] as (() => void)[],
-    laidOut: new Set<string>(),
-    parked: new Map<string, Position>(),
   };
 }
 
 export type ReaderHost = ReturnType<typeof newHost>;
 
+export function tabOf(host: ReaderHost, key: string): PaperTab | undefined {
+  return host.tabs.find((tab) => tab.key === key);
+}
+
+export function openTab(host: ReaderHost, key: string): OpenTab | null {
+  const state = tabOf(host, key)?.state;
+  return state?.status === "open" ? state : null;
+}
+
 export function activeToolbar(host: ReaderHost): string | null | undefined {
   const documentId = host.caps === null ? null : host.caps.documents.getActiveDocumentId();
-  return documentId === null || host.caps === null || !host.laidOut.has(documentId)
+  return documentId === null || host.caps === null || openTab(host, documentId)?.laidOut !== true
     ? undefined
     : host.caps.ui.forDocument(documentId).getActiveToolbar("top", "secondary");
 }

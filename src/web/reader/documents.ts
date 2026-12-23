@@ -13,15 +13,18 @@ import {
   type Position,
   viewerZoom,
 } from "./documentStorage";
-import type {
-  Bookmark,
-  Capabilities,
-  Held,
-  OpenAt,
-  PageAsked,
-  ReaderControl,
-  ReaderHost,
-  ReaderProjection,
+import {
+  type Capabilities,
+  type OpenAt,
+  type Opening,
+  openTab,
+  type PageAsked,
+  type PaperTab,
+  type ReaderControl,
+  type ReaderHost,
+  type SleepingTab,
+  type TabState,
+  tabOf,
 } from "./readerHost";
 
 const AWAKE_READERS = 5;
@@ -57,23 +60,132 @@ type Context = {
   host: ReaderHost;
   caps: () => Capabilities;
   changed: () => void;
-  projection: () => ReaderProjection;
-  storageOf: (key: string) => DocumentStorage | null;
   placeOf: (key: string) => Position;
   setNightMode: (on: boolean) => void;
 };
 
-async function openLoaded(
+function isCurrent(host: ReaderHost, tab: PaperTab, opening: Opening): boolean {
+  const { state } = tab;
+  return (
+    host.tabs.includes(tab) &&
+    (state.status === "loading" || state.status === "open") &&
+    state.opening === opening
+  );
+}
+
+function openTabs(host: ReaderHost) {
+  return host.tabs.flatMap(({ state }) => (state.status === "open" ? [state] : []));
+}
+
+function drowsy(host: ReaderHost): PaperTab[] {
+  const shown = host.tabs.flatMap((tab) =>
+    tab.state.status === "open" && tab.state.lastShown !== null
+      ? [{ tab, lastShown: tab.state.lastShown }]
+      : [],
+  );
+  return shown
+    .sort((a, b) => b.lastShown - a.lastShown)
+    .slice(AWAKE_READERS)
+    .map(({ tab }) => tab);
+}
+
+function documentGone(documents: Capabilities["documents"], key: string): Promise<void> {
+  return new Promise((resolve) => {
+    if (!documents.isDocumentOpen(key)) {
+      resolve();
+      return;
+    }
+    const stop = documents.onDocumentClosed(() => {
+      if (!documents.isDocumentOpen(key)) {
+        stop();
+        resolve();
+      }
+    });
+  });
+}
+
+function closeDocument({ host, caps, changed }: Context, key: string) {
+  caps()
+    .documents.closeDocument(key)
+    .toPromise()
+    .catch((error: Error) => {
+      const waiting = tabOf(host, key);
+      if (waiting?.state.status === "loading") {
+        waiting.state = {
+          status: "failed",
+          opening: waiting.state.opening,
+          message: error.message,
+        };
+        changed();
+      }
+      throw new Error(`Close the PDF ${key}: ${error.message}`, { cause: error });
+    });
+}
+
+function shownAfter(host: ReaderHost, tab: PaperTab): PaperTab | undefined {
+  const others = host.tabs.filter((other) => other !== tab);
+  return host.focus === tab.key
+    ? others[Math.min(host.tabs.indexOf(tab), others.length - 1)]
+    : others.find((other) => other.key === host.focus);
+}
+
+function documentHeld(documents: Capabilities["documents"], key: string, state: TabState): boolean {
+  return state.status === "open"
+    ? state.opening.documentLoaded
+    : documents.getDocumentState(key)?.status === "error";
+}
+
+function releaseDocument(
   context: Context,
   key: string,
-  loading: Extract<Held, { status: "loading" }>,
-  loaded: Loaded,
-): Promise<void> {
-  const { host, changed, projection } = context;
-  if (host.held.get(key) !== loading) {
+  state: TabState,
+  next: PaperTab | undefined,
+) {
+  if (state.status !== "open" && state.status !== "failed") {
     return;
   }
+  const { documents } = context.caps();
+  if (state.status === "open") {
+    state.storage.dispose();
+  }
+  if (next?.state.status === "open") {
+    documents.setActiveDocument(next.key);
+  }
+  if (documentHeld(documents, key, state)) {
+    closeDocument(context, key);
+  }
+}
+
+function placeAmongDocuments(host: ReaderHost, order: string[], tab: PaperTab): number {
+  const later = new Set(
+    host.tabs
+      .slice(host.tabs.indexOf(tab) + 1)
+      .flatMap(({ key, state }) => (state.status === "open" ? [key] : [])),
+  );
+  const next = order.findIndex((key) => later.has(key));
+  return next === -1 ? order.length : next;
+}
+
+function placeAsked(at: PageAsked | undefined): OpenAt {
+  if (at === undefined) {
+    return null;
+  }
+  return typeof at === "number" ? { page: at } : at;
+}
+
+async function openLoaded(
+  context: Context,
+  tab: PaperTab,
+  opening: Opening,
+  loaded: Loaded,
+): Promise<void> {
+  const { host, changed } = context;
+  const { key } = tab;
   const { documents, exporter, annotations } = context.caps();
+  await documentGone(documents, key);
+  if (!isCurrent(host, tab, opening)) {
+    return;
+  }
   const storage = new DocumentStorage(
     key,
     loaded.tag,
@@ -112,100 +224,54 @@ async function openLoaded(
     },
     changed,
   );
-  host.held.set(key, {
+  tab.state = {
     status: "open",
+    opening,
     storage,
     item: loaded.item,
     preferences: loaded.preferences,
-    openAt: loading.openAt,
-  });
+    laidOut: false,
+    parked: null,
+    lastShown: null,
+  };
   if (host.nightMode !== loaded.preferences.readerNightMode) {
     host.nightMode = loaded.preferences.readerNightMode;
     context.setNightMode(host.nightMode);
   }
   console.info("reader document open", { key, stage: "opening" });
-  const response = await documents
-    .openDocumentBuffer({
-      buffer: loaded.bytes,
-      name: `${key}.pdf`,
-      documentId: key,
-      autoActivate: host.focus === key,
-    })
-    .toPromise();
+  const place = placeAmongDocuments(host, documents.getDocumentOrder(), tab);
+  const requested = documents.openDocumentBuffer({
+    buffer: loaded.bytes,
+    name: `${key}.pdf`,
+    documentId: key,
+    autoActivate: host.focus === key,
+  });
+  documents.moveDocument(key, place);
+  const response = await requested.toPromise();
   if (response.documentId !== key) {
-    throw new Error(
-      `EmbedPDF opened ${key} as document ${response.documentId}`,
-    );
-  }
-  if (loading.index !== null) {
-    const before = new Set(
-      projection()
-        .tabs.slice(0, loading.index)
-        .map((tab) => tab.key),
-    );
-    documents.moveDocument(
-      key,
-      documents.getDocumentOrder().filter((other) => before.has(other)).length,
-    );
+    throw new Error(`EmbedPDF opened ${key} as document ${response.documentId}`);
   }
   console.info("reader document open", { key, stage: "waiting-for-task" });
-  await response.task.toPromise();
+  try {
+    await response.task.toPromise();
+  } finally {
+    opening.documentLoaded = true;
+    if (!isCurrent(host, tab, opening)) {
+      closeDocument(context, key);
+    }
+  }
   console.info("reader document open", { key, stage: "complete" });
   changed();
 }
 
 export function useDocuments(context: Context) {
-  const { host, caps, changed, projection, storageOf, placeOf } = context;
+  const { host, caps, changed, placeOf } = context;
 
-  const neighbour = useCallback(
-    (key: string): string | null => {
-      const tabs = projection().tabs;
-      const index = tabs.findIndex((tab) => tab.key === key);
-      const others = tabs.filter((tab) => tab.key !== key);
-      const next = others[Math.min(index, others.length - 1)];
-      return next === undefined ? null : next.key;
-    },
-    [projection],
-  );
-
-  const activate = useCallback(
-    (key: string) => {
-      const held = host.held.get(key);
-      if (held === undefined) {
-        throw new Error(`the reader holds no PDF ${key}`);
-      }
-      host.focus = key;
-      if (held.status === "open") {
-        caps().documents.setActiveDocument(key);
-      }
-      changed();
-    },
-    [host, caps, changed],
-  );
-
-  const open = useCallback(
-    (key: string, title: string, at?: PageAsked) => {
-      host.titles.set(key, title);
-      if (host.held.has(key)) {
-        activate(key);
-        return;
-      }
-      const bookmark = host.bookmarks.get(key);
-      host.bookmarks.delete(key);
-      const openAt: OpenAt =
-        bookmark !== undefined && bookmark.position !== null
-          ? { position: bookmark.position }
-          : at === undefined
-            ? null
-            : typeof at === "number"
-              ? { page: at }
-              : at;
-      const loading: Extract<Held, { status: "loading" }> = {
-        status: "loading",
-        openAt,
-        index: bookmark === undefined ? null : bookmark.index,
-      };
-      host.held.set(key, loading);
+  const begin = useCallback(
+    (tab: PaperTab, at: OpenAt) => {
+      const { key } = tab;
+      const opening: Opening = { at, documentLoaded: false };
+      tab.state = { status: "loading", opening };
       host.focus = key;
       changed();
       const ready = new Promise<void>((resolve) =>
@@ -214,173 +280,194 @@ export function useDocuments(context: Context) {
       console.info("reader document requested", { key });
       ready
         .then(() => load(key))
-        .then((loaded) => openLoaded(context, key, loading, loaded))
+        .then((loaded) => openLoaded(context, tab, opening, loaded))
         .catch((error: Error) => {
           console.error(`The PDF ${key} could not be opened: ${error.message}`);
-          const held = host.held.get(key);
-          if (held === undefined) {
+          if (!isCurrent(host, tab, opening)) {
             return;
           }
-          if (held.status === "open") {
-            held.storage.dispose();
+          if (tab.state.status === "open") {
+            tab.state.storage.dispose();
           }
-          host.held.set(key, { status: "failed", message: error.message });
+          tab.state = { status: "failed", opening, message: error.message };
           changed();
         });
     },
-    [host, activate, changed, context],
+    [host, changed, context],
   );
 
-  const closeShown = useCallback(
-    (key: string, next: string | null) => {
-      const { documents } = caps();
-      const shownNext = next === null ? undefined : host.held.get(next);
-      if (next !== null && shownNext?.status === "open") {
-        documents.setActiveDocument(next);
+  const show = useCallback(
+    (tab: PaperTab, asked: OpenAt) => {
+      const { state } = tab;
+      if (state.status === "sleeping") {
+        const slept = state.at !== null && "position" in state.at;
+        begin(tab, slept ? state.at : (asked ?? state.at));
+        return;
       }
-      documents.closeDocument(key);
-    },
-    [host, caps],
-  );
-
-  const wakeSleeping = useCallback(
-    (key: string) => {
-      const sleeping = host.bookmarks.get(key);
-      if (sleeping !== undefined) {
-        open(key, sleeping.title);
-      }
-    },
-    [host, open],
-  );
-
-  const remove = useCallback(
-    (key: string, bookmark: Bookmark | null) => {
-      const held = host.held.get(key);
-      const next = host.focus === key ? neighbour(key) : host.focus;
-      host.held.delete(key);
-      host.laidOut.delete(key);
-      host.parked.delete(key);
-      host.recent = host.recent.filter((other) => other !== key);
-      if (bookmark === null) {
-        host.titles.delete(key);
-      } else {
-        host.bookmarks.set(key, bookmark);
-      }
-      host.focus = next;
-      if (held?.status === "open") {
-        held.storage.dispose();
-        closeShown(key, next);
+      host.focus = tab.key;
+      if (state.status === "open") {
+        caps().documents.setActiveDocument(tab.key);
       }
       changed();
-      if (next !== null) {
-        wakeSleeping(next);
+    },
+    [host, caps, changed, begin],
+  );
+
+  const activate = useCallback(
+    (key: string) => {
+      const tab = tabOf(host, key);
+      if (tab === undefined) {
+        throw new Error(`the reader holds no PDF ${key}`);
+      }
+      show(tab, null);
+    },
+    [host, show],
+  );
+
+  const open = useCallback(
+    (key: string, title: string, at?: PageAsked) => {
+      let tab = tabOf(host, key);
+      if (tab === undefined) {
+        tab = { key, title, state: { status: "sleeping", at: null } };
+        host.tabs.push(tab);
+      }
+      tab.title = title;
+      show(tab, placeAsked(at));
+    },
+    [host, show],
+  );
+
+  const leave = useCallback(
+    (tab: PaperTab, sleeping: SleepingTab | null) => {
+      const { key, state } = tab;
+      const next = shownAfter(host, tab);
+      if (sleeping === null) {
+        host.tabs = host.tabs.filter((other) => other !== tab);
+      } else {
+        tab.state = sleeping;
+      }
+      host.focus = next === undefined ? null : next.key;
+      releaseDocument(context, key, state, next);
+      changed();
+      if (next?.state.status === "sleeping") {
+        show(next, null);
       }
     },
-    [host, neighbour, changed, closeShown, wakeSleeping],
+    [host, changed, show, context],
+  );
+
+  const placeKept = useCallback(
+    (tab: PaperTab): OpenAt => {
+      const { state } = tab;
+      switch (state.status) {
+        case "sleeping":
+          return state.at;
+        case "loading":
+        case "failed":
+          return state.opening.at;
+        case "open":
+          return state.laidOut ? { position: placeOf(tab.key) } : state.opening.at;
+      }
+    },
+    [placeOf],
   );
 
   const sleepReader = useCallback(
     async (key: string, automatic: boolean) => {
-      const storage = storageOf(key);
-      if (storage === null) {
+      const tab = tabOf(host, key);
+      const state = openTab(host, key);
+      if (tab === undefined || state === null) {
         return;
       }
-      await storage.settle();
-      if (automatic && !host.recent.slice(AWAKE_READERS).includes(key)) {
+      await state.storage.settle();
+      if (automatic && !drowsy(host).includes(tab)) {
         return;
       }
-      if (storageOf(key) !== storage) {
+      if (!host.tabs.includes(tab) || tab.state !== state) {
         return;
       }
-      const index = projection().tabs.findIndex((tab) => tab.key === key);
-      remove(key, {
-        title: host.titles.get(key) ?? key,
-        position: placeOf(key),
-        index,
-      });
+      leave(tab, { status: "sleeping", at: placeKept(tab) });
     },
-    [host, storageOf, projection, placeOf, remove],
+    [host, placeKept, leave],
   );
 
   const sleepDrowsy = useCallback(() => {
-    for (const key of host.recent.slice(AWAKE_READERS)) {
+    for (const { key } of drowsy(host)) {
       sleepReader(key, true).catch((error: Error) =>
         console.error(`Sleep reader ${key}: ${error.message}`),
       );
     }
   }, [host, sleepReader]);
 
+  const discard = useCallback(
+    (key: string) => {
+      const tab = tabOf(host, key);
+      if (tab !== undefined) {
+        leave(tab, null);
+      }
+    },
+    [host, leave],
+  );
+
   const close = useCallback(
     async (key: string) => {
       console.info("reader document close", { key, stage: "settling" });
-      if (host.bookmarks.delete(key)) {
-        host.titles.delete(key);
-        changed();
-        return;
-      }
-      await storageOf(key)?.settle();
-      console.info("reader document close", {
-        key,
-        stage: "settled",
-        held: host.held.has(key),
-      });
-      if (host.held.has(key)) {
-        remove(key, null);
+      const tab = tabOf(host, key);
+      await openTab(host, key)?.storage.settle();
+      const held = tab !== undefined && host.tabs.includes(tab);
+      console.info("reader document close", { key, stage: "settled", held });
+      if (held) {
+        leave(tab, null);
         console.info("reader document close", { key, stage: "removed" });
       }
     },
-    [host, storageOf, remove, changed],
+    [host, leave],
   );
 
   const reload = useCallback(
     (key: string) => {
-      const title = host.titles.get(key) ?? key;
-      const index = projection().tabs.findIndex((tab) => tab.key === key);
-      const position = placeOf(key);
+      const tab = tabOf(host, key);
+      if (tab === undefined) {
+        throw new Error(`the reader holds no PDF ${key}`);
+      }
       host.focus = null;
-      remove(key, { title, position, index });
-      open(key, title);
+      leave(tab, { status: "sleeping", at: placeKept(tab) });
+      show(tab, null);
     },
-    [host, projection, remove, placeOf, open],
+    [host, leave, placeKept, show],
   );
 
   const saved = useCallback(
     (): SavedTab[] =>
-      projection().tabs.map((tab) => {
-        const bookmark = host.bookmarks.get(tab.key);
-        const held = host.held.get(tab.key);
-        const position =
-          bookmark !== undefined
-            ? bookmark.position
-            : held?.status === "open" && host.laidOut.has(tab.key)
-              ? placeOf(tab.key)
-              : held?.status === "loading" && held.openAt !== null && "position" in held.openAt
-                ? held.openAt.position
-                : null;
-        return { key: tab.key, title: tab.title, position };
+      host.tabs.map((tab) => {
+        const at = placeKept(tab);
+        return {
+          key: tab.key,
+          title: tab.title,
+          position: at !== null && "position" in at ? at.position : null,
+        };
       }),
-    [host, projection, placeOf],
+    [host, placeKept],
   );
 
   const restore = useCallback(
     (tabs: SavedTab[]) => {
-      tabs.forEach(({ key, title, position }, index) => {
-        if (host.held.has(key) || host.bookmarks.has(key)) {
-          return;
+      for (const { key, title, position } of tabs) {
+        if (tabOf(host, key) !== undefined) {
+          continue;
         }
-        host.titles.set(key, title);
-        host.bookmarks.set(key, {
-          title,
-          position: position === null ? null : { ...position, zoom: viewerZoom(position.zoom) },
-          index,
-        });
-      });
+        const at: OpenAt =
+          position === null
+            ? null
+            : { position: { ...position, zoom: viewerZoom(position.zoom) } };
+        host.tabs.push({ key, title, state: { status: "sleeping", at } });
+      }
       changed();
     },
     [host, changed],
   );
 
-  return { activate, open, remove, sleepReader, sleepDrowsy, close, reload, saved, restore };
+  return { activate, open, sleepReader, sleepDrowsy, close, discard, reload, saved, restore };
 }
 
 export function useControl(
@@ -389,59 +476,38 @@ export function useControl(
   changed: () => void,
   documents: ReturnType<typeof useDocuments>,
 ) {
-  const { open, activate, close, remove, sleepReader, saved, restore } = documents;
+  const { open, activate, close, discard, sleepReader, saved, restore } = documents;
   useEffect(() => {
     onControl({
       open,
-      activate: (key) => {
-        const bookmark = host.bookmarks.get(key);
-        if (bookmark === undefined) {
-          activate(key);
-        } else {
-          open(key, bookmark.title);
-        }
-      },
+      activate,
       close,
-      discard: (key) => {
-        host.bookmarks.delete(key);
-        remove(key, null);
-      },
+      discard,
       sleep: (key) => sleepReader(key, false),
       retitle: (key, title) => {
-        if (host.titles.has(key)) {
-          host.titles.set(key, title);
+        const tab = tabOf(host, key);
+        if (tab !== undefined) {
+          tab.title = title;
+          changed();
         }
-        const bookmark = host.bookmarks.get(key);
-        if (bookmark !== undefined) {
-          host.bookmarks.set(key, { ...bookmark, title });
-        }
-        changed();
       },
       settleAll: async () => {
-        const storages = [...host.held.values()].flatMap((held) =>
-          held.status === "open" ? [held.storage] : [],
-        );
-        await Promise.all(storages.map((storage) => storage.settle()));
+        await Promise.all(openTabs(host).map(({ storage }) => storage.settle()));
       },
       saved,
       restore,
     });
-  }, [onControl, open, activate, close, remove, sleepReader, saved, restore, changed, host]);
+  }, [onControl, open, activate, close, discard, sleepReader, saved, restore, changed, host]);
 
   useEffect(() => {
     const leaving = (event: BeforeUnloadEvent) => {
-      const unsaved = [...host.held.values()].some(
-        (held) => held.status === "open" && held.storage.unsaved(),
-      );
-      if (unsaved) {
+      if (openTabs(host).some(({ storage }) => storage.unsaved())) {
         event.preventDefault();
       }
     };
     const hidden = () => {
-      for (const held of host.held.values()) {
-        if (held.status === "open") {
-          held.storage.leaving();
-        }
+      for (const { storage } of openTabs(host)) {
+        storage.leaving();
       }
     };
     window.addEventListener("beforeunload", leaving);
