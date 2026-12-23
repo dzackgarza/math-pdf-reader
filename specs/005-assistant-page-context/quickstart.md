@@ -19,7 +19,7 @@ CI runs the server cases and `just test-assistant-live` through `just test-ci`.
    and `the view names the lines of the last page up to the end of the extraction`:
    an anchored `long-notes.md` gives `Lines 7-12 of long-notes.md are the extraction of page 2.`
    (the continuation marker on line 9 is not an anchor) and lines 17-19 for the last
-   page, with no search hint. Without an anchored extraction the view says
+   page, with no search hint. The lines come from `pages.json`: `a line of the paper that looks like a page anchor does not move the lines of the page`. Without an anchored extraction the view says
    `No page-anchored extraction holds page 3.` before the hint. The reader agent's
    instructions explain the anchor and the marker
    (`the assistant can discover paper artifacts with file and shell tools`).
@@ -29,3 +29,7 @@ CI runs the server cases and `just test-assistant-live` through `just test-ci`.
    ten-page result and for the cross-page excerpt `tests/fixtures/mineru-cross-page/`,
    where page 2 carries the continuation marker; each block type gives its FR-018
    piece; an unknown block type stops the plugin before it writes Markdown.
+6. `tests/test_mineru_precise.py` and `tests/test_mistral_ocr.py` check the page index
+   when the text of the paper holds a line in the form of an anchor, the refusal of a
+   result that lacks a page, a content block or a named image, and the image files that
+   the Markdown names.

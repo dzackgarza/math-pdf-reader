@@ -1,10 +1,23 @@
-"""Page ranges and PDF chunks for providers with a per-request page limit."""
+"""Page ranges, PDF chunks and page-anchored output for providers that report PDF pages."""
 
 from __future__ import annotations
 
 from pathlib import Path
+from urllib.parse import quote
 
 import pikepdf
+from pydantic import BaseModel, TypeAdapter
+
+
+class PageLines(BaseModel):
+    """The first and last line (1-based) of one PDF page in `extraction.md`."""
+
+    page: int
+    first_line: int
+    last_line: int
+
+
+PageIndex = TypeAdapter(list[PageLines])
 
 
 def page_count(pdf: Path) -> int:
@@ -30,3 +43,24 @@ def split_pdf(pdf: Path, ranges: list[tuple[int, int]], directory: Path) -> list
             chunk.save(path)
             chunks.append(path)
     return chunks
+
+
+def published_link(pdf: Path, artifact: str) -> str:
+    """The URL of ARTIFACT, a path under `artifacts/`, from the published Markdown of PDF."""
+    return quote(f"{pdf.stem}.extraction/{artifact}")
+
+
+def write_pages(output: Path, pages: list[tuple[int, str]]) -> None:
+    """Write each numbered page after its anchor to `extraction.md`, and its lines to `artifacts/pages.json`."""
+    sections = ["\n\n".join(part for part in (f"<!-- page {number} -->", body) if part) for number, body in pages]
+    index: list[PageLines] = []
+    written = ""
+    line = 1
+    for position, ((number, _), section) in enumerate(zip(pages, sections, strict=True), start=1):
+        text = section + ("\n" if position == len(pages) else "\n\n")
+        last = line + text.count("\n") - 1
+        index.append(PageLines(page=number, first_line=line, last_line=last))
+        written += text
+        line = last + 1
+    (output / "artifacts" / "pages.json").write_bytes(PageIndex.dump_json(index))
+    (output / "extraction.md").write_text(written, encoding="utf-8")

@@ -12,6 +12,7 @@
 | `just test-file FILE [TEST_NAME]` | `ai-test-focus` with `--runner bun`, or `--runner pytest` for a `.py` file after `scripts/test-runtime.py check python`; `tests/connector_workflow.py` and `tests/desktop_workflow.py` run in a private network namespace | 60 s (ai-test-focus default) |
 | `just check-reader-tabs CONFIG [EXPECTED]` | TLC on `specs/008-reader-workspace-architecture/ReaderTabs.tla` with one configuration; fails when the exit code is not the expected one | 60 s |
 | `just test-commit` (pre-commit) | `ai-review-ci local-check --scope staged`, then `just test-prepare web` (prepares the server and web assets, reusing unchanged outputs) | none stated |
+| `just _prepare-test` (private; the workflow gate `prepare_focused`) | `just test-prepare web` | none stated |
 | `just test-push` (pre-push) | `ai-review-ci local-check --scope push` | none stated |
 | `just test-ci` | web and desktop preparation, two runtime-freshness cases, `bun run typecheck`, prior-name check, the six `check-reader-tabs` configurations, shared `bun-python.just test-ci`, Rust fmt/clippy/test, two connector cases, `test-assistant-live` (240 s, needs the configured provider), the desktop workflow | none stated |
 | CI (`.github/workflows/qc-push.yml`) | shared `_qc.yml` with `tier: test-ci` on every push to main | GitHub job limits |

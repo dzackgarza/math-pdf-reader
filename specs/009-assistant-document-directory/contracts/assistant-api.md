@@ -47,7 +47,7 @@ and shell tools to inspect the PDF, Markdown, LaTeX or other files there. A file
 added later is available on the next turn without an instruction update.
 
 The reader supplies the displayed page number through `GET /api/ai/view/{key}`.
-When `<key>.md` holds the anchor `<!-- page N -->` of the displayed page N, the view
+When the page index of `<key>.md` lists the displayed page N, the view
 names `<key>.md` and the line range of that page's section
 ([page-context spec](../../005-assistant-page-context/spec.md), FR-017). Otherwise
 its optional text-layer snippet is a labeled search hint; the assistant uses the
