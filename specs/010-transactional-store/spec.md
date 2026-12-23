@@ -103,7 +103,7 @@ The replacement of a paper by its arXiv version, an extraction and a deletion ch
 - **FR-008**: The index export MUST keep version 3 and its line order; an export MUST show one state of the records. (Item 3; comment from #69)
 - **FR-009**: The PDF MUST stay at `KEY/KEY.pdf` and its extraction beside it, with the embedded provenance and lineage. The program MUST NOT need the database to say which file a direct reader should open. (Item 4; constitution I; comment from #69)
 - **FR-010**: Explicit Send to Zotero MUST stay the only operation that writes Zotero. (Item 4)
-- **FR-011**: A file operation MUST commit its intent in the database before it changes files, and its record changes in one transaction. For a removal and a replacement that transaction also removes the intent. For an extraction it marks the intent as committed, and the intent goes when the replaced files are in the trash. The next start MUST finish or revert an operation whose intent is present. Removal, source replacement and extraction publication are the only such operations. (Item 5)
+- **FR-011**: A file operation MUST commit its intent in the database before it changes files, and its record changes in one transaction. For a removal that transaction also removes the intent. For a replacement and an extraction it marks the intent as committed, and the intent goes when the replaced files are in the trash. The next start MUST finish or revert an operation whose intent is present. Removal, source replacement and extraction publication are the only such operations. (Item 5)
 - **FR-012**: The whole-document writer, the filing lock's record protocol, the separate tombstone file, the in-memory record index and the recovery that infers record state from hidden directory names MUST be deleted. Only the import of FR-006 reads those names, once. (Item 6)
 - **FR-013**: A reading session MUST NOT depend on the present paper: no deletion, send or replacement removes or changes it. (Comment from #70)
 
@@ -136,7 +136,7 @@ The feature adds no screen and changes no screen. The library, the reader, the i
 | Is there a migration, although the general rule excludes migrations? | Yes, one import at the first open. The issue requires it by name. After the import no code reads or writes the JSON files as a store. | Issue item 3 |
 | Are PDFs in the database? | No. | Issue item 4; comment from #69 |
 | How are existing files treated on failure? | The start stops; nothing is omitted and nothing changes. | Issue item 3 |
-| Where is the boundary between a commit and a file change? | FR-011. The commit of the record change is the last step; for a removal and a replacement the file change comes first and recovery reads the files to decide; for an extraction the commit decides. | Issue item 5 |
+| Where is the boundary between a commit and a file change? | FR-011. For a removal and a replacement the file change comes first and recovery reads the files to decide; for an extraction the commit decides. | Issue item 5 |
 
 ## Design rationale and prior art
 
