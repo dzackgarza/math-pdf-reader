@@ -68,7 +68,8 @@ own connector action.
 - The citation store may reject a duplicate or incomplete record.
 - Attachment transfer may fail after citation creation.
 - A citation may hold several PDFs that no send of the app left there. The send refuses it
-  and changes none of them.
+  and changes none of them. When such a PDF is beside the two of an unfinished replacement,
+  the send finishes that replacement, then refuses the item and leaves the other PDF.
 - A user may choose the reader URL and their browser connector instead of the
   in-app send action.
 

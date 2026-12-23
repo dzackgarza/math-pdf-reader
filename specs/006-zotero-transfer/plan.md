@@ -141,7 +141,7 @@ same Zotero item and performs only those steps. That is the US2/AC2 retry path.
 The `pdf` step can hold two writes: `/attach` of the paper's PDF, then `trash_item` of the PDF
 that it replaces. Between them the send saves both keys as `pendingReplacement`. A `pdf` step
 of a record that has it first reads the PDFs of the item. When both keys are there, it trashes
-the PDF with fewer annotations. It clears `pendingReplacement` and then does the step as for
+the PDF with fewer annotations; with equally many, the replaced one. It clears `pendingReplacement` and then does the step as for
 any record: one PDF is compared with the paper, no PDF gets the paper, and several are refused.
 That is the US2/AC4 path. [ZoteroSend.tla](ZoteroSend.tla) is the checked model.
 
