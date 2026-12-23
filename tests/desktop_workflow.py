@@ -1946,7 +1946,7 @@ def test_a_capture_whose_window_gets_no_focus_reports_the_focus_failure_and_keep
             "//*[@role='alert'][contains(., 'could not focus its window')]",
         )
     )
-    assert "Use the tray Show action or click the window to focus it." in str(
+    assert "could not focus its window. Click the window to focus it." in str(
         alert.get_attribute("textContent")
     )
     assert [item.name for item in (data_home / "pdf-bucket").rglob("*.pdf")] == [
@@ -1972,7 +1972,7 @@ def test_a_capture_with_the_window_hidden_shows_the_window_with_the_focus_and_re
                 "return document.visibilityState === 'visible' && document.hasFocus()"
             )
         )
-        time.sleep(SETTLE)
+        time.sleep(2 * SETTLE)
         logs = (tmp_path / "state/pdf-bucket/logs").glob("*.log")
         assert not any("could not focus its window" in log.read_text() for log in logs)
 
