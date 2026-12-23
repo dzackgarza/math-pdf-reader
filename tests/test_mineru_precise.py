@@ -95,6 +95,7 @@ class MinerU:
     upload_urls_expired: bool = False
     lose_first_batch_answer: bool = False
     refuse_token: bool = False
+    refused_tokens: int = 0
     refuse_downloads: bool = False
     plugin: subprocess.Popen[str] | None = None
     submissions: list[str] = field(default_factory=list)
@@ -138,6 +139,7 @@ def handler(mineru: MinerU) -> type[BaseHTTPRequestHandler]:
             assert self.path == "/api/v4/file-urls/batch"
             assert self.headers["Authorization"] == "Bearer test-token"
             if mineru.refuse_token:
+                mineru.refused_tokens += 1
                 self.answer(401, b'{"msgCode":"A0202","msg":"user authenticate failed"}')
                 return
             request = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
@@ -375,6 +377,16 @@ def test_a_refused_token_is_reported_with_minerus_reason(mineru: MinerU, tmp_pat
     assert "pages 1-10: HTTP 401 from 127.0.0.1" in completed.stderr
     assert "user authenticate failed" in completed.stderr
     assert "test-token" not in completed.stderr
+
+
+def test_a_refused_token_stops_the_run_at_the_first_chunk(mineru: MinerU, tmp_path: Path) -> None:
+    mineru.refuse_token = True
+
+    completed = run_plugin(mineru, tmp_path / "output", tmp_path / "cache")
+
+    assert completed.returncode != 0
+    assert mineru.refused_tokens == 1
+    assert "authentication" in completed.stderr
 
 
 def test_a_two_chunk_result_keeps_every_block_page_and_image_across_a_rerun(mineru: MinerU, tmp_path: Path) -> None:
