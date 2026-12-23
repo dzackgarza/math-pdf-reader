@@ -7,11 +7,6 @@ This app must not create or send BibTeX. Zotero owns how to get bibliographic in
 When Zotero must understand more kinds of URL, the write API absorbs that work, not this app.
 The roadmap's Decision Log records this decision (2026-09-28).
 
-Tasks:
-
-1. Close [zotero-local-write-api#31](https://github.com/dzackgarza/zotero-local-write-api/issues/31): `import_from_url` finds metadata for a relatively arbitrary source.
-   Its methods are Zotero's web translators, page metadata (`citation_*`, Dublin Core), an identifier in the URL or the page, BibTeX the source publishes, searches of metadata services, and recognition of the PDF. OpenAlex and MathSciNet are not searched yet, because they need credentials.
-
 ## Outstanding work
 
 State on 2026-12-23 at `a78305b`. The GitHub issues own the scope and acceptance of each item.
@@ -29,7 +24,7 @@ The order is the order of the issue tree under [#61](https://github.com/dzackgar
 
 ### CI
 
-- [Push QC run 48950761767](https://github.com/dzackgarza/math-pdf-reader/actions/runs/48950761767) at `41c1cd9` failed in `test-assistant-live`: the assistant returned an empty answer. The cause is unknown, and no issue tracks it.
+- `test-assistant-live` fails intermittently: in [Push QC run 48950761767](https://github.com/dzackgarza/math-pdf-reader/actions/runs/48950761767) the assistant returned an empty answer. [Run 51295322334](https://github.com/dzackgarza/math-pdf-reader/actions/runs/51295322334) passed on the same application code. The cause is unknown, and no issue tracks it.
 
 ### Unfinished workflow runs
 
