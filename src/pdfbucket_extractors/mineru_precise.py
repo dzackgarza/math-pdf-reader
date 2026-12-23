@@ -4,7 +4,7 @@ The MinerU SDK owns the protocol. A long PDF goes in chunks (`chunks.py`), and t
 are joined with their page indexes shifted back to the whole document. The command reads
 `MINERU_API_TOKEN` from the environment; the API base URL is its third argument.
 
-Each chunk's receipt (batch id and upload URL) is stored before the chunk is uploaded, and a rerun
+Each chunk's receipt (batch id, upload URL and its expiry) is stored before the chunk is uploaded, and a rerun
 on the same PDF uses the batches that it can still use. A result that does not cover every page
 of its chunk is a failure.
 
@@ -21,6 +21,7 @@ import os
 import shutil
 import time
 from collections import Counter, defaultdict
+from datetime import UTC, datetime, timedelta
 from functools import partial
 from pathlib import Path
 from typing import Annotated, Literal
@@ -29,7 +30,7 @@ import httpx
 from cyclopts import App
 from mineru import AuthError, ExtractResult, FileParam, MinerU, MinerUError
 from platformdirs import user_cache_path
-from pydantic import BaseModel, ConfigDict, Field, TypeAdapter
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, TypeAdapter
 
 from pdfbucket_extractors.chunks import Chunk, ExtractionError, Kind, Provider, chunk_results, deadline, http_failure
 from pdfbucket_extractors.pages import page_count, page_ranges, pages_within_bytes, published_link, write_pages
@@ -40,6 +41,7 @@ MAX_UPLOAD_BYTES = 4 * 1024 * 1024
 POLL_INTERVAL_SECONDS = 5
 POLL_TIMEOUT_SECONDS = 600
 UPLOAD_TIMEOUT_SECONDS = 600
+UPLOAD_URL_LIFETIME = timedelta(hours=24)
 RATE_LIMIT_CODES = frozenset({"-60018"})
 TRANSIENT_CODES = frozenset({"-10001", "-60001", "-60007", "-60009", "-60010", "-60020", "-60021", "-60022"})
 UNFINISHED_STATES = frozenset({"waiting-file", "pending", "running", "converting"})
@@ -50,6 +52,7 @@ app = App(help="MinerU precise extraction plugin")
 class Receipt(BaseModel):
     batch_id: str
     upload_url: str
+    upload_url_expires: AwareDatetime
 
 
 class ContentBlock(BaseModel):
@@ -230,6 +233,7 @@ def submit(client: MinerU, chunk: Chunk, upload_seconds: float) -> None:
     """Create a batch for the chunk, store its receipt, then upload the chunk to it."""
 
     def create() -> Receipt:
+        requested = datetime.now(UTC)
         try:
             batch = client.create_upload_batch([str(chunk.pdf)], model=MODEL_VERSION, file_params={str(chunk.pdf): FileParam(data_id=chunk.job_name)})
         except httpx.ConnectError, httpx.ConnectTimeout:
@@ -240,7 +244,7 @@ def submit(client: MinerU, chunk: Chunk, upload_seconds: float) -> None:
             if error.response.status_code < httpx.codes.INTERNAL_SERVER_ERROR:
                 raise
             raise ExtractionError(f"the outcome of the batch creation is unknown; no file was sent ({http_failure(error.response)})", "unknown") from None
-        return Receipt(batch_id=batch.batch_id, upload_url=batch.upload_urls[0])
+        return Receipt(batch_id=batch.batch_id, upload_url=batch.upload_urls[0], upload_url_expires=requested + UPLOAD_URL_LIFETIME)
 
     receipt = chunk.retried(create)
     unfinished = receipt_file(chunk).with_suffix(".partial")
@@ -253,6 +257,9 @@ def submit(client: MinerU, chunk: Chunk, upload_seconds: float) -> None:
 
 def upload_again(client: MinerU, chunk: Chunk, upload_seconds: float) -> None:
     """Upload the chunk to the batch that waits for it, or to a new batch when its upload URL expired."""
+    if datetime.now(UTC) >= stored_receipt(chunk).upload_url_expires:
+        submit(client, chunk, upload_seconds)
+        return
     try:
         upload(client, chunk, upload_seconds)
     except ExtractionError as error:
