@@ -1940,14 +1940,14 @@ def test_a_capture_whose_window_gets_no_focus_reports_the_focus_failure_and_keep
 ) -> None:
     assert app.execute_script("return document.hasFocus()") is False
     key = capture(app, "ten-page-notes.pdf")
-    alert = WebDriverWait(app, 10).until(
-        lambda d: d.find_element(
-            By.XPATH,
-            "//*[@role='alert'][contains(., 'could not focus its window')]",
+    WebDriverWait(app, 10).until(
+        lambda d: (
+            "could not focus its window. Click the window to focus it."
+            in d.find_element(
+                By.XPATH,
+                "//*[@role='alert'][contains(., 'could not focus its window')]",
+            ).text
         )
-    )
-    assert "could not focus its window. Click the window to focus it." in str(
-        alert.get_attribute("textContent")
     )
     assert [item.name for item in (data_home / "pdf-bucket").rglob("*.pdf")] == [
         f"{key}.pdf"
