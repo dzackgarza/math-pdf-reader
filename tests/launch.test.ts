@@ -54,6 +54,9 @@ function scratchCheckout(): Scratch {
   const config = join(home, ".config");
   const record = join(base, "record");
   for (const dir of [repo, data, config, record]) mkdirSync(dir, { recursive: true });
+  const sharedRecipes = join(home, "ai-review-ci/justfiles");
+  mkdirSync(sharedRecipes, { recursive: true });
+  copyFileSync(join(FIXTURES, "rust.just"), join(sharedRecipes, "rust.just"));
   const listed = Bun.spawnSync(
     ["git", "ls-files", "-co", "--exclude-standard", "-z", "--", ...CHECKOUT_FILES],
     { cwd: REPO_ROOT, env: process.env },
