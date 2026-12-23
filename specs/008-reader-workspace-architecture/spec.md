@@ -60,6 +60,8 @@ paper, and exercise a concurrent-save conflict.
 - A sleeping paper may have no live renderer until activated.
 - Closing a reader must not delete the paper or its reading record.
 - A stale save must not overwrite newer bytes.
+- A PDF request that ends after its tab was closed, slept or reloaded must not change a tab.
+- A tab keeps its place between its neighbours while its paper sleeps, wakes or loads.
 
 ## Requirements *(mandatory)*
 ### Functional Requirements

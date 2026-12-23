@@ -13,9 +13,10 @@ import { usePositions } from "./positions";
 import {
   type Capabilities,
   newHost,
+  openTab,
   type ReaderControl,
   type ReaderProjection,
-  type TabEntry,
+  tabOf,
 } from "./readerHost";
 import {
   connectViewer,
@@ -82,10 +83,7 @@ export function Reader({ shown, inTab, onControl, onProjection, onPage }: Reader
   );
 
   const storageOf = useCallback(
-    (key: string): DocumentStorage | null => {
-      const held = host.held.get(key);
-      return held?.status === "open" ? held.storage : null;
-    },
+    (key: string): DocumentStorage | null => openTab(host, key)?.storage ?? null,
     [host],
   );
 
@@ -94,32 +92,17 @@ export function Reader({ shown, inTab, onControl, onProjection, onPage }: Reader
     [host],
   );
 
-  const projection = useCallback((): ReaderProjection => {
-    const order = host.caps === null ? [] : host.caps.documents.getDocumentOrder();
-    const awake = [
-      ...order.filter((key) => host.held.has(key)),
-      ...[...host.held.keys()].filter((key) => !order.includes(key)),
-    ];
-    const tabs: TabEntry[] = awake.map((key) => ({
-      key,
-      title: host.titles.get(key) ?? key,
-      asleep: false,
-    }));
-    const asleep = [...host.bookmarks.entries()].sort(([, a], [, b]) => a.index - b.index);
-    for (const [key, bookmark] of asleep) {
-      tabs.splice(Math.min(bookmark.index, tabs.length), 0, {
-        key,
-        title: bookmark.title,
-        asleep: true,
-      });
-    }
-    return { tabs, active: host.focus };
-  }, [host]);
-
   const changed = useCallback(() => {
     setDrawn((previous) => previous + 1);
-    callbacks.current.onProjection?.(projection());
-  }, [projection]);
+    callbacks.current.onProjection?.({
+      tabs: host.tabs.map(({ key, title, state }) => ({
+        key,
+        title,
+        asleep: state.status === "sleeping",
+      })),
+      active: host.focus,
+    });
+  }, [host]);
 
   const { positionOf, placeOf, restore, restoreOnceSized, scrollToStart } = usePositions(
     host,
@@ -154,8 +137,8 @@ export function Reader({ shown, inTab, onControl, onProjection, onPage }: Reader
   }, [scopeShortcuts]);
 
   const documentContext = useMemo(
-    () => ({ host, caps, changed, projection, storageOf, placeOf, setNightMode }),
-    [host, caps, changed, projection, storageOf, placeOf],
+    () => ({ host, caps, changed, placeOf, setNightMode }),
+    [host, caps, changed, placeOf],
   );
   const documents = useDocuments(documentContext);
   useControl(onControl, host, changed, documents);
@@ -204,7 +187,7 @@ export function Reader({ shown, inTab, onControl, onProjection, onPage }: Reader
   const config = useMemo(viewerConfig, []);
 
   const focus = host.focus;
-  const focused = focus === null ? undefined : host.held.get(focus);
+  const focused = focus === null ? undefined : tabOf(host, focus)?.state;
   const storage = focused?.status === "open" ? focused.storage : null;
 
   return (

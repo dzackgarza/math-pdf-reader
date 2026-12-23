@@ -129,6 +129,26 @@ run: build-web
 test-desktop test_name:
     @just test-file tests/desktop_workflow.py {{quote(test_name)}}
 
+[doc("Model-check one configuration of the reader-tab machine (specs/008-reader-workspace-architecture/ReaderTabs.tla) with TLC, with a 60-second bound. expected is TLC's exit code: 0 passes, 12 an invariant fails, 13 a property fails.")]
+check-reader-tabs config expected="0":
+    #!/usr/bin/env bash
+    set -euo pipefail
+    jar="$HOME/.cache/tla2tools/tla2tools-1.7.4.jar"
+    if [[ ! -f "$jar" ]]; then
+        mkdir -p "$(dirname "$jar")"
+        curl -sSfL -o "$jar" https://github.com/tlaplus/tlaplus/releases/download/v1.7.4/tla2tools.jar
+    fi
+    echo "936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050e88  $jar" | sha256sum -c --quiet
+    cd specs/008-reader-workspace-architecture
+    meta=$(mktemp -d)
+    trap 'trash "$meta"' EXIT
+    code=0
+    timeout 60 java -Xmx1g -XX:+UseParallelGC -cp "$jar" tlc2.TLC -workers 2 -fp 0 -seed 0 -metadir "$meta/states" \
+        -config {{quote(config)}}.cfg ReaderTabs.tla > "$meta/log" 2>&1 || code=$?
+    if [[ "$code" != {{quote(expected)}} ]]; then cat "$meta/log"; fi
+    echo {{quote(config)}}": exit $code, expected "{{quote(expected)}}
+    [[ "$code" == {{quote(expected)}} ]]
+
 [doc("Fail when code under src, server, desktop, plugins or scripts names a prior repo (mathread, zotero-gui, zotero-library, zotero-library-tools).")]
 [private]
 check-prior-repo-names:
@@ -152,6 +172,12 @@ test-ci:
     @just test-file tests/runtime_freshness.py 'test_embedded_configuration_invalidates_prepared_runtime[server]'
     @bun run typecheck
     @just check-prior-repo-names
+    @just check-reader-tabs ReaderTabs
+    @just check-reader-tabs RepeatedOpenings
+    @just check-reader-tabs OpeningsEnd
+    @just check-reader-tabs StaleFailure 13
+    @just check-reader-tabs OpensWhileClosing 12
+    @just check-reader-tabs AppendsOnWake 12
     @just -f ~/ai-review-ci/justfiles/bun-python.just -d . test-ci
     @just desktop-rust-checks
     @just test-file tests/connector_workflow.py test_connector_saves_bucket_title_and_pdf

@@ -27,10 +27,12 @@ import { stylusMode } from "./pointerInput";
 import {
   type Capabilities,
   type OpenAt,
+  openTab,
   plugin,
   type ReaderHost,
   SEARCH_FIELD,
   SEARCH_PANEL,
+  tabOf,
 } from "./readerHost";
 
 export const VIEWER_DISABLED = ["document", "redaction"];
@@ -349,15 +351,16 @@ function updateStylusMode(context: ViewerContext, documentId: string) {
 
 function laidOut(context: ViewerContext, documentId: string, totalPages: number) {
   const { host } = context;
-  const held = host.held.get(documentId);
-  if (held?.status !== "open" || host.caps === null) {
-    throw new Error(`EmbedPDF laid out ${documentId}, which the reader is not opening`);
+  const tab = openTab(host, documentId);
+  if (tab === null || host.caps === null) {
+    return;
   }
   const { ui } = host.caps;
-  host.laidOut.add(documentId);
+  tab.laidOut = true;
   updateStylusMode(context, documentId);
   ui.disableOverlay("page-controls", documentId);
-  const { storage, openAt, item, preferences } = held;
+  const { storage, item, preferences } = tab;
+  const openAt = tab.opening.at;
   if (preferences.outlineOnOpen) {
     outlineFirst(ui);
     ui.forDocument(documentId).setActiveSidebar("left", "main", "sidebar-panel");
@@ -394,20 +397,22 @@ function isPosition(openAt: OpenAt): openAt is { position: Position } {
 }
 
 function activated(context: ViewerContext, current: string) {
-  const { host, storageOf } = context;
-  const focus = host.focus === null ? undefined : host.held.get(host.focus);
-  if (focus?.status !== "loading") {
+  const { host } = context;
+  const tab = openTab(host, current);
+  if (tab === null) {
+    return;
+  }
+  const focus = host.focus === null ? undefined : tabOf(host, host.focus);
+  if (focus?.state.status !== "loading") {
     host.focus = current;
   }
-  host.recent = [current, ...host.recent.filter((key) => key !== current)];
-  if (host.laidOut.has(current)) {
+  host.showings += 1;
+  tab.lastShown = host.showings;
+  if (tab.laidOut) {
     updateStylusMode(context, current);
   }
-  const storage = storageOf(current);
-  if (storage !== null) {
-    storage.session.start(storage.page, context.isShown(current));
-    context.onPage()?.(current, storage.page);
-  }
+  tab.storage.session.start(tab.storage.page, context.isShown(current));
+  context.onPage()?.(current, tab.storage.page);
 }
 
 function releaseZoomGate(caps: Capabilities, documentId: string) {
@@ -450,6 +455,16 @@ function scrollMetricsFollowRequests(registry: PluginRegistry, documentId: strin
       scrollTop: Math.max(0, Math.min(y, metrics.scrollHeight - metrics.clientHeight)),
     });
   });
+}
+
+function followOrder(host: ReaderHost, order: string[]) {
+  const moved = order.flatMap((key) => {
+    const tab = tabOf(host, key);
+    return tab?.state.status === "open" ? [tab] : [];
+  });
+  host.tabs = host.tabs.map((tab) =>
+    tab.state.status === "open" ? (moved.shift() ?? tab) : tab,
+  );
 }
 
 export function connectViewer(registry: PluginRegistry, context: ViewerContext) {
@@ -495,13 +510,15 @@ export function connectViewer(registry: PluginRegistry, context: ViewerContext) 
     }
   });
   scroll.onScroll(({ documentId }) => {
-    if (documents.getActiveDocumentId() === documentId && host.laidOut.has(documentId)) {
-      host.parked.set(documentId, positionOf(documentId));
+    const tab = openTab(host, documentId);
+    if (documents.getActiveDocumentId() === documentId && tab?.laidOut === true) {
+      tab.parked = positionOf(documentId);
     }
   });
   found.zoom.onZoomChange(({ documentId, level }) => {
-    if (host.laidOut.has(documentId)) {
-      storageOf(documentId)?.zoomChanged(level);
+    const tab = openTab(host, documentId);
+    if (tab?.laidOut === true) {
+      tab.storage.zoomChanged(level);
     }
   });
   scroll.onPageChange(({ documentId, pageNumber, totalPages }) => {
@@ -539,7 +556,12 @@ export function connectViewer(registry: PluginRegistry, context: ViewerContext) 
   });
   viewport.onViewportChange(({ documentId }) => releaseZoomGate(found, documentId));
   documents.onDocumentOpened(({ id }) => scrollMetricsFollowRequests(registry, id));
-  documents.onDocumentOrderChanged(changed);
+  registry.getStore().subscribe((_action, { core }, { core: before }) => {
+    if (core.documentOrder !== before.documentOrder) {
+      followOrder(host, core.documentOrder);
+      changed();
+    }
+  });
   documents.onDocumentClosed(changed);
   for (const resolve of host.whenReady.splice(0)) {
     resolve();

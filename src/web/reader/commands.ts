@@ -3,7 +3,7 @@ import { useCallback, useRef } from "react";
 import { LIBRARY_VIEW_KEY, LibraryPayloadSchema } from "../../contract/library";
 import { request } from "../useLibraryApi";
 import type { DocumentStorage, Position } from "./documentStorage";
-import type { ReaderHost } from "./readerHost";
+import { openTab, type ReaderHost } from "./readerHost";
 
 const COPIED = "PDF link copied";
 const COPIED_SHOWN_MS = 1500;
@@ -101,22 +101,22 @@ export function useReaderCommands(context: Context) {
       label: "Copy PDF link",
       icon: "bucket-copy-link",
       action: ({ documentId }) => {
-        const held = host.held.get(documentId);
-        if (held?.status !== "open") {
+        const tab = openTab(host, documentId);
+        if (tab === null) {
           throw new Error(`Copy PDF link ran for ${documentId}, which is not open`);
         }
-        navigator.clipboard.writeText(held.item.provenance.pdf_url).then(
+        navigator.clipboard.writeText(tab.item.provenance.pdf_url).then(
           () => {
-            held.storage.show({ text: COPIED, failed: false });
+            tab.storage.show({ text: COPIED, failed: false });
             setTimeout(() => {
-              if (held.storage.status?.text === COPIED) {
-                held.storage.show(null);
+              if (tab.storage.status?.text === COPIED) {
+                tab.storage.show(null);
               }
             }, COPIED_SHOWN_MS);
           },
           (error: Error) => {
             console.error(`Copy link: ${error.message}`);
-            held.storage.show({ text: `Copy link: ${error.message}`, failed: true });
+            tab.storage.show({ text: `Copy link: ${error.message}`, failed: true });
           },
         );
       },
