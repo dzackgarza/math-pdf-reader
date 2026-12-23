@@ -3,7 +3,7 @@
 | Spec entity | Code today | Fields | Gap |
 | --- | --- | --- | --- |
 | Reader Manager | EmbedPDF DocumentManagerPlugin in the one `PDFViewer` (`src/web/reader/Reader.tsx`), with `newHost()` state (`src/web/reader/readerHost.ts`) | manager: `documentOrder`, `activeDocumentId`, per-document zoom and scroll; host: `tabs`, `focus`, `moving` | none |
-| Workspace Tab | `PaperTab` (`src/web/reader/readerHost.ts`), one record for each PDF tab, in tab order in the host's `tabs`; reported as `TabEntry` in `ReaderProjection {tabs, active}` | key, title, state: sleeping (where it opens again), loading (its opening), failed (message), open (its opening, storage, item, preferences, laid out or not, last position, last showing) | none |
+| Workspace Tab | `PaperTab` (`src/web/reader/readerHost.ts`), one record for each PDF tab, in tab order in the host's `tabs`; reported as `TabEntry` in `ReaderProjection {tabs, active}` | key, title, state: sleeping (where it opens again), loading (its opening), failed (its opening, message), open (its opening, storage, item, preferences, laid out or not, last position, last showing) | none |
 | Reading Record | `ReadingSchema` (`src/contract/library.ts`), written by `PUT /api/items/<key>/reading` | `unread`, or `viewed` with page, pages, zoom, viewedAt; zoom is absent from records written before the reader reported it | none |
 | PDF Revision | the stored PDF; its SHA-256 ETag; `X-Pdf-Edition` | bytes, entity tag, provenance | none |
 | Window Tabs | `WindowTabsSchema` (`src/contract/library.ts`), in session storage under `WINDOW_TABS_KEY` | tabs in order (key, title, position or null), shown key or null, `fromReaderReload` | lives for one reload of one window |
@@ -24,8 +24,8 @@ them, and the order of the tabs. `just check-reader-tabs CONFIG` checks one conf
 | `OpensWhileClosing.cfg` | A property fails when a PDF opens in EmbedPDF before its earlier document closed |
 | `AppendsOnWake.cfg` | A property fails when a PDF that wakes goes to the end of EmbedPDF's order |
 
-The model leaves out which tab shows, the choice of the tab that sleeps (contracts/reader-control.md, Sleep) and the
-save conflict (contracts/viewer.md).
+The model leaves out which tab shows, the choice of the tab that sleeps (contracts/reader-control.md, Sleep), a failed
+close in EmbedPDF (contracts/reader-control.md, Opening) and the save conflict (contracts/viewer.md).
 
 ## Validation rules
 

@@ -13,10 +13,7 @@ One EmbedPDF viewer per window holds every awake PDF. Its DocumentManagerPlugin 
 activates, orders and closes documents. The application adds four parts that EmbedPDF
 2.15.1 does not supply: a tab row with a Library tab, sleep and wake of PDFs past five
 awake tabs, back and forward navigation history, and shortcut scoping while the Library
-is shown. Saves and reading records are application-owned and complete. The work that
-remains is to make the tab row a projection of manager state only, to make the window
-address follow the reader in tab mode, to restore tabs and zoom after a reload, and to
-prove multi-paper page and zoom restore with an end-to-end test.
+is shown. Saves and reading records are application-owned.
 
 ## Technical Context
 
@@ -50,7 +47,7 @@ instance per window.
 | Rule (Constitution 5.0.0) | Status |
 | --- | --- |
 | Application owns wiring only; EmbedPDF renders | Pass: one `PDFViewer`; no own renderer. The app-owned sleep, navigation history and tab row are wiring around features EmbedPDF 2.15.1 does not have. |
-| Stable local URL for every PDF and reader page | Pass for `/read/<key>`. Partial in tab mode: the library window address does not follow the reader (FR-006). |
+| Stable local URL for every PDF and reader page | Pass: `/read/<key>`, and the library window's address follows the shown reader (FR-006). |
 | Failing focused test first; provision before a user-visible change counts | Applies to every convergence task. |
 
 No violation needs a Complexity Tracking entry.
@@ -116,10 +113,11 @@ No new module is added.
 - **Saves (FR-007).** `DocumentStorage` PUTs the exported bytes with `If-Match`
   (`documentStorage.ts:154`); a 412 sets the conflict (`:171`), which `Reader.tsx:222-245`
   shows with "Save my copy over it" and "Discard my copy".
-- **Reading record (FR-008).** `documentStorage.ts:266-282` PUTs page, pages and edition
-  to `/api/items/<key>/reading`. The record holds no zoom (`src/contract/library.ts:138`).
+- **Reading record (FR-008).** `documentStorage.ts:266-282` PUTs page, pages, zoom and edition
+  to `/api/items/<key>/reading`.
 - **Reload (FR-009).** `/read/<key>` opens at the recorded page (`viewer.ts:59`). The
-  library window restores no open tabs after a reload.
+  library window restores its tabs after a reload (contracts/reader-control.md, Window tabs
+  across a reload).
 
 ## Task Plan
 
@@ -163,8 +161,9 @@ No new module is added.
   while a tab sleeps or loads, overlapping loads, sleeps and closes, a reload, a reload while a
   sleeping tab wakes, and a document that EmbedPDF moves. They verify what the issue lists: no
   duplicate tab, no closed record that comes back, a stable logical order, the correct open
-  documents and the saved positions, also after a restore. Each `just check-reader-tabs` configuration passes, and the existing reader scenarios of
-  `tests/library-e2e.test.ts` pass unchanged.
+  documents and the saved positions, also after a restore. Each `just check-reader-tabs`
+  configuration passes, and the existing reader scenarios of `tests/library-e2e.test.ts` pass
+  unchanged.
 - **Commit boundary**: the model with its recipe, then the record with its scenarios.
 
 ### Measure the switch time

@@ -758,7 +758,7 @@ export const WindowTabsSchema = z
           })
           .nullable()
           .describe(
-            "Where the PDF was: its page, the page coordinates of the viewport's top-left corner, and the zoom; null for a PDF still loading or that failed to open, which reopens at its reading record.",
+            "Where the PDF was: its page, the page coordinates of the viewport's top-left corner, and the zoom; null for a PDF that is not laid out and was not asked for at an exact position, which reopens at its reading record.",
           ),
       }),
     ),
