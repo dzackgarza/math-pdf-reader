@@ -35,7 +35,8 @@ provider must be a configured OCR or document-structure extractor.
 ## Submission Receipt
 
 One chunk of one PDF at MinerU. It is in the user cache directory, under the SHA-256 of the
-PDF and the page range of the chunk. It is not part of the paper directory.
+PDF and the page range of the chunk. It is not part of the paper directory. Only the user can
+read it, because its URL is signed.
 
 | Field | Constraint |
 |---|---|

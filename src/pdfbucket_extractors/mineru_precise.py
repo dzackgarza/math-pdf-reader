@@ -244,6 +244,7 @@ def submit(client: MinerU, chunk: Chunk, upload_seconds: float) -> None:
 
     receipt = chunk.retried(create)
     unfinished = receipt_file(chunk).with_suffix(".partial")
+    unfinished.touch(mode=0o600)
     unfinished.write_text(receipt.model_dump_json(), encoding="utf-8")
     unfinished.replace(receipt_file(chunk))
     chunk.progress("submitted", job=receipt.batch_id)
