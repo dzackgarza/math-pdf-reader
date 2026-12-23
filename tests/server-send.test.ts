@@ -823,6 +823,144 @@ test("a send whose old Zotero PDF cannot be trashed keeps the paper, and the nex
   expect(await item(bucket, "k3-surfaces")).toBeUndefined();
 }, 30_000);
 
+async function attachInZotero(zotero: ZoteroStub, itemKey: string, pdf: string): Promise<string> {
+  const response = await fetch(`${zotero.url}/attach`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      item_key: itemKey,
+      file_name: "from-another-client.pdf",
+      title: "Full Text PDF",
+      file_bytes_base64: readFileSync(pdf).toString("base64"),
+    }),
+  });
+  expect(response.status).toBe(200);
+  return heldPdfs(zotero, itemKey).at(-1) ?? "";
+}
+
+async function citationOfK3Surfaces(): Promise<{
+  bucket: Bucket;
+  zotero: ZoteroStub;
+  itemKey: string;
+}> {
+  const { bucket, zotero } = await stubbedBucket({ quota: "fail" });
+  const itemKey = "HELD2345";
+  zotero.items.set(itemKey, {
+    key: itemKey,
+    url: "https://www.math.example.edu/~author/k3-surfaces.pdf",
+    collections: [],
+    fields: {},
+    deleted: false,
+  });
+  await capture(bucket, "k3-surfaces", highlightedPaper);
+  return { bucket, zotero, itemKey };
+}
+
+async function refusedReplacement() {
+  const { bucket, zotero, itemKey } = await citationOfK3Surfaces();
+  const replaced = await attachInZotero(zotero, itemKey, paper);
+  zotero.refuse = (request) =>
+    request.body?.operation === "trash_item"
+      ? refusal(500, "trash_item", "Library is read-only", request.body)
+      : null;
+  expect(await errorKind(await send(bucket, "k3-surfaces"))).toBe("zotero_failed");
+  zotero.refuse = null;
+  const attached = heldPdfs(zotero, itemKey).at(-1) ?? "";
+  expect(heldPdfs(zotero, itemKey)).toEqual([replaced, attached]);
+  return { bucket, zotero, itemKey, replaced, attached };
+}
+
+async function addHighlight(bucket: Bucket, key: string): Promise<void> {
+  const served = await bucket.request(`/pdf/${key}.pdf`);
+  const directory = mkdtempSync(join(tmpdir(), "pdf-bucket-highlight-"));
+  const [from, to] = [join(directory, "from.pdf"), join(directory, "to.pdf")];
+  writeFileSync(from, new Uint8Array(await served.arrayBuffer()));
+  const edited = Bun.spawnSync([
+    "uv",
+    "run",
+    "--locked",
+    "python",
+    "-c",
+    "import pikepdf,sys; p=pikepdf.open(sys.argv[1]); n=pikepdf.Name; p.pages[0].Annots.append(p.make_indirect(pikepdf.Dictionary(Type=n.Annot,Subtype=n.Highlight,Rect=[72,600,300,614],QuadPoints=[72,614,300,614,72,600,300,600],Contents='the second lemma'))); p.save(sys.argv[2])",
+    from,
+    to,
+  ]);
+  expect(edited.exitCode, edited.stderr.toString()).toBe(0);
+  const saved = await bucket.request(`/api/items/${key}/pdf`, {
+    method: "PUT",
+    headers: {
+      "Content-Type": "application/pdf",
+      "If-Match": served.headers.get("ETag") ?? "",
+    },
+    body: new Uint8Array(readFileSync(to)),
+  });
+  expect(saved.status).toBe(200);
+}
+
+test("highlights added after a refused trash reach Zotero with the next send", async () => {
+  const { bucket, zotero, itemKey, replaced, attached } = await refusedReplacement();
+  await addHighlight(bucket, "k3-surfaces");
+  const { served } = await localPaper(bucket, "k3-surfaces");
+
+  const retried = await send(bucket, "k3-surfaces");
+
+  expect(retried.status).toBe(200);
+  const held = heldPdfs(zotero, itemKey);
+  expect(held).toHaveLength(1);
+  expect([replaced, attached]).not.toContain(held[0]);
+  const bytes = String(zotero.requests.filter(attachesPdf).at(-1)?.body?.file_bytes_base64);
+  expect(sha256(Buffer.from(bytes, "base64"))).toBe(served);
+  expect(await item(bucket, "k3-surfaces")).toBeUndefined();
+}, 30_000);
+
+test("the next send after a refused trash keeps the old Zotero PDF when it has more annotations", async () => {
+  const { bucket, zotero, itemKey, replaced } = await refusedReplacement();
+  zotero.refuse = ({ path }) =>
+    path === `/api/users/0/items/${replaced}/children?itemType=annotation`
+      ? Response.json([], { headers: { "Total-Results": "2" } })
+      : null;
+
+  const retried = await send(bucket, "k3-surfaces");
+
+  expect(retried.status).toBe(200);
+  expect(heldPdfs(zotero, itemKey)).toEqual([replaced]);
+  expect(await item(bucket, "k3-surfaces")).toBeUndefined();
+}, 30_000);
+
+test("a PDF from another client beside a refused replacement is refused and stays", async () => {
+  const { bucket, zotero, itemKey, attached } = await refusedReplacement();
+  const foreign = await attachInZotero(zotero, itemKey, problemSet);
+  const before = await localPaper(bucket, "k3-surfaces");
+
+  const retried = await send(bucket, "k3-surfaces");
+
+  expect(retried.status).toBe(502);
+  expect(ApiErrorSchema.parse(await retried.json()).error).toEqual({
+    kind: "zotero_failed",
+    message:
+      "Zotero's item HELD2345 holds 2 PDFs where a work holds one: keep one, then send again",
+  });
+  expect(heldPdfs(zotero, itemKey)).toEqual([attached, foreign]);
+  await expectPaperKept(bucket, "k3-surfaces", before);
+}, 30_000);
+
+test("a send refuses a Zotero item that held several PDFs before it and changes none of them", async () => {
+  const { bucket, zotero, itemKey } = await citationOfK3Surfaces();
+  const held = [
+    await attachInZotero(zotero, itemKey, paper),
+    await attachInZotero(zotero, itemKey, problemSet),
+  ];
+  const before = await localPaper(bucket, "k3-surfaces");
+
+  for (const response of [await send(bucket, "k3-surfaces"), await send(bucket, "k3-surfaces")]) {
+    expect(response.status).toBe(502);
+    expect(await errorKind(response)).toBe("zotero_failed");
+  }
+
+  expect(heldPdfs(zotero, itemKey)).toEqual(held);
+  await expectPaperKept(bucket, "k3-surfaces", before);
+}, 30_000);
+
 test("Send to Zotero and Extract with every plugin failing sends the PDF and no Markdown", async () => {
   const { bucket, zotero } = await stubbedBucket({ quota: "fail", broken: "fail" });
   await capture(bucket, "lattices");

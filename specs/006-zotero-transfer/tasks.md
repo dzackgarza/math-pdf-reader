@@ -298,8 +298,8 @@ regression of commit ae00541 comes first: it fails because the second send is re
 
 Paths: `src/contract/library.ts`, `server/src/send.rs`, `tests/server-send.test.ts`, `specs/006-zotero-transfer/tasks.md`
 
-- [ ] T037 [US2] Finish a replacement whose trash Zotero refused, in `server/src/send.rs`. Save Citation Transfer `pendingReplacement` (`data-model.md`; `ZoteroRecordSchema` in `src/contract/library.ts`) after the attach and before the trash. A `pdf` step of a record that has it follows plan.md "Send to Zotero". Per US2/AC2, US2/AC4 and FR-006. The case "a send whose old Zotero PDF cannot be trashed keeps the paper, and the next send trashes only that PDF" of ae00541 passes unchanged.
-- [ ] T038 [US2] Prove the rest of US2/AC4 through the HTTP API in `tests/server-send.test.ts`: highlights added to the paper between the two sends reach Zotero; the old Zotero PDF stays when it has more annotations; and a third PDF from another client is refused and stays, as is an item that held several PDFs before the first send (edge case "A citation may hold several PDFs").
+- [X] T037 [US2] Finish a replacement whose trash Zotero refused, in `server/src/send.rs`. Save Citation Transfer `pendingReplacement` (`data-model.md`; `ZoteroRecordSchema` in `src/contract/library.ts`) after the attach and before the trash. A `pdf` step of a record that has it follows plan.md "Send to Zotero". Per US2/AC2, US2/AC4 and FR-006. The case "a send whose old Zotero PDF cannot be trashed keeps the paper, and the next send trashes only that PDF" of ae00541 passes unchanged.
+- [X] T038 [US2] Prove the rest of US2/AC4 through the HTTP API in `tests/server-send.test.ts`: highlights added to the paper between the two sends reach Zotero; the old Zotero PDF stays when it has more annotations; and a third PDF from another client is refused and stays, as is an item that held several PDFs before the first send (edge case "A citation may hold several PDFs").
 
 ### Unit 2: T039, T040
 

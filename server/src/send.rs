@@ -8,7 +8,7 @@ use crate::contract::{
     ApiErrorErrorKind, Extraction, ExtractionExtractedSourceKind, ExtractionOutcome, ImportMethod,
     ItemNote, LibraryPayload, Organization, Provenance, SendAndExtractResponse, SendMethod,
     SendResponse, SendResponsePerformedItem, SendStep, SendTarget, Timestamp, ZoteroRecord,
-    ZoteroStatus, ZoteroStatusSentPendingItem,
+    ZoteroRecordPendingReplacement, ZoteroStatus, ZoteroStatusSentPendingItem,
 };
 use crate::error::{AppError, AppResult};
 use crate::extractions::extract_by_chain;
@@ -152,6 +152,7 @@ async fn find_or_create(
     let record = ZoteroRecord {
         item_key: non_empty(&imported.item_key),
         pending_collection_key: None,
+        pending_replacement: None,
         sent_at: Timestamp::now(),
         method: match imported.method {
             ImportMethod::WebTranslator => SendMethod::WebTranslator,
@@ -181,7 +182,37 @@ async fn zotero_annotations(state: &Shared, attachment_key: &str) -> AppResult<u
     Ok(items.max(state.store.annotations(&file).await?))
 }
 
-async fn one_pdf(state: &Shared, item_key: &str, indexed: &IndexedItem) -> AppResult<String> {
+async fn finish_replacement(state: &Shared, key: &str, record: &mut ZoteroRecord) -> AppResult<()> {
+    let Some(ZoteroRecordPendingReplacement {
+        attachment_key,
+        replaced_key,
+    }) = record.pending_replacement.take()
+    else {
+        return Ok(());
+    };
+    let held = state.zotero.pdfs(&record.item_key).await?;
+    if held.contains(&attachment_key) && held.contains(&replaced_key) {
+        let fewer = if zotero_annotations(state, &replaced_key).await?
+            > zotero_annotations(state, &attachment_key).await?
+        {
+            &attachment_key
+        } else {
+            &replaced_key
+        };
+        state.zotero.trash_item(fewer).await?;
+    }
+    save(state, key, record).await?;
+    Ok(())
+}
+
+async fn one_pdf(
+    state: &Shared,
+    record: &mut ZoteroRecord,
+    indexed: &IndexedItem,
+) -> AppResult<String> {
+    let key = indexed.stored.key.as_str();
+    finish_replacement(state, key, record).await?;
+    let item_key = record.item_key.as_str();
     let held = state.zotero.pdfs(item_key).await?;
     let zotero_pdf = match held.as_slice() {
         [] => return attach_copy(state, item_key, indexed).await,
@@ -198,16 +229,23 @@ async fn one_pdf(state: &Shared, item_key: &str, indexed: &IndexedItem) -> AppRe
         return Ok(zotero_pdf.clone());
     }
     let attachment = attach_copy(state, item_key, indexed).await?;
+    record.pending_replacement = Some(ZoteroRecordPendingReplacement {
+        attachment_key: non_empty(&attachment),
+        replaced_key: non_empty(zotero_pdf),
+    });
+    save(state, key, record).await?;
     state.zotero.trash_item(zotero_pdf).await?;
+    record.pending_replacement = None;
     Ok(attachment)
 }
 
 async fn perform(
     state: &Shared,
     step: Step<'_>,
-    item_key: &str,
+    record: &mut ZoteroRecord,
     indexed: &IndexedItem,
 ) -> AppResult<SendStep> {
+    let item_key = record.item_key.as_str();
     let key = indexed.stored.key.as_str();
     let provenance = &indexed.stored.provenance;
     let attached = |attachment: String| non_empty(&attachment);
@@ -220,7 +258,7 @@ async fn perform(
             SendStep::Fields
         }
         Step::Pdf => SendStep::Pdf {
-            attachment_key: attached(one_pdf(state, item_key, indexed).await?),
+            attachment_key: attached(one_pdf(state, record, indexed).await?),
         },
         Step::Markdown | Step::Source => {
             let parsed = layout::Key::parse(key).expect("an indexed key is a key");
@@ -308,7 +346,7 @@ async fn send_steps(state: &Shared, origin: &str, key: &str) -> AppResult<Sent> 
 
     let mut performed = Vec::new();
     for step in pending_steps(&record, &indexed.extraction, &notes) {
-        let done = perform(state, step, &record.item_key, &indexed).await?;
+        let done = perform(state, step, &mut record, &indexed).await?;
         record.steps.push(done);
         save(state, key, &record).await?;
         performed.push(step);
@@ -480,6 +518,7 @@ async fn send_pdf_only_item(state: Shared, key: String) -> AppResult<SendRespons
     let record = ZoteroRecord {
         item_key: attachment.clone(),
         pending_collection_key: attached.details.collection_key,
+        pending_replacement: None,
         sent_at: Timestamp::now(),
         method: SendMethod::StandaloneAttachment,
         steps: vec![SendStep::Pdf {
