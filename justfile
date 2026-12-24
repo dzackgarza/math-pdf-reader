@@ -178,7 +178,7 @@ test-commit:
 [private]
 test-push:
     @just test-prepare web
-    @just test-prepare desktop
+    @env PATH="$(printf '%s' "$PATH" | sed "s#^$(git --exec-path):##")" just test-prepare desktop
     @ai-review-ci local-check --scope push
     @bun run typecheck
 
