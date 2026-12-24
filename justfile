@@ -170,7 +170,7 @@ check-prior-repo-names:
 [doc("Check staged-file syntax and prepare changed server and web assets.")]
 [private]
 test-commit:
-    @ai-review-ci local-check --scope staged
+    @just -f ~/ai-review-ci/justfiles/bun-python.just -d . test-commit
     @just test-prepare web
     @git diff --exit-code -- src/pdfbucket/wire.py
 
@@ -179,7 +179,7 @@ test-commit:
 test-push:
     @just test-prepare web
     @env PATH="$(printf '%s' "$PATH" | sed "s#^$(git --exec-path):##")" just test-prepare desktop
-    @ai-review-ci local-check --scope push
+    @just -f ~/ai-review-ci/justfiles/bun-python.just -d . test-push
     @bun run typecheck
 
 [doc("Run CI acceptance QC through the central bun-python and Rust implementations, and the desktop workflow through the release app. CI runs it on every push to main, one QC_PART per parallel job (qc-push.yml); without QC_PART every part runs here in turn.")]
@@ -187,28 +187,31 @@ test-push:
 test-ci:
     #!/usr/bin/env bash
     set -euo pipefail
-    case "${QC_PART:-all}" in
-        all) just _ci-checks test-prepare web _ci-central _ci-server desktop-rust-checks _ci-desktop ;;
-        checks) just _ci-checks _ci-central ;;
-        tests-*-of-*) just test-prepare web _ci-central ;;
+    part=${QC_PART:-all}
+    case "$part" in
+        all | checks | tests-*-of-*)
+            if [[ "$part" != tests-* ]]; then just _ci-checks; fi
+            if [[ "$part" != checks ]]; then just test-prepare web; fi
+            just -f ~/ai-review-ci/justfiles/bun-python.just -d . test-ci
+            if [[ "$part" == all ]]; then just _ci-server desktop-rust-checks _ci-desktop; fi
+            ;;
         server) just _ci-server ;;
         rust) just desktop-rust-checks ;;
         desktop-*-of-*)
-            shard=${QC_PART#desktop-}
+            shard=${part#desktop-}
             just _ci-desktop "${shard/-of-//}"
             ;;
         *)
-            echo "unknown QC_PART: $QC_PART" >&2
+            echo "unknown QC_PART: $part" >&2
             exit 2
             ;;
     esac
 
-[doc("The generated Python models, the TypeScript types, the prior-name rule and the TLA+ machines.")]
+[doc("The generated Python models, the prior-name rule and the TLA+ machines.")]
 [private]
 _ci-checks:
     @python3 scripts/test-runtime.py prepare python
     @git diff --exit-code -- src/pdfbucket/wire.py
-    @bun run typecheck
     @just check-prior-repo-names
     @just machine
     @just check-reader-tabs ReaderTabs
@@ -220,11 +223,6 @@ _ci-checks:
     @just check-zotero-send ZoteroSend
     @just check-zotero-send ForgetsReplacement 12
     @just check-zotero-send ForgetsHighlights 13
-
-[doc("The central bun-python checks; ci-triage.py selects those of QC_PART. The suites need `test-prepare web`.")]
-[private]
-_ci-central:
-    @just -f ~/ai-review-ci/justfiles/bun-python.just -d . test-ci
 
 [doc("The contract that the server and the generated models share, and the cases that drive the development server through Zotero and the configured assistant.")]
 [private]
