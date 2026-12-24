@@ -14,3 +14,4 @@ jobs:
       profile: bun-python
       infra_ref: main
       setup_recipe: ci-setup
+      enforcement: correctness
