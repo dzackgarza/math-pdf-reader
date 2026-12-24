@@ -125,8 +125,9 @@ test-assistant-live:
 run: build-web
     @cd desktop && bunx @tauri-apps/cli dev
 
-[doc("Drive one named desktop scenario through prepared release assets in a private network namespace. Run test-prepare desktop after relevant source changes.")]
+[doc("Drive one named desktop scenario through the release build in a private network namespace. It prepares that build first and reuses it while its inputs are unchanged.")]
 test-desktop test_name:
+    @just test-prepare desktop
     @just test-file tests/desktop_workflow.py {{quote(test_name)}}
 
 [doc("Model-check one configuration of the reader-tab machine (specs/008-reader-workspace-architecture/ReaderTabs.tla) with TLC, with a 60-second bound. expected is TLC's exit code: 0 passes, 12 an invariant fails, 13 a property fails.")]
@@ -174,11 +175,10 @@ test-commit:
     @just test-prepare web
     @git diff --exit-code -- src/pdfbucket/wire.py
 
-[doc("Prepare the server, web and desktop test assets, then check changed-file syntax, the changed tests and the TypeScript types before pushing; CI owns the complete suites.")]
+[doc("Prepare the server and web test assets, then check changed-file syntax, the few tests that can refute the change and the TypeScript types before pushing; CI owns the complete suites and the desktop scenarios.")]
 [private]
 test-push:
     @just test-prepare web
-    @env PATH="$(printf '%s' "$PATH" | sed "s#^$(git --exec-path):##")" just test-prepare desktop
     @just -f ~/ai-review-ci/justfiles/bun-python.just -d . test-push
     @bun run typecheck
 
