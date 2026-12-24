@@ -19,7 +19,9 @@ jobs:
       infra_ref: main
       setup_recipe: ci-setup
       setup_cache_paths: ~/.cache/ci-apt
-      setup_cache_key_files: .github/ci-apt-packages.txt
+      setup_cache_key_files: |
+        .github/ci-apt-packages.txt
+        .github/ci-apt-packages-desktop.txt
       setup_cache_period: iso-week
       enforcement: correctness
       # The justfile recipe test-ci gives each part its share of the checks.
