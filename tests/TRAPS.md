@@ -54,7 +54,7 @@ Behaviour of the tools the suites use that makes a test pass or fail for the wro
 
 # Traps in the capture suite
 
-`tests/capture-e2e.test.ts` drives both built extensions with Puppeteer: Chromium through `--load-extension`, Firefox through WebDriver BiDi `webExtension.install`, against the fixture site and a server over a scratch store.
+`tests/capture-browser.ts` drives both built extensions with Puppeteer: Chromium through `--load-extension`, Firefox through WebDriver BiDi `webExtension.install`, against the fixture site and a server over a scratch store.
 
 - **Firefox gives each installed extension a random internal UUID for its `moz-extension://` origin.** The suite pins it with a pref so that it can open the extension's own pages.
 

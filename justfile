@@ -108,7 +108,7 @@ firefox-policy:
 
 [doc("Drive one named capture scenario against the fixture site; prepare the server once with test-prepare.")]
 test-capture test_name:
-    @just test-file tests/capture-e2e.test.ts {{quote(test_name)}}
+    @just test-file "$(grep -lF -- {{quote(test_name)}} tests/capture-*.test.ts)" {{quote(test_name)}}
 
 [doc("Run the mutating Zotero integration suite against the real local Zotero write API.")]
 [private]

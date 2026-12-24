@@ -27,7 +27,7 @@ The checks MUST establish:
 
 ## CI acceptance
 
-`tests/server-ai.test.ts` checks the session directory, failed text hint,
+`tests/server-ai-*.test.ts` checks the session directory, failed text hint,
 page report, and artifact discovery. `tests/server-ai-live.ts` checks a
 completed shell read of the original PDF and discovery of a new artifact in the same chat.
 The live case checks the page number and search-hint label, then compares the
@@ -44,7 +44,7 @@ signature. Check the answer and the reading limitation. Then check the answer ag
 both the Markdown passage and the accession in a separate metadata file.
 
 For a damaged PDF, run
-`just test-file tests/server-ai.test.ts 'opening a chat distinguishes a missing original from a damaged original'`.
+`just test-file tests/server-ai-page.test.ts 'opening a chat distinguishes a missing original from a damaged original'`.
 Select the separate failed-text-hint case by its complete literal name when that
 behavior changes.
 A failed hint still delivers the recorded page to the chat. Missing and damaged
@@ -52,7 +52,7 @@ PDF failures produce distinct session errors.
 
 ## Replacement and enrichment
 
-`tests/server-ai.test.ts` checks that an arXiv replacement routes page reports
+`tests/server-ai-editions.test.ts` checks that an arXiv replacement routes page reports
 to the current edition's chat and leaves the previous chat unchanged.
 `tests/server-promotion-failures.test.ts` checks failed downloads.
 `tests/server-replacement.test.ts` checks successful replacement and repeat

@@ -20,7 +20,7 @@ For the browser reader's copied URL:
 
 ```bash
 just test-prepare web
-just test-file tests/library-e2e.test.ts 'the reader link button copies the captured PDF URL'
+just test-file tests/reader-document.test.ts 'the reader link button copies the captured PDF URL'
 ```
 
 For the actual desktop window:
@@ -42,8 +42,8 @@ their complete logs and do no implicit sync, compilation or installation.
 
 `tests/server-capture.test.ts` checks the PDF address, reader address and citation
 tags in `a captured PDF is served at its PDF URL and read back into a reader page with citation tags`.
-`tests/library-e2e.test.ts` checks that capture opens a tab and that Copy PDF link
-returns the captured URL. `tests/desktop_workflow.py` checks the rendered PDF
+`tests/library-tabs.test.ts` checks that capture opens a tab, and
+`tests/reader-document.test.ts` checks that Copy PDF link returns the captured URL. `tests/desktop_workflow.py` checks the rendered PDF
 after reload and the port conflict in
 `test_a_captured_reader_address_draws_its_pdf_in_the_window_and_again_after_reload`
 and `test_a_port_already_taken_shows_math_pdf_reader_is_not_serving_in_its_window`.

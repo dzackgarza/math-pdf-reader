@@ -16,8 +16,8 @@ Expected: each surface shows "Math PDF Reader", and none shows `pdf-bucket`,
 | Application menu entry | `tests/launch.test.ts`: `stamps the hash of the source it built from, installs the app and its Math PDF Reader entry, and builds no extension` |
 | Tray title and menu | `tests/desktop_workflow.py`: `test_the_tray_item_and_its_menu_name_math_pdf_reader` |
 | Window title and start failure | `tests/desktop_workflow.py`: `test_a_port_already_taken_shows_math_pdf_reader_is_not_serving_in_its_window` |
-| Library title and its failures | `tests/library-e2e.test.ts`: `the library is titled Math PDF Reader, and an action it refuses, answers without its error document, or does not answer names Math PDF Reader` |
-| Extension toolbar title and popup | `tests/capture-e2e.test.ts`: `the status page and the badge name Math PDF Reader, and the status page says no build of this extension is provisioned` |
+| Library title and its failures | `tests/library-status.test.ts`: `the library is titled Math PDF Reader, and an action it refuses, answers without its error document, or does not answer names Math PDF Reader` |
+| Extension toolbar title and popup | `tests/capture-status.test.ts`: `the status page and the badge name Math PDF Reader, and the status page says no build of this extension is provisioned` |
 
 ## US2: launch the current build
 
@@ -39,8 +39,8 @@ substitutes for the compilers.
 | Scenario | Case |
 | --- | --- |
 | The extension recipe builds and installs both extensions, and does nothing with unchanged input | `tests/launch.test.ts`: `with both browsers ready it installs both builds, and with the input unchanged it builds nothing` (the signing service is a substitute) |
-| A stale build shows `OLD`, This build, Provisioned and Replacement, and stores nothing | `tests/capture-e2e.test.ts`: `a build other than the provisioned one shows OLD with its replacement and refuses a PDF link and Send tabs; the link is stored once the provisioned build is the loaded one` |
-| After the provisioned build replaces the loaded one, the same link is stored and its reader opens | `tests/capture-e2e.test.ts`: `with the provisioned version unchanged, a loaded build of another version refuses a PDF link; after the provisioned build is loaded, the same link is stored and its reader opens` |
+| A stale build shows `OLD`, This build, Provisioned and Replacement, and stores nothing | `tests/capture-status.test.ts`: `a build other than the provisioned one shows OLD with its replacement and refuses a PDF link and Send tabs; the link is stored once the provisioned build is the loaded one` |
+| After the provisioned build replaces the loaded one, the same link is stored and its reader opens | `tests/capture-status.test.ts`: `with the provisioned version unchanged, a loaded build of another version refuses a PDF link; after the provisioned build is loaded, the same link is stored and its reader opens` |
 | `/status` gives both versions, and Firefox is offered the signed build | `tests/server-status.test.ts`: `a provisioned bucket reports its extension builds and offers Firefox the signed one` |
 
 The browser cases run in Chromium and in Firefox. In Chromium the extension reloads itself
