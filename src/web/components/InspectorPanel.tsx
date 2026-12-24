@@ -18,10 +18,10 @@ import {
 import prettyBytes from "pretty-bytes";
 import { type ReactNode, useState } from "react";
 import type {
-  BucketItem,
   ArxivMatch,
   ArxivPromotionResponse,
   ArxivSearchResponse,
+  BucketItem,
   Collection,
   Extraction,
   ItemNote,
@@ -243,10 +243,13 @@ function Sources({
         onClick={() => {
           setSearching(true);
           setFailure(null);
-          arxiv.search().then(setMatches, (error: Error) => {
-            console.error(`arXiv search: ${error.message}`);
-            setFailure(error.message);
-          }).finally(() => setSearching(false));
+          arxiv
+            .search()
+            .then(setMatches, (error: Error) => {
+              console.error(`arXiv search: ${error.message}`);
+              setFailure(error.message);
+            })
+            .finally(() => setSearching(false));
         }}
         disabled={searching}
         className="inline-flex items-center gap-1.5 rounded-md border border-line px-2.5 py-1 text-xs font-medium hover:bg-surface disabled:opacity-60"
@@ -261,7 +264,10 @@ function Sources({
           ) : (
             <>
               <p className="font-medium text-muted">Possible arXiv matches</p>
-              <p className="text-muted">Replacing this PDF removes the captured copy. A failed download keeps the current PDF.</p>
+              <p className="text-muted">
+                Replacing this PDF removes the captured copy. A failed download keeps the current
+                PDF.
+              </p>
               <ul className="space-y-2">
                 {matches.matches.map((match) => (
                   <li key={`${match.id}v${match.version}`} className="space-y-0.5">
@@ -292,20 +298,24 @@ function Sources({
                         const candidate = `${match.id}v${match.version}`;
                         setPromoting(candidate);
                         setFailure(null);
-                        arxiv.promote(match).then(
-                          (result) => {
-                            setMatches(null);
-                            onPromoted(result);
-                          },
-                          (error: Error) => {
-                            console.error(`Replace with arXiv PDF: ${error.message}`);
-                            setFailure(
-                              error instanceof BucketRequestError && error.kind === "no_pdf_at_url"
-                                ? `The current PDF remains available. ${error.message}`
-                                : `Could not confirm replacement. ${error.message}`,
-                            );
-                          },
-                        ).finally(() => setPromoting(null));
+                        arxiv
+                          .promote(match)
+                          .then(
+                            (result) => {
+                              setMatches(null);
+                              onPromoted(result);
+                            },
+                            (error: Error) => {
+                              console.error(`Replace with arXiv PDF: ${error.message}`);
+                              setFailure(
+                                error instanceof BucketRequestError &&
+                                  error.kind === "no_pdf_at_url"
+                                  ? `The current PDF remains available. ${error.message}`
+                                  : `Could not confirm replacement. ${error.message}`,
+                              );
+                            },
+                          )
+                          .finally(() => setPromoting(null));
                       }}
                       disabled={promoting !== null}
                       className="ml-2 rounded-md border border-line px-2 py-0.5 font-medium hover:bg-panel disabled:opacity-60"

@@ -368,6 +368,13 @@ const byRole = async (role: string, label: string) => {
   throw new Error(`no ${role} ${label}`);
 };
 const menuItem = (label: string) => byRole("menuitem", label);
+const typeInDialogOfMenu = async (text: string) => {
+  const input = '[role="dialog"] input';
+  await page.waitForFunction(() => document.querySelector('[role="menu"]') === null);
+  await page.evaluate(() => new Promise((resolve) => setTimeout(resolve, 0)));
+  await page.waitForFunction((css) => document.activeElement?.matches(css) === true, {}, input);
+  await page.type(input, text);
+};
 const openLibrary = async () => {
   await page.goto(`${bucket.origin}/`);
   await page.waitForSelector(row("lattices"));
@@ -857,7 +864,7 @@ test("the row context menu adds a tag and files into a new collection", async ()
   await shot("row-context-menu");
   await (await menuItem("Add to Collection")).hover();
   await (await menuItem("New Collection…")).click();
-  await page.type('[role="dialog"] input', "Quadratic forms");
+  await typeInDialogOfMenu("Quadratic forms");
   await page.keyboard.press("Enter");
   await page.waitForFunction(
     () =>
@@ -867,7 +874,7 @@ test("the row context menu adds a tag and files into a new collection", async ()
 
   await page.click(row("problems"), { button: "right" });
   await (await menuItem("Add Tag…")).click();
-  await page.type('[role="dialog"] input', "exercises");
+  await typeInDialogOfMenu("exercises");
   await page.keyboard.press("Enter");
   await shows(row("problems"), "exercises");
 
@@ -886,7 +893,7 @@ test("a PDF tab's context menu holds its item's menu: Add Tag… there tags the 
   await (await menuItem("Send to Zotero")).hover();
   await shot("tab-context-menu");
   await (await menuItem("Add Tag…")).click();
-  await page.type('[role="dialog"] input', "from-tab");
+  await typeInDialogOfMenu("from-tab");
   await page.keyboard.press("Enter");
   await page.waitForFunction(() => document.querySelector('[role="dialog"]') === null);
   expect((await organization()).items.notes?.tags).toContain("from-tab");

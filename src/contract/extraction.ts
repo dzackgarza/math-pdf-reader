@@ -74,7 +74,9 @@ export const ExtractionOutcomeSchema = z.discriminatedUnion("status", [
     status: z.literal("rejected"),
     key: NonEmptySchema,
     plugin_id: NonEmptySchema,
-    violations: z.array(z.strictObject({ limit: PdfLimitSchema, observed: z.union([z.int(), z.string()]) })),
+    violations: z.array(
+      z.strictObject({ limit: PdfLimitSchema, observed: z.union([z.int(), z.string()]) }),
+    ),
   }),
   z.strictObject({
     status: z.literal("timed_out"),
@@ -119,10 +121,7 @@ export function sourceMatchesUrl(
 }
 
 export function pluginAcceptsUrl(plugin: ExtractionPlugin, pdfUrl: string): boolean {
-  return plugin.accepted_inputs.some(
-    (input) =>
-      input.limits.every(
-        (limit) => limit.kind !== "source" || sourceMatchesUrl(limit.value, pdfUrl),
-      ),
+  return plugin.accepted_inputs.some((input) =>
+    input.limits.every((limit) => limit.kind !== "source" || sourceMatchesUrl(limit.value, pdfUrl)),
   );
 }

@@ -213,12 +213,10 @@ export function Reader({ shown, inTab, onControl, onProjection, onPage }: Reader
           <button
             type="button"
             onClick={() => {
-              storage
-                .keepMine()
-                .catch((error: Error) => {
-                  console.error(`Not saved: ${error.message}`);
-                  storage.show({ text: `Not saved: ${error.message}`, failed: true });
-                });
+              storage.keepMine().catch((error: Error) => {
+                console.error(`Not saved: ${error.message}`);
+                storage.show({ text: `Not saved: ${error.message}`, failed: true });
+              });
             }}
             className="h-7 rounded-md border border-line px-2.5 text-ink hover:bg-surface"
           >

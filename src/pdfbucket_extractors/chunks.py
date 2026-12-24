@@ -37,16 +37,18 @@ TOTAL_WAIT_SECONDS = 60
 class ExtractionError(RuntimeError):
     """A chunk or the whole PDF has no result.
 
-    RETRY_AFTER is the wait in seconds that the service named, and STATUS its HTTP status. With
-    SPENT, the service has ended the job without a usable result, so only a new job can help.
+    RETRY_AFTER is the wait in seconds that the service named, and STATUS its HTTP status.
     """
 
-    def __init__(self, message: str, kind: Kind = "fatal", *, retry_after: float | None = None, status: int | None = None, spent: bool = False) -> None:
+    def __init__(self, message: str, kind: Kind = "fatal", *, retry_after: float | None = None, status: int | None = None) -> None:
         super().__init__(message)
         self.kind = kind
         self.retry_after = retry_after
         self.status = status
-        self.spent = spent
+
+
+class SpentJobError(ExtractionError):
+    """The service has ended the job without a usable result, so only a new job can help."""
 
 
 type Classify = Callable[[Exception], ExtractionError | None]
@@ -89,10 +91,10 @@ def deadline(seconds: float, message: str) -> Iterator[None]:
         signal.signal(signal.SIGALRM, previous)
 
 
-def with_retries[T](call: Callable[[], T], classify: Classify, waiting: Callable[[ExtractionError, float], None], *, new_job: bool = False) -> T:
+def with_retries[T](call: Callable[[], T], classify: Classify, waiting: Callable[[ExtractionError, float], None], *, job: Literal["same", "new"] = "same") -> T:
     """The answer of CALL, repeated after a failure whose kind has a wait.
 
-    CALL is repeated for the same job, or with NEW_JOB only after a failure that ended the job.
+    With JOB "same" CALL is repeated for the same job, and with "new" only after a failure that ended the job.
     """
 
     def classified() -> T:
@@ -118,7 +120,7 @@ def with_retries[T](call: Callable[[], T], classify: Classify, waiting: Callable
         return waits[min(state.attempt_number, len(waits)) - 1] if error.retry_after is None else error.retry_after
 
     return Retrying(
-        retry=retry_if_exception(lambda error: isinstance(error, ExtractionError) and error.kind in WAITS and error.spent == new_job),
+        retry=retry_if_exception(lambda error: isinstance(error, ExtractionError) and error.kind in WAITS and isinstance(error, SpentJobError) == (job == "new")),
         wait=wait,
         stop=lambda state: state.attempt_number > len(WAITS[failure(state).kind]) or state.idle_for + state.upcoming_sleep > TOTAL_WAIT_SECONDS,
         before_sleep=lambda state: waiting(failure(state), state.upcoming_sleep),
@@ -207,9 +209,9 @@ class Chunk:
             )
         )
 
-    def retried[T](self, call: Callable[[], T], *, new_job: bool = False) -> T:
+    def retried[T](self, call: Callable[[], T], *, job: Literal["same", "new"] = "same") -> T:
         """The answer of CALL, which is repeated as `with_retries` states."""
-        return with_retries(call, self.classify, lambda error, seconds: self.progress("retrying", error=error, wait_seconds=seconds), new_job=new_job)
+        return with_retries(call, self.classify, lambda error, seconds: self.progress("retrying", error=error, wait_seconds=seconds), job=job)
 
 
 @dataclass(frozen=True)
@@ -230,13 +232,13 @@ class Provider:
     classify: Classify
 
 
-def obtain(provider: Provider, chunk: Chunk, *, refuse_empty: bool) -> None:
+def obtain(provider: Provider, chunk: Chunk, *, empty: Literal["keep", "refuse"]) -> None:
     """Leave a complete result in the chunk's result directory: the stored one, else a new one."""
 
     def accept(directory: Path) -> None:
         provider.check(chunk, directory)
-        if refuse_empty and provider.empty(chunk, directory):
-            raise ExtractionError(f"{provider.name} returned no Markdown", "empty", spent=True)
+        if empty == "refuse" and provider.empty(chunk, directory):
+            raise SpentJobError(f"{provider.name} returned no Markdown", "empty")
 
     try:
         if chunk.result.exists():
@@ -251,9 +253,8 @@ def obtain(provider: Provider, chunk: Chunk, *, refuse_empty: bool) -> None:
         provider.fetch(chunk, incomplete)
         accept(incomplete)
         incomplete.rename(chunk.result)
-    except ExtractionError as error:
-        if error.spent:
-            shutil.rmtree(chunk.state)
+    except SpentJobError:
+        shutil.rmtree(chunk.state)
         raise
     chunk.progress("finished")
 
@@ -266,17 +267,17 @@ def chunk_results(
     store: Path,
     *,
     report: Report = silent,
-    stop_at_failure: bool = False,
-    new_job_after_failure: bool = False,
-    refuse_empty: bool = False,
+    on_failure: Literal["continue", "stop"] = "continue",
+    after_spent_job: Literal["fail", "resubmit"] = "fail",
+    empty: Literal["keep", "refuse"] = "keep",
 ) -> Iterator[list[Chunk]]:
     """The chunks of PDF at RANGES, each with a complete result under STORE.
 
     The results of PDF leave the store when the block ends without an error. A failed chunk does
-    not stop the others unless STOP_AT_FAILURE is set; a refused credential always stops the run.
-    NEW_JOB_AFTER_FAILURE repeats a chunk in the same run when the service ended its job with a
-    failure that can pass. The ExtractionError of a failed run names each failed chunk and has
-    the kind of the last one.
+    not stop the others unless ON_FAILURE is "stop"; a refused credential always stops the run.
+    With AFTER_SPENT_JOB "resubmit" a chunk is repeated in the same run when the service ended its
+    job with a failure that can pass. With EMPTY "refuse" a result without Markdown is a failure.
+    The ExtractionError of a failed run names each failed chunk and has the kind of the last one.
     """
     digest = sha256(pdf.read_bytes()).hexdigest()
     state = store / provider.name / f"{provider.identity}-{digest}"
@@ -286,17 +287,17 @@ def chunk_results(
     with TemporaryDirectory() as scratch:
         for number, ((start, stop), path) in enumerate(zip(ranges, split_pdf(pdf, ranges, Path(scratch)), strict=True), start=1):
             chunk = Chunk(provider.name, start, stop, number, len(ranges), path, state / path.stem, f"pdfbucket-{digest[:16]}-{path.stem}", provider.classify, report)
-            attempt = partial(obtain, provider, chunk, refuse_empty=refuse_empty)
+            attempt = partial(obtain, provider, chunk, empty=empty)
             try:
-                if new_job_after_failure:
-                    chunk.retried(attempt, new_job=True)
+                if after_spent_job == "resubmit":
+                    chunk.retried(attempt, job="new")
                 else:
                     attempt()
             except ExtractionError as error:
                 chunk.progress("failed", error=error)
                 kind = error.kind
                 failures.append(f"pages {start + 1}-{stop}: {error}" + (" (authentication failure)" if kind == "auth" else ""))
-                if stop_at_failure or kind == "auth":
+                if on_failure == "stop" or kind == "auth":
                     break
             else:
                 chunks.append(chunk)

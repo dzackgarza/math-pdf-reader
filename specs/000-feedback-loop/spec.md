@@ -17,8 +17,8 @@
 | `just _prepare-test` (private; the workflow gate `prepare_focused`) | `just test-prepare web` | none stated |
 | `just test-push` (pre-push) | `ai-review-ci local-check --scope push` | none stated |
 | `just test-ci` | web and desktop preparation, the comparison of `src/pdfbucket/wire.py` with the checked-out file, `tests/contract_propagation.py`, two runtime-freshness cases, `bun run typecheck`, prior-name check, `just machine`, the six `check-reader-tabs` and the three `check-zotero-send` configurations, shared `bun-python.just test-ci`, Rust fmt/clippy/test, two connector cases, the desktop workflow, `test-assistant-live` (240 s, needs the configured provider) | none stated |
-| CI (`.github/workflows/qc-push.yml`) | shared `_qc.yml` with `tier: test-ci` on every push to main | GitHub job limits |
-| `just test-zotero-live` (private) | `ZOTERO_LIVE=1 bun test tests/server-send-live.ts --timeout 180000` against the real local Zotero write API | 180 s per test; not run by CI |
+| CI (`.github/workflows/qc-push.yml`) | shared `_qc.yml` with `tier: test-ci` and `enforcement: correctness` on every push to main: the run fails when a check of the class `correctness` fails, and records a failed `debt` check in its artifact | GitHub job limits |
+| `just test-zotero-live` (private) | `bun run test:zotero-live` (`tests/server-send-live.ts`) against the real local Zotero write API | 180 s per test; not run by CI |
 
 ## User Scenarios & Testing
 

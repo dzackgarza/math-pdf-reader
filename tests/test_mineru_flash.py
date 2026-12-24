@@ -83,7 +83,7 @@ def flash() -> Iterator[Flash]:
 
 def markdown(flash: Flash, waits: list[tuple[str, float]]) -> str:
     with MinerU(flash_base_url=f"{flash.origin}/api/v1/agent") as client:
-        return mineru_flash.markdown(client, TEN_PAGE_NOTES, language="en", ocr=True, seconds=30, waiting=lambda error, seconds: waits.append((error.kind, seconds)))
+        return mineru_flash.markdown(client, TEN_PAGE_NOTES, language="en", reading="ocr", seconds=30, waiting=lambda error, seconds: waits.append((error.kind, seconds)))
 
 
 def test_the_markdown_of_flash_is_returned_unchanged_without_a_token(flash: Flash, monkeypatch: pytest.MonkeyPatch) -> None:

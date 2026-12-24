@@ -1,12 +1,12 @@
 import { type ZoomLevel, ZoomMode } from "@embedpdf/react-pdf-viewer";
+import { ProvenanceSchema } from "../../contract/capture";
 import {
   MIN_PAGE_SECONDS,
+  type Provenance,
   READER_IDLE_MINUTES,
   ReadingRequestSchema,
-  type Provenance,
   type RecordedZoom,
 } from "../../contract/library";
-import { ProvenanceSchema } from "../../contract/capture";
 import { requestError } from "../useLibraryApi";
 import { ReadingSession } from "./readingSession";
 
@@ -35,9 +35,7 @@ const ENTITY_TAG = /^"[0-9a-f]{64}"$/;
 export function entityTag(response: Response): string {
   const tag = response.headers.get("ETag");
   if (tag === null || !ENTITY_TAG.test(tag)) {
-    throw new Error(
-      `${response.url} answered without the stored PDF's entity tag (ETag: ${tag})`,
-    );
+    throw new Error(`${response.url} answered without the stored PDF's entity tag (ETag: ${tag})`);
   }
   return tag;
 }
@@ -47,9 +45,8 @@ export function pdfEdition(response: Response): Provenance {
   if (encoded === null || !/^[A-Za-z0-9_-]+$/.test(encoded)) {
     throw new Error(`${response.url} answered without the PDF edition`);
   }
-  const bytes = Uint8Array.from(
-    atob(encoded.replace(/-/g, "+").replace(/_/g, "/")),
-    (character) => character.charCodeAt(0),
+  const bytes = Uint8Array.from(atob(encoded.replace(/-/g, "+").replace(/_/g, "/")), (character) =>
+    character.charCodeAt(0),
   );
   return ProvenanceSchema.parse(JSON.parse(new TextDecoder().decode(bytes)));
 }
@@ -118,12 +115,7 @@ export class DocumentStorage {
   }
 
   unsaved(): boolean {
-    return (
-      this.pendingSave !== null ||
-      this.saving > 0 ||
-      this.conflict ||
-      this.failure !== null
-    );
+    return this.pendingSave !== null || this.saving > 0 || this.conflict || this.failure !== null;
   }
 
   private put(bytes: ArrayBuffer) {
@@ -150,8 +142,7 @@ export class DocumentStorage {
     const response = await this.put(await this.exported());
     if (response.status === 412) {
       this.storedTag = entityTag(response);
-      this.failure =
-        "Not saved: the PDF changed elsewhere after it was opened.";
+      this.failure = "Not saved: the PDF changed elsewhere after it was opened.";
       this.conflict = true;
       this.show({ text: this.failure, failed: true });
       return;
@@ -287,30 +278,30 @@ export class DocumentStorage {
     this.recordedPage = this.page;
     this.recordedZoom = this.zoom;
     fetch(`/api/items/${encodeURIComponent(this.key)}/reading`, {
-        method: "PUT",
-        keepalive,
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(
-          ReadingRequestSchema.parse({
-            page: this.page,
-            pages: this.pages,
-            zoom: this.zoom,
-            edition: this.edition,
-          }),
-        ),
+      method: "PUT",
+      keepalive,
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(
+        ReadingRequestSchema.parse({
+          page: this.page,
+          pages: this.pages,
+          zoom: this.zoom,
+          edition: this.edition,
+        }),
+      ),
+    })
+      .then(async (response) => {
+        if (!response.ok) {
+          throw await requestError(response);
+        }
       })
-        .then(async (response) => {
-          if (!response.ok) {
-            throw await requestError(response);
-          }
-        })
-        .catch((error: Error) => {
-          console.error(`Page and zoom of ${this.key} not recorded: ${error.message}`);
-          this.show({
-            text: `Page and zoom not recorded: ${error.message}`,
-            failed: true,
-          });
+      .catch((error: Error) => {
+        console.error(`Page and zoom of ${this.key} not recorded: ${error.message}`);
+        this.show({
+          text: `Page and zoom not recorded: ${error.message}`,
+          failed: true,
         });
+      });
   }
 
   dispose(): void {

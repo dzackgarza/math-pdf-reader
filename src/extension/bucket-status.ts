@@ -83,7 +83,11 @@ type Badge = { text: string; color: string; title: string };
 
 function badgeFor(state: BucketState, enabled: boolean, bucketOrigin: string): Badge {
   if (state.kind === "unreachable") {
-    return { text: "!", color: "#b3261e", title: `Math PDF Reader is not reachable at ${bucketOrigin}` };
+    return {
+      text: "!",
+      color: "#b3261e",
+      title: `Math PDF Reader is not reachable at ${bucketOrigin}`,
+    };
   }
   if (state.kind === "check-failed") {
     return {
@@ -104,7 +108,11 @@ function badgeFor(state: BucketState, enabled: boolean, bucketOrigin: string): B
     return { text: "OLD", color: "#b3261e", title: staleDetail(state) };
   }
   if (!enabled) {
-    return { text: "OFF", color: "#5f6368", title: "Math PDF Reader: capture is off in this browser" };
+    return {
+      text: "OFF",
+      color: "#5f6368",
+      title: "Math PDF Reader: capture is off in this browser",
+    };
   }
   return { text: "ON", color: "#1e7a3c", title: "Math PDF Reader: PDF links open in the app" };
 }
