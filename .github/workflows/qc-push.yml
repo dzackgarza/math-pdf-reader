@@ -17,5 +17,5 @@ jobs:
       enforcement: correctness
       # The justfile recipe test-ci gives each part its share of the checks.
       parts: >-
-        ["checks", "rust", "desktop-1-of-2", "desktop-2-of-2",
+        ["checks", "server", "rust", "desktop-1-of-2", "desktop-2-of-2",
         "tests-1-of-5", "tests-2-of-5", "tests-3-of-5", "tests-4-of-5", "tests-5-of-5"]

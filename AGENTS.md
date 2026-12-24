@@ -107,7 +107,7 @@ Every start of the app goes through `scripts/launch`, which provisions first whe
 
 An agent does not provision. It edits, runs one focused test, stages its paths and advances its
 run ([Workflow-owned Git checkpoints](#workflow-owned-git-checkpoints)).
-The commit hook checks staged syntax and prepares the incremental server build. The push hook checks changed-file syntax and the TypeScript types. CI runs the acceptance gates.
+The commit hook checks staged syntax and prepares the incremental server build. The push hook prepares the web and desktop assets and checks changed-file syntax, the changed test files and the TypeScript types. CI runs the acceptance gates.
 A change reaches the installed app at its next launch, or when the owner runs
 `just provision`.
 
@@ -144,9 +144,9 @@ prepares the assets before the unit has a commit. A planned unit runs the recipe
 Tests reject stale inputs or outputs. No test preload installs or builds. Pure extension
 predicates need neither Python packages nor Cargo.
 
-Checkpoint commits build the server. The push hook and `just test-ci` both run the typecheck. Release builds,
-complete suites and desktop acceptance stay in `just test-ci`; select relevant real application cases
-for milestone proof. Tests and preparation never replace the installed app.
+Checkpoint commits build the server. The push hook and `just test-ci` both prepare the release desktop
+build and run the typecheck. Complete suites and desktop acceptance stay in `just test-ci`; select
+relevant real application cases for milestone proof. Tests and preparation never replace the installed app.
 The recipes, hooks, CI tier and bounds are listed in `specs/000-feedback-loop/spec.md`.
 
 ## Where the plan is

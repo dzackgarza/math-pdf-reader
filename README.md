@@ -139,7 +139,7 @@ Each browser needs one setup step after running the private extension recipe:
 | `just check-reader-tabs CONFIG [EXPECTED]` | model-check one configuration of the reader-tab machine with TLC |
 | `just check-zotero-send CONFIG [EXPECTED]` | model-check one configuration of the Zotero send machine with TLC |
 | `just test-commit` | check staged syntax, rebuild changed server and web assets, and compare `src/pdfbucket/wire.py` with the staged file |
-| `just test-push` | prepare the web assets, check changed-file syntax, run the changed test files and check the TypeScript types |
+| `just test-push` | prepare the web and desktop assets, check changed-file syntax, run the changed test files and check the TypeScript types |
 | `just test-ci` | full acceptance: suites, typechecks, web build, Rust checks and desktop scenarios |
 
 ### Focused development checks

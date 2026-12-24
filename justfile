@@ -174,10 +174,11 @@ test-commit:
     @just test-prepare web
     @git diff --exit-code -- src/pdfbucket/wire.py
 
-[doc("Check changed-file syntax and the TypeScript types before pushing; CI owns suites and release builds.")]
+[doc("Prepare the server, web and desktop test assets, then check changed-file syntax, the changed tests and the TypeScript types before pushing; CI owns the complete suites.")]
 [private]
 test-push:
     @just test-prepare web
+    @env PATH="$(printf '%s' "$PATH" | sed "s#^$(git --exec-path):##")" just test-prepare desktop
     @ai-review-ci local-check --scope push
     @bun run typecheck
 
@@ -187,10 +188,11 @@ test-ci:
     #!/usr/bin/env bash
     set -euo pipefail
     case "${QC_PART:-all}" in
-        all) just _ci-checks test-prepare web _ci-central _ci-rust _ci-desktop ;;
+        all) just _ci-checks test-prepare web _ci-central _ci-server desktop-rust-checks _ci-desktop ;;
         checks) just _ci-checks _ci-central ;;
         tests-*-of-*) just test-prepare web _ci-central ;;
-        rust) just _ci-rust ;;
+        server) just _ci-server ;;
+        rust) just desktop-rust-checks ;;
         desktop-*-of-*)
             shard=${QC_PART#desktop-}
             just _ci-desktop "${shard/-of-//}"
@@ -206,7 +208,6 @@ test-ci:
 _ci-checks:
     @python3 scripts/test-runtime.py prepare python
     @git diff --exit-code -- src/pdfbucket/wire.py
-    @just test-file tests/contract_propagation.py
     @bun run typecheck
     @just check-prior-repo-names
     @just machine
@@ -225,12 +226,12 @@ _ci-checks:
 _ci-central:
     @just -f ~/ai-review-ci/justfiles/bun-python.just -d . test-ci
 
-[doc("The Rust checks and the cases that drive the development server through Zotero and the configured assistant.")]
+[doc("The contract that the server and the generated models share, and the cases that drive the development server through Zotero and the configured assistant.")]
 [private]
-_ci-rust:
+_ci-server:
     @just test-prepare web
+    @just test-file tests/contract_propagation.py
     @just test-file tests/runtime_freshness.py 'test_embedded_configuration_invalidates_prepared_runtime[server]'
-    @just desktop-rust-checks
     @just test-file tests/connector_workflow.py test_connector_saves_bucket_title_and_pdf
     @just test-file tests/connector_workflow.py test_inspector_sends_pdf_to_selected_zotero_collection
     @just test-assistant-live
