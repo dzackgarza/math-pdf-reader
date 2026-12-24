@@ -978,7 +978,20 @@ test("rebuilding a lost preferred PDF restores its lineage", async () => {
   );
 }, 60_000);
 
-test("a deleted preferred item leaves no promotion record", async () => {
+function unfinishedOperations(root: string): string[] {
+  const recorded = onRecords(root, (records) =>
+    records
+      .query<{ item: string }, []>("SELECT item FROM publications")
+      .all()
+      .map((row) => row.item),
+  );
+  return [
+    ...recorded,
+    ...readdirSync(root).filter((name) => name.startsWith(".replacement-")),
+  ];
+}
+
+test("a deleted preferred item leaves no unfinished operation", async () => {
   served.set("/pdf/1234.5678v1", problemSet);
   const config = loadAppConfig(CONFIG_PATH);
   const localArxiv = {
@@ -1010,13 +1023,10 @@ test("a deleted preferred item leaves no promotion record", async () => {
   const response = await request("DELETE", `/api/items/${promoted.key}`);
   expect(response.status).toBe(200);
   expect((await library()).items).toHaveLength(0);
-  const prefix = `.promotion-${Buffer.from(promoted.key).toString("hex")}-`;
-  expect(readdirSync(root).filter((name) => name.startsWith(prefix))).toEqual(
-    [],
-  );
+  expect(unfinishedOperations(root)).toEqual([]);
 });
 
-test("a forgotten preferred item leaves no promotion record", async () => {
+test("a forgotten preferred item leaves no unfinished operation", async () => {
   served.set("/pdf/1234.5678v1", problemSet);
   const config = loadAppConfig(CONFIG_PATH);
   const localArxiv = {
@@ -1073,10 +1083,7 @@ test("a forgotten preferred item leaves no promotion record", async () => {
     200,
   );
   expect((await library()).items).toHaveLength(0);
-  const prefix = `.promotion-${Buffer.from(promoted.key).toString("hex")}-`;
-  expect(readdirSync(root).filter((name) => name.startsWith(prefix))).toEqual(
-    [],
-  );
+  expect(unfinishedOperations(root)).toEqual([]);
 });
 
 test("reusing a deleted original key does not link the new PDF to the old promotion", async () => {
