@@ -1,6 +1,6 @@
 import { afterAll, expect, setDefaultTimeout, test } from "bun:test";
-import { readdirSync, readFileSync, renameSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { chmodSync, readdirSync, readFileSync, renameSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { failedStart } from "./bucket";
 import {
   bucketCommand,
@@ -167,4 +167,30 @@ test("a promoted paper whose PDF is gone stays in the missing list, the catalog 
   expect(entry?.provenance).toEqual(problems.provenance);
   expect(entry?.filing.sourceLineage).toEqual(lineage);
   expect(entry?.filing.tags).toEqual(["E8"]);
+});
+
+test("a promoted paper whose PDF is gone is listed and can be forgotten while no index export exists", async () => {
+  const { home, app, problems } = await twoPapers();
+  await embedLineage(home.root, "problem-set", {
+    originalKey: "problem-set",
+    originalProvenance: problems.provenance,
+    preferredKey: "problem-set",
+    discoveredSourceUrl: problems.provenance.pdf_url,
+    promotedAt: FILED_AT,
+  });
+  expect((await library(app)).items).toHaveLength(2);
+  await app.stop();
+  unlinkSync(pdfOf(home.root, "problem-set"));
+  rmSync(home.indexExport);
+  chmodSync(dirname(home.indexExport), 0o555);
+
+  const restarted = await serve(home);
+
+  const { items, missing } = await library(restarted);
+  expect(items.map((item) => item.id)).toEqual(["lecture-notes"]);
+  expect(missing.map((item) => [item.key, item.provenance.pdf_url])).toEqual([
+    ["problem-set", problems.provenance.pdf_url],
+  ]);
+  await sends(restarted, "DELETE", "/api/missing/problem-set");
+  expect((await library(restarted)).missing).toEqual([]);
 });
