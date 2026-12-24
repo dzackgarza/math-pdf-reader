@@ -18,7 +18,14 @@ const CasesSchema = z.array(
   z
     .strictObject({
       name: z.string(),
-      schema: z.enum(["GuessMetadataResult", "PdfRecord", "Provenance", "ReadOutcomeList", "SourceLineage", "StoreFailure"]),
+      schema: z.enum([
+        "GuessMetadataResult",
+        "PdfRecord",
+        "Provenance",
+        "ReadOutcomeList",
+        "SourceLineage",
+        "StoreFailure",
+      ]),
       value: z.json(),
       accepted_by: z.array(z.enum(["zod", "python", "rust"])),
       reason: z.string().optional(),
@@ -27,7 +34,9 @@ const CasesSchema = z.array(
     .refine((entry) => entry.accepted_by.length % 3 === 0 || entry.reason !== undefined),
 );
 
-const cases = CasesSchema.parse(await Bun.file(join(import.meta.dir, "fixtures/wire-contract.json")).json());
+const cases = CasesSchema.parse(
+  await Bun.file(join(import.meta.dir, "fixtures/wire-contract.json")).json(),
+);
 
 for (const { name, schema, value, accepted_by, zod_output } of cases) {
   test(`${schema}: ${name}`, () => {

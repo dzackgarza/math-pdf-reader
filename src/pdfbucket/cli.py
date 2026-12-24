@@ -17,8 +17,8 @@ from pydantic import TypeAdapter, ValidationError
 
 from pdfbucket.provenance import (
     MissingProvenanceError,
-    embed_metadata,
     embed_lineage,
+    embed_metadata,
     embed_provenance,
     read_record,
 )

@@ -61,9 +61,7 @@ def rust_types(checkout: Path, output: Path) -> str:
     [build_script] = [
         artifact["filenames"][0]
         for artifact in artifacts
-        if artifact["reason"] == "compiler-artifact"
-        and artifact["target"]["kind"] == ["custom-build"]
-        and Path(artifact["manifest_path"]) == ROOT / "server/Cargo.toml"
+        if artifact["reason"] == "compiler-artifact" and artifact["target"]["kind"] == ["custom-build"] and Path(artifact["manifest_path"]) == ROOT / "server/Cargo.toml"
     ]
     output.mkdir()
     run(build_script, cwd=checkout / "server", CARGO_MANIFEST_DIR=str(checkout / "server"), OUT_DIR=str(output))

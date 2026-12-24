@@ -8,7 +8,8 @@ import { ApiErrorSchema, GuessMetadataResponseSchema } from "../src/contract/lib
 import { closedPortUrl, serveBucket } from "./bucket";
 import { captureBytes, listItems, NO_EXTRACTIONS_MANIFEST } from "./store";
 
-const VALID = '{"title":"Perfect Lattices","authors":["Jacques Martinet"],"year":2003}';
+const GUESS = { title: "Perfect Lattices", authors: ["Jacques Martinet"], year: 2003 };
+const VALID = JSON.stringify(GUESS);
 const REFUSED = '{"title":"Perfect Lattices","authors":["Unknown"],"year":2003}';
 
 async function guessWith(...answers: string[]) {
@@ -37,7 +38,7 @@ async function guessWith(...answers: string[]) {
   await app.stop();
   provider.kill();
   const requests: string[] = [];
-  for (let line = await printed.next(); !line.done; line = await printed.next()) {
+  for (let line = await printed.next(); line.done !== true; line = await printed.next()) {
     requests.push(line.value);
   }
   const [stored] = await listItems(root, [key]);
@@ -51,7 +52,7 @@ test("a guess of the fallback provider is recorded in the PDF after an answer th
   expect(status).toBe(200);
   const response = GuessMetadataResponseSchema.parse(body);
   expect(response.provider).toBe("ollama");
-  expect(response.metadata).toEqual(JSON.parse(VALID));
+  expect(response.metadata).toEqual(GUESS);
   expect([response.item.title, response.item.titleSource]).toEqual(["Perfect Lattices", "guess"]);
   expect(stored?.title).toEqual({ text: "Perfect Lattices", source: "guess" });
   expect([stored?.authors, stored?.year]).toEqual([["Jacques Martinet"], 2003]);

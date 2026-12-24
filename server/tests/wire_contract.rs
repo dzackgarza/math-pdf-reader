@@ -5,6 +5,7 @@ use pdf_bucket::contract::{
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+use std::fmt::Debug;
 
 #[derive(Deserialize)]
 struct Case {
@@ -14,10 +15,23 @@ struct Case {
     accepted_by: Vec<String>,
 }
 
-fn read_back<T: DeserializeOwned + Serialize>(value: &Value) -> Option<Value> {
-    serde_json::from_str::<T>(&value.to_string())
-        .ok()
-        .map(|document| serde_json::to_value(document).expect("a contract type is JSON"))
+impl Case {
+    fn read<T: DeserializeOwned + Serialize>(&self) {
+        self.check(serde_json::from_str::<T>(&self.value.to_string()));
+    }
+
+    fn check<T: Serialize, E: Debug>(&self, read: Result<T, E>) {
+        let accepted = self.accepted_by.iter().any(|consumer| consumer == "rust");
+        let (schema, name) = (&self.schema, &self.name);
+        match read {
+            Ok(document) => {
+                assert!(accepted, "{schema}: {name}: read, not refused");
+                let kept = serde_json::to_value(document).expect("a contract type is JSON");
+                assert_eq!(kept, self.value, "{schema}: {name}");
+            }
+            Err(refusal) => assert!(!accepted, "{schema}: {name}: {refusal:?}"),
+        }
+    }
 }
 
 #[test]
@@ -29,26 +43,16 @@ fn generated_types_give_the_verdict_and_keep_the_document() {
     .expect("the fixture lists the cases");
 
     for case in &cases {
-        let read = match case.schema.as_str() {
-            "GuessMetadataResult" => {
-                from_json::<GuessMetadataResult>(case.value.to_string().as_bytes())
-                    .ok()
-                    .map(|guess| serde_json::to_value(guess).expect("a contract type is JSON"))
-            }
-            "PdfRecord" => read_back::<PdfRecord>(&case.value),
-            "Provenance" => read_back::<Provenance>(&case.value),
-            "ReadOutcomeList" => read_back::<ReadOutcomeList>(&case.value),
-            "SourceLineage" => read_back::<SourceLineage>(&case.value),
-            "StoreFailure" => read_back::<StoreFailure>(&case.value),
+        match case.schema.as_str() {
+            "GuessMetadataResult" => case.check(from_json::<GuessMetadataResult>(
+                case.value.to_string().as_bytes(),
+            )),
+            "PdfRecord" => case.read::<PdfRecord>(),
+            "Provenance" => case.read::<Provenance>(),
+            "ReadOutcomeList" => case.read::<ReadOutcomeList>(),
+            "SourceLineage" => case.read::<SourceLineage>(),
+            "StoreFailure" => case.read::<StoreFailure>(),
             schema => panic!("{schema} has no Rust reader"),
-        };
-        let accepted = case.accepted_by.iter().any(|consumer| consumer == "rust");
-        assert_eq!(
-            read,
-            accepted.then(|| case.value.clone()),
-            "{}: {}",
-            case.schema,
-            case.name
-        );
+        }
     }
 }

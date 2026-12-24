@@ -71,10 +71,7 @@ def test_a_concrete_guess_is_trimmed_and_printed_as_the_wire_document() -> None:
     guess = MetadataGuess.model_validate_json('{"title": " Perfect Lattices ", "authors": [" J. Martinet"], "year": 2003}')
     result = GuessMetadataResult(provider="gemini", model="gemini-3.5-flash-lite", metadata=guess)
 
-    assert result.model_dump_json() == (
-        '{"provider":"gemini","model":"gemini-3.5-flash-lite",'
-        '"metadata":{"title":"Perfect Lattices","authors":["J. Martinet"],"year":2003}}'
-    )
+    assert result.model_dump_json() == '{"provider":"gemini","model":"gemini-3.5-flash-lite","metadata":{"title":"Perfect Lattices","authors":["J. Martinet"],"year":2003}}'
 
 
 def test_exhausted_gemini_attempts_use_ollama_once(

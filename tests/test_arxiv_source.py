@@ -94,9 +94,7 @@ def test_a_single_gzipped_tex_file_is_a_paper(arxiv: tuple[str, dict[str, ArxivR
     assert "Hello $x$." in (output / "artifacts/source/main.tex").read_text()
 
 
-def test_source_not_public_is_absent_but_other_http_403_is_a_download_error(
-    arxiv: tuple[str, dict[str, ArxivReply]], tmp_path: Path
-) -> None:
+def test_source_not_public_is_absent_but_other_http_403_is_a_download_error(arxiv: tuple[str, dict[str, ArxivReply]], tmp_path: Path) -> None:
     origin, packages = arxiv
     packages["math/0007048v1"] = (
         403,
@@ -154,9 +152,7 @@ def test_a_paper_without_usable_latex_source_fails_loudly_and_writes_nothing(
         pytest.param(gzip.compress(gzip.decompress(tar_of({"main.tex": MAIN * 20}))[:1024]), id="cut archive"),
     ],
 )
-def test_a_malformed_source_is_a_failure_and_not_a_confirmed_absence(
-    arxiv: tuple[str, dict[str, ArxivReply]], tmp_path: Path, package: bytes
-) -> None:
+def test_a_malformed_source_is_a_failure_and_not_a_confirmed_absence(arxiv: tuple[str, dict[str, ArxivReply]], tmp_path: Path, package: bytes) -> None:
     origin, packages = arxiv
     packages["2301.00005"] = package
     output = tmp_path / "out"
@@ -178,9 +174,7 @@ def test_a_malformed_source_is_a_failure_and_not_a_confirmed_absence(
         pytest.param(b"\\documentclass{article}\n\\begin{document}\nWrite <html> first.\n\\end{document}\n", id="a paper about HTML"),
     ],
 )
-def test_a_single_tex_file_of_any_dialect_is_kept_byte_for_byte(
-    arxiv: tuple[str, dict[str, ArxivReply]], tmp_path: Path, source: bytes
-) -> None:
+def test_a_single_tex_file_of_any_dialect_is_kept_byte_for_byte(arxiv: tuple[str, dict[str, ArxivReply]], tmp_path: Path, source: bytes) -> None:
     origin, packages = arxiv
     packages["math/9901001v1"] = gzip.compress(source)
     output = tmp_path / "out"

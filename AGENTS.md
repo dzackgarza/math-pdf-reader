@@ -79,6 +79,8 @@ What `scripts/provision.sh` must keep:
   that shell prints none. `desktop/src-tauri/build.rs` makes the build's PATH the PATH of every
   command the app runs (`opencode` for the assistant, `uv`, `direnv`), and a launch at login
   builds outside any interactive shell.
+- It generates `src/pdfbucket/wire.py` after `uv sync` and before the hash: the generator is a
+  development dependency, and the generated file is part of the hashed source.
 - It hashes the source before the build: an edit during the build leaves the stamp stale, so the
   next launch provisions again. It writes the stamp last, when the app and its runtime files are
   complete.

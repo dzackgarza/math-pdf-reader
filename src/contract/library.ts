@@ -323,7 +323,7 @@ export const TITLE_SOURCES = [
 ] as const;
 
 export const TitleSourceSchema = z.enum(TITLE_SOURCES).describe(
-  "Where an item's title came from: a manual edit, Zotero's resolution of its URL (Retrieve metadata), an inference, the PDF, the capture hint, or the file name.",
+  "Where an item's title came from: a manual edit, Zotero's resolution of its URL (Retrieve metadata), an inference, the PDF, the capture hint or file name.",
 );
 
 export const BucketItemSchema = z.strictObject({

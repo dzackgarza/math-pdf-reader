@@ -2,8 +2,9 @@ import { expect, test } from "bun:test";
 import { existsSync, mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { z } from "zod";
 import { STORE_COMMAND } from "../src/contract/config";
-import { ReadOutcomeListSchema, StoreFailureSchema } from "../src/contract/store";
+import { ReadOutcomeListSchema, ReadSchema, StoreFailureSchema } from "../src/contract/store";
 import { requireTestRuntime } from "./bucket";
 
 const FIXTURES = join(import.meta.dir, "fixtures");
@@ -81,6 +82,6 @@ test("a stored PDF whose embedded values the wire schema refuses is reported bes
     "read",
   ]);
   expect(outcomes.flatMap((outcome) => (outcome.status === "read" ? [outcome] : []))).toEqual(
-    await Bun.file(join(STORED, "records.json")).json(),
+    z.array(ReadSchema).parse(await Bun.file(join(STORED, "records.json")).json()),
   );
 });

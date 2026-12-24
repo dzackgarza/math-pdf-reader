@@ -9,21 +9,24 @@ from pdfbucket import wire
 type Json = str | int | float | bool | None | list[Json] | dict[str, Json]
 
 CASES = json.loads((Path(__file__).parent / "fixtures/wire-contract.json").read_text())
+ACCEPTED = [case for case in CASES if "python" in case["accepted_by"]]
+REFUSED = [case for case in CASES if "python" not in case["accepted_by"]]
 
 
-@pytest.mark.parametrize(
-    ("schema", "value", "accepted"),
-    [
-        pytest.param(case["schema"], case["value"], "python" in case["accepted_by"], id=f"{case['schema']}: {case['name']}")
-        for case in CASES
-    ],
-)
-def test_generated_models_give_the_verdict_and_keep_the_document(schema: str, value: Json, accepted: bool) -> None:
-    document = TypeAdapter(getattr(wire, schema))
+def name(case: dict[str, Json]) -> str:
+    return f"{case['schema']}: {case['name']}"
 
-    if not accepted:
-        with pytest.raises(ValidationError):
-            document.validate_json(json.dumps(value))
-        return
 
-    assert json.loads(document.dump_json(document.validate_json(json.dumps(value)), by_alias=True)) == value
+@pytest.mark.parametrize("case", ACCEPTED, ids=name)
+def test_a_document_that_the_contract_accepts_is_kept(case: dict[str, Json]) -> None:
+    document = TypeAdapter(getattr(wire, case["schema"]))
+
+    assert json.loads(document.dump_json(document.validate_json(json.dumps(case["value"])), by_alias=True)) == case["value"]
+
+
+@pytest.mark.parametrize("case", REFUSED, ids=name)
+def test_a_document_that_the_contract_refuses_is_refused(case: dict[str, Json]) -> None:
+    document = TypeAdapter(getattr(wire, case["schema"]))
+
+    with pytest.raises(ValidationError):
+        document.validate_json(json.dumps(case["value"]))
