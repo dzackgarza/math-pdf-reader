@@ -40,9 +40,7 @@ def checkout_copy(directory: Path) -> Path:
     (directory / "server").mkdir()
     (directory / "src/pdfbucket").mkdir()
     for name in ("__init__.py", "scalars.py"):
-        source = ROOT / "src/pdfbucket" / name
-        if source.exists():
-            shutil.copy(source, directory / "src/pdfbucket" / name)
+        shutil.copy(ROOT / "src/pdfbucket" / name, directory / "src/pdfbucket" / name)
     for name in ("node_modules", ".venv"):
         (directory / name).symlink_to(ROOT / name)
     return directory
