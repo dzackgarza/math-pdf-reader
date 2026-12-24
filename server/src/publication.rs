@@ -241,6 +241,7 @@ fn user_files(directory: &Path, key: &Key) -> io::Result<Vec<std::ffi::OsString>
         format!("{key}.pdf"),
         format!("{key}.md"),
         format!("{key}{}", crate::config::EXTRACTION_SUFFIX),
+        crate::config::ENRICHMENT_FAILURE.to_string(),
     ];
     let mut names = Vec::new();
     for entry in fs::read_dir(directory)? {
