@@ -1,4 +1,4 @@
-import { afterAll, afterEach, beforeEach, expect, setDefaultTimeout, test } from "bun:test";
+import { afterAll, afterEach, beforeEach, expect, setDefaultTimeout } from "bun:test";
 import { createHash } from "node:crypto";
 import {
   chmodSync,
@@ -46,6 +46,7 @@ import {
 } from "../src/contract/library";
 import { closedPortUrl, EXTRACTIONS_MANIFEST, requireTestRuntime, serveBucket } from "./bucket";
 import { SCRATCH_DATA_HOME, SCREENSHOT_ROOT } from "./preload";
+import { test } from "./shard";
 import { readOrganization, recordMetadata } from "./store";
 import { recordTiming } from "./timings";
 import { refusal, zoteroStub } from "./zotero-stub";
