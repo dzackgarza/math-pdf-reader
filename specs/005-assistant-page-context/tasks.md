@@ -6,6 +6,13 @@ The [assistant document directory task list](../009-assistant-document-directory
 owns this work. T007 verifies a real shell read, T008 changes the reader permissions,
 T009 implements page hints, and T014 verifies the provisioned application.
 
+| Task of 009 | Requirements and criteria |
+| --- | --- |
+| T007 | FR-002, FR-004, SC-001 |
+| T008 | FR-002, FR-012, FR-013, FR-014, SC-004 |
+| T009 | FR-003, FR-005, FR-007, FR-009, SC-002, SC-005 |
+| T014 | FR-001, FR-008, SC-003, SC-006 |
+
 ## Page-anchored extractions (revision 2026-12-05)
 
 - [x] T100 [US4] Commit the recorded two-page excerpt `tests/fixtures/mineru-cross-page/`

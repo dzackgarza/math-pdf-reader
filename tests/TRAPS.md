@@ -110,3 +110,11 @@ Behaviour of the tools the suites use that makes a test pass or fail for the wro
 
 - **`page.goto` to the same path with only a new fragment does not load the page.** The page stays and only `hashchange` fires, so a test that expects the reader to open again sees the old page and its old status.
   Load `about:blank` first.
+
+- **A Claude Code cloud container fails cases that pass on Actions.** `/etc/profile.d` puts
+  the real `bun` before the stub tools of `tests/launch.test.ts` on the PATH of a login
+  shell, so the case runs `bun update` and exceeds its bound: mount a directory without
+  those scripts over `/etc/profile.d` in a private mount namespace. The same file needs
+  `rsync` and the directory `/etc/firefox/policies`. The session runs as root, so a
+  read-only directory stays writable: start the command with
+  `setpriv --bounding-set=-dac_override,-dac_read_search --inh-caps=-dac_override,-dac_read_search`.
