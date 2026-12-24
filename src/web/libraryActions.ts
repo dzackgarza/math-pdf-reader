@@ -3,8 +3,8 @@ import {
   type AdvancedSearchSettings,
   type ArxivMatch,
   type ArxivPromotionResponse,
-  type ArxivSearchResponse,
   ArxivPromotionResponseSchema,
+  type ArxivSearchResponse,
   ArxivSearchResponseSchema,
   type BucketItem,
   BucketItemSchema,
@@ -127,11 +127,7 @@ export function findArxivMatches(
   context: ActionContext,
   key: string,
 ): Promise<ArxivSearchResponse> {
-  return context.api.call(
-    ArxivSearchResponseSchema,
-    "POST",
-    `${itemPath(key)}/arxiv`,
-  );
+  return context.api.call(ArxivSearchResponseSchema, "POST", `${itemPath(key)}/arxiv`);
 }
 
 export function promoteArxivMatch(
@@ -139,14 +135,16 @@ export function promoteArxivMatch(
   key: string,
   match: ArxivMatch,
 ): Promise<ArxivPromotionResponse> {
-  return context.closeReader(key).then(() =>
-    context.api.call(
-      ArxivPromotionResponseSchema,
-      "POST",
-      `${itemPath(key)}/arxiv/promote`,
-      match,
-    ),
-  );
+  return context
+    .closeReader(key)
+    .then(() =>
+      context.api.call(
+        ArxivPromotionResponseSchema,
+        "POST",
+        `${itemPath(key)}/arxiv/promote`,
+        match,
+      ),
+    );
 }
 
 function newCollection(context: ActionContext, name: string, parentId?: string) {

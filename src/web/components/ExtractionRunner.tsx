@@ -2,9 +2,9 @@ import { AlertTriangle, CheckCircle2, LoaderCircle, Play } from "lucide-react";
 import prettyBytes from "pretty-bytes";
 import { useState } from "react";
 import { pluginAcceptsUrl, type ExtractionPlugin, type PdfLimit } from "../../contract/extraction";
+import type { BucketItem } from "../../contract/library";
 import type { ExtractionAttempt } from "../libraryActions";
 import type { PluginsState } from "../useExtractionPlugins";
-import type { BucketItem } from "../../contract/library";
 
 export type ItemExtractionActions = {
   item: BucketItem;
@@ -114,7 +114,9 @@ function RunControls({
   const available = plugins.filter((plugin) => pluginAcceptsUrl(plugin, item.provenance.pdf_url));
   const [chosen, setChosen] = useState(available.length > 0 ? available[0].id : "");
   const running = attempt?.kind === "running" ? attempt : undefined;
-  const selected = available.some((plugin) => plugin.id === chosen) ? chosen : (available[0]?.id ?? "");
+  const selected = available.some((plugin) => plugin.id === chosen)
+    ? chosen
+    : (available[0]?.id ?? "");
   if (available.length === 0) {
     return <p className="text-sm text-muted">No extraction plugin accepts this source.</p>;
   }
@@ -165,19 +167,21 @@ export default function ExtractionRunner({ item, plugins, attempt, onRun }: Item
   }
   return (
     <div className="w-full space-y-2">
-      {item.enrichmentFailure && <p role="alert" className="text-sm text-danger">{item.enrichmentFailure}</p>}
+      {item.enrichmentFailure && (
+        <p role="alert" className="text-sm text-danger">
+          {item.enrichmentFailure}
+        </p>
+      )}
       {item.extraction.status === "unlabelled" && (
-        <p role="alert" className="flex items-center gap-2 rounded-lg bg-warning-soft px-3 py-2 text-sm text-warning">
+        <p
+          role="alert"
+          className="flex items-center gap-2 rounded-lg bg-warning-soft px-3 py-2 text-sm text-warning"
+        >
           <AlertTriangle aria-hidden className="h-4 w-4 shrink-0" />
           This extraction has no source label ({item.extraction.reason}). Run the extraction again.
         </p>
       )}
-      <RunControls
-        item={item}
-        plugins={plugins.plugins}
-        attempt={attempt}
-        onRun={onRun}
-      />
+      <RunControls item={item} plugins={plugins.plugins} attempt={attempt} onRun={onRun} />
       {attempt !== undefined && <Outcome attempt={attempt} plugins={plugins.plugins} />}
     </div>
   );
