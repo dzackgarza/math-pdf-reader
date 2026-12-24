@@ -514,6 +514,14 @@ async fn send_and_extract_item(
     })
 }
 
+fn notes_held(notes: &[ItemNote]) -> Option<String> {
+    match notes.len() {
+        0 => None,
+        1 => Some("a note".to_owned()),
+        count => Some(format!("{count} notes")),
+    }
+}
+
 async fn send_pdf_only_item(state: Shared, key: String) -> AppResult<SendResponse> {
     let _one_at_a_time = state.sends.async_lock(key.clone()).await;
     let indexed = state.require(&key).await?;
@@ -523,6 +531,16 @@ async fn send_pdf_only_item(state: Shared, key: String) -> AppResult<SendRespons
             && (record.pending_collection_key.is_some()
                 || !pending_steps(record, &indexed.extraction, &filed.notes).is_empty())
         {
+            if let Some(notes) = notes_held(&filed.notes) {
+                return Err(AppError::api(
+                    StatusCode::CONFLICT,
+                    ApiErrorErrorKind::PdfOnlyRefused,
+                    format!(
+                        "{key} has {notes}, which its standalone PDF {} in Zotero cannot hold: the paper stays in the library while it has a note",
+                        *record.item_key
+                    ),
+                ));
+            }
             state.zotero.require_ready().await?;
             let mut finished = record.clone();
             let performed = if compare_pdf(&state, &key, &mut finished).await? {
@@ -539,12 +557,7 @@ async fn send_pdf_only_item(state: Shared, key: String) -> AppResult<SendRespons
             format!("{key} is already in Zotero as {}", *record.item_key),
         ));
     }
-    let mut held = Vec::new();
-    match filed.notes.len() {
-        0 => {}
-        1 => held.push("a note".to_string()),
-        count => held.push(format!("{count} notes")),
-    }
+    let mut held = Vec::from_iter(notes_held(&filed.notes));
     if let Extraction::Extracted { .. } | Extraction::Unlabelled { .. } = indexed.extraction {
         held.push(
             if matches!(

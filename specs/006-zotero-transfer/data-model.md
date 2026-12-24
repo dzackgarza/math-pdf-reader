@@ -45,7 +45,7 @@ and CI checks each one.
 | `ForgetsReplacement.cfg` | A property fails when a refused trash leaves no `pendingReplacement` |
 | `ForgetsHighlights.cfg` | A property fails when a send removes the paper without a comparison of the two PDFs |
 
-The model has one step for the extraction and the notes. For the plugin chain of Send to Zotero
+The model has one step for the extraction and the notes. It leaves out that a note stops the send that finishes a Send PDF Only. For the plugin chain of Send to Zotero
 and Extract it has only the time in which the owner can highlight the paper. It leaves out a write whose answer is lost, and a stop of the app during a send.
 
 ## Citation Record

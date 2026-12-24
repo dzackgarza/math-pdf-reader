@@ -58,6 +58,8 @@ The user can see why a transfer failed and continue using the local paper.
    the user then highlights the paper, **When** the user chooses Send PDF Only again, **Then**
    Zotero has one standalone PDF, with the highlights, and only then does the paper leave the
    library. An extraction that finished between the two sends does not stop the second one.
+   A note that the user added between them does: the second send names the note and changes
+   nothing, and the paper stays in the library with it until the user removes the note.
 7. **Given** Send to Zotero and Extract runs its plugins, **When** the user highlights the
    paper before they end, **Then** the PDF in Zotero has the highlight when the paper leaves
    the library, also when every plugin fails.
@@ -86,8 +88,8 @@ own connector action.
   than Zotero's PDF, Zotero's PDF stays. So a change of the paper that keeps the number equal does
   not reach Zotero: the user deletes one highlight and adds another, changes the text of an
   annotation, or adds one highlight in Zotero and one in the paper.
-- Send PDF Only sends no notes. A note that the user adds after an accepted Send PDF Only, before
-  the next one finishes it, does not go to Zotero.
+- Send PDF Only sends no notes, because a standalone attachment cannot hold one. So each Send PDF
+  Only refuses a paper that has a note when the send starts, also when it finishes an earlier one.
 - The user may move or delete a standalone PDF in Zotero before Send PDF Only finishes. A PDF
   that replaces it, or that the send attaches because Zotero has none, goes to the collection
   that is selected in Zotero at that send.
