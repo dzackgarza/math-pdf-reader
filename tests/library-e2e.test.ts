@@ -4327,6 +4327,73 @@ test("each send control sends its way and names where the paper went in Zotero: 
   }
 }, 120_000);
 
+test("the details finish a Send PDF Only whose collection could not be named, and show a kept paper's complete send as In Zotero", async () => {
+  const zotero = zoteroStub();
+  zotero.selection = { kind: "collection", key: "LATT2345", name: "Lattices" };
+  const app = await serveBucket({
+    root: mkdtempSync(join(tmpdir(), "pdf-bucket-send-finish-")),
+    zoteroUrl: zotero.url,
+    extractionsManifest: EXTRACTIONS_MANIFEST,
+  });
+  const sendControls = () =>
+    page.$$eval('aside[aria-label="Item details"] footer div div button', (buttons) =>
+      buttons.map((button) => [button.ariaLabel ?? button.textContent, button.disabled]),
+    );
+  const sendPdfOnly = async () => {
+    await page.click('button[aria-label="Other sends"]');
+    await (await menuItem("Send PDF Only to Zotero")).click();
+  };
+  const json = async (method: string, path: string, body: Record<string, string | boolean | string[]>) => {
+    const headers = { "Content-Type": "application/json" };
+    const answer = await app.request(path, { method, headers, body: JSON.stringify(body) });
+    expect(answer.ok).toBe(true);
+    return answer;
+  };
+  try {
+    for (const [key, bytes, linkText] of CAPTURES.slice(0, 2)) {
+      const form = new FormData();
+      form.set("pdf", new File([bytes], `${key}.pdf`));
+      form.set("pdf_url", published(`/~author/${key}.pdf`));
+      form.set("title_hint", linkText);
+      expect((await app.request("/capture-bytes", { method: "POST", body: form })).ok).toBe(true);
+    }
+    const shelf = await (await json("POST", "/api/collections", { name: "Offline shelf" })).json();
+    await json("PATCH", `/api/collections/${shelf.id}`, { keepOffline: true });
+    await json("POST", "/api/bulk/collections", { keys: ["problems"], add: [shelf.id], remove: [] });
+    zotero.refuse = ({ path }) =>
+      path.includes("/collections/LATT2345") ? new Response("Unavailable", { status: 503 }) : null;
+    await page.goto(`${app.origin}/`);
+    await page.waitForSelector(row("lattices"));
+    await page.click(row("lattices"));
+    await sendPdfOnly();
+    await shows(inspectorAlert, "503 Service Unavailable");
+    await page.reload();
+    await page.waitForSelector(row("lattices"));
+    await page.click(row("lattices"));
+
+    expect(await sendControls()).toEqual([
+      ["Finish Send PDF Only", false],
+      ["Other sends", true],
+    ]);
+    await shot("send-pdf-only-unfinished");
+    zotero.refuse = null;
+    await (await byRole("button", "Finish Send PDF Only")).click();
+    await page.waitForSelector(row("lattices"), { hidden: true });
+    expect(zotero.standalone).toHaveLength(1);
+
+    await page.click(row("problems"));
+    await sendPdfOnly();
+    await byRole("button", "In Zotero");
+    expect(await sendControls()).toEqual([
+      ["In Zotero", true],
+      ["Other sends", true],
+    ]);
+  } finally {
+    await app.stop();
+    zotero.stop();
+  }
+}, 60_000);
+
 const showView = async (hash: string, count: number) => {
   await page.evaluate((target) => {
     location.hash = target;
