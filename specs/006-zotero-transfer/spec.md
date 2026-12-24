@@ -49,6 +49,18 @@ The user can see why a transfer failed and continue using the local paper.
    Zotero accepts writes, **Then** the citation has exactly one PDF, the copy with more
    annotations, and no duplicate citation. The paper stayed readable in the library until
    then.
+5. **Given** Zotero has the paper's PDF and refused a later part of the send (the Markdown, the
+   source archive or a note), and the user then highlights the paper, **When** the user sends
+   again and the paper leaves the library, **Then** the citation has one PDF with the
+   highlights, the refused part once, and no duplicate citation. Without new annotations the
+   second send attaches no PDF.
+6. **Given** Send PDF Only attached the PDF and could not read the name of its collection, and
+   the user then highlights the paper, **When** the user chooses Send PDF Only again, **Then**
+   Zotero has one standalone PDF, with the highlights, and only then does the paper leave the
+   library. An extraction that finished between the two sends does not stop the second one.
+7. **Given** Send to Zotero and Extract runs its plugins, **When** the user highlights the
+   paper before they end, **Then** the PDF in Zotero has the highlight when the paper leaves
+   the library, also when every plugin fails.
 
 ### User Story 3 - Use the user's connector (Priority: P2)
 
@@ -70,6 +82,15 @@ own connector action.
 - A citation may hold several PDFs that no send of the app left there. The send refuses it
   and changes none of them. When such a PDF is beside the two of an unfinished replacement,
   the send finishes that replacement, then refuses the item and leaves the other PDF.
+- The app compares two PDFs by the number of their annotations. When the paper does not have more
+  than Zotero's PDF, Zotero's PDF stays. So a change of the paper that keeps the number equal does
+  not reach Zotero: the user deletes one highlight and adds another, changes the text of an
+  annotation, or adds one highlight in Zotero and one in the paper.
+- Send PDF Only sends no notes. A note that the user adds after an accepted Send PDF Only, before
+  the next one finishes it, does not go to Zotero.
+- The user may move or delete a standalone PDF in Zotero before Send PDF Only finishes. A PDF
+  that replaces it, or that the send attaches because Zotero has none, goes to the collection
+  that is selected in Zotero at that send.
 - A user may choose the reader URL and their browser connector instead of the
   in-app send action.
 
@@ -88,6 +109,9 @@ own connector action.
 - **FR-006**: Transfer failures MUST be visible and MUST preserve the local paper.
 - **FR-007**: Reader pages MUST expose citation metadata for an explicit connector
   action.
+- **FR-008**: A send MUST remove the paper from the library only when Zotero's PDF has at
+  least as many annotations as the paper has at that time. The first Send PDF Only of a paper sends
+  the PDF as it is at the attach.
 
 ### Key Entities
 - **Citation Transfer**: Explicit request and result.
@@ -103,6 +127,8 @@ own connector action.
   citation also has the corresponding source archive or Markdown attachment.
 - **SC-003**: 100% of failed transfer tests preserve the local paper and show the
   failure.
+- **SC-004**: In 100% of the tests that add a highlight between a refused send and the send that
+  removes the paper, Zotero has one PDF of the paper, and that PDF has the highlight.
 - **SC-005**: 100% of Send PDF Only tests create a standalone PDF attachment without
   requiring extraction.
 

@@ -307,3 +307,15 @@ Paths: `tests/server-send.test.ts`, `tests/fixtures/plugins/extractor.sh`, `spec
 
 - [X] T039 [US2] In `tests/server-send.test.ts`, extend the case "Send PDF Only retains the paper until the target collection can be named": the paper is intact after the failed read, the record holds `itemKey`, the `pdf` step and `pendingCollectionKey` (Citation Transfer in `data-model.md`), and the recovered send answers `created: false` and `performed: []` and removes the paper. Add the case of a paper that Keep offline holds: it stays, `pendingCollectionKey` is gone, and Zotero has one attachment. Per FR-006, SC-003, T035 and `contracts/send-api.md`.
 - [X] T040 [US1] Prove US1/AC5 for the source archive (the Attachment table and Citation Transfer `steps` in `data-model.md`) in `tests/server-send.test.ts`, with a `source` mode in `tests/fixtures/plugins/extractor.sh`: a paper without an extraction, a source plugin that succeeds after the PDF is in Zotero, `source.eprint` with the same bytes on the same item, one PDF, and `source`, not `markdown`, in `performed` and in the saved `steps`. Per FR-003 and SC-002.
+
+## Phase 8: The paper leaves the library with its highlights
+
+[Issue #77](https://github.com/dzackgarza/math-pdf-reader/issues/77) owns these tasks. The
+regression of commit cf32dbe comes first: Zotero's PDF has the bytes of the first send.
+
+### Unit 1: T041, T042
+
+Paths: `tests/server-send.test.ts`, `tests/zotero-stub.ts`, `tests/fixtures/plugins/extractor.sh`, `server/src/send.rs`, `server/src/zotero.rs`, `specs/006-zotero-transfer/`, `docs/m3.md`, `justfile`
+
+- [ ] T041 [US2] Add the failing cases for the rest of US2/AC6 and US2/AC7 to `tests/server-send.test.ts`: an extraction that arrives before Send PDF Only finishes, a refused trash of a standalone PDF (Citation Transfer `pendingReplacement` in `data-model.md`), and a highlight made while the plugins run. `tests/zotero-stub.ts` trashes a standalone attachment and answers `items?itemKey`; `tests/fixtures/plugins/extractor.sh` gets a mode that waits for the test and fails.
+- [ ] T042 [US2] Compare the paper with Zotero's PDF directly before the paper leaves (`compare_pdf` in `server/src/send.rs`), per FR-008, US2/AC5 to AC7 and plan.md "Design". The cases of cf32dbe and T041 pass unchanged, and so do the other cases of the file. `ZoteroSend.cfg` passes and `ForgetsHighlights.cfg` fails, both in the CI gate.

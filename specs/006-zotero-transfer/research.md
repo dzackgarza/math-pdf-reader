@@ -57,3 +57,25 @@
   Choose among the PDFs of the item by their contents: a PDF that the user put there looks the
   same as the bucket's remainder. Repeat the refused trash automatically: the user decides when
   to send.
+
+## Highlights made after the PDF step (US2/AC5 to AC7, FR-008)
+
+- **Finding**: A send that finishes an earlier send left the `pdf` step out, because the record
+  has it. Highlights made between the two sends were in no PDF in Zotero when the paper left the
+  library. Send PDF Only had the same gap while its collection had no name, and Send to Zotero and
+  Extract while its plugins ran. Reproduced against the loopback stub in cf32dbe.
+- **Decision**: Directly before the paper leaves, do the `pdf` step again. It compares the numbers
+  of annotations and replaces Zotero's PDF only when the paper has more. Until it is complete, the
+  record owes `pdf`. A standalone PDF is replaced as the PDF of an item is.
+- **Rationale**: A tool that moves a file compares the copy with the source before it removes the
+  source. For `--remove-source-files`, rsync skips the removal of a source whose size or time
+  changed after the transfer ([rsync(1)](https://download.samba.org/pub/rsync/rsync.1)). Zotero's
+  PDF can have annotations of its own, so equal bytes cannot be the condition.
+- **Zotero's reads**: `GET /api/users/0/items?itemKey=<keys>` of Zotero 10.0.8 answers the
+  attachments with these keys and omits those in the trash, while `/items/<key>` still answers a
+  trashed one with `deleted`. Checked on 2026-12-24.
+- **Alternatives considered**: Save a hash of the sent PDF in the record: a new stored field, and
+  the comparison stays necessary. Do the `pdf` step last: US1/AC5 puts the PDF before the plugins.
+  Compare only at the start of the next send: a highlight made while the plugins run is lost.
+  Trash the older standalone PDF first: a refused attach leaves Zotero without the PDF.
+- **Limit**: Two PDFs with equal numbers of annotations count as equal.

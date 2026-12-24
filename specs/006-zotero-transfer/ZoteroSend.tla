@@ -5,7 +5,8 @@ CONSTANTS
     MaxMarks,
     MaxRefusals,
     MaxOthers,
-    RecordsReplacement
+    RecordsReplacement,
+    ComparesLast
 
 VARIABLES
     filed,
@@ -17,21 +18,29 @@ VARIABLES
     copies,
     others,
     call,
+    last,
     refusals
 
 paper == <<filed, marks, child, kept>>
-vars == <<paper, record, held, copies, others, call, refusals>>
+vars == <<paper, record, held, copies, others, call, last, refusals>>
 
 Unsent == [kind |-> "none", done |-> {}, replacement |-> {}, owesName |-> FALSE]
 
 Steps == {"fields", "pdf"} \cup (IF child THEN {"child"} ELSE {})
-Owed == IF record.kind = "item" THEN Steps \ record.done ELSE {}
+Owed ==
+    CASE record.kind = "none" -> {}
+      [] record.kind = "standalone" -> {"pdf"} \ record.done
+      [] record.kind = "item" -> Steps \ record.done
 
-NextCall(done) ==
-    CASE "fields" \notin done -> "fields"
-      [] "pdf" \notin done -> "pdf"
-      [] child /\ "child" \notin done -> "child"
-      [] OTHER -> "leave"
+After(sent, isLast) ==
+    IF sent.kind = "item" /\ "fields" \notin sent.done THEN "fields"
+    ELSE IF "pdf" \notin sent.done THEN "pdf"
+    ELSE IF sent.kind = "item" /\ child /\ "child" \notin sent.done THEN "child"
+    ELSE IF sent.owesName THEN "name"
+    ELSE IF isLast \/ ~ComparesLast THEN "leave"
+    ELSE "compare"
+
+OwesPdf(sent) == [sent EXCEPT !.done = @ \ {"pdf"}]
 
 Copy(from) == [id |-> copies + 1, marks |-> marks, from |-> from]
 
@@ -45,6 +54,7 @@ Init ==
     /\ copies = 0
     /\ others = 0
     /\ call = "none"
+    /\ last = FALSE
     /\ refusals = 0
 
 Send ==
@@ -52,34 +62,44 @@ Send ==
     /\ call = "none"
     /\ \/ /\ record.kind = "none"
           /\ call' = "import"
-       \/ /\ Owed # {}
-          /\ call' = NextCall(record.done)
-    /\ UNCHANGED <<paper, record, held, copies, others, refusals>>
+       \/ /\ record.kind = "item"
+          /\ Owed # {}
+          /\ call' = After(record, FALSE)
+    /\ UNCHANGED <<paper, record, held, copies, others, last, refusals>>
 
 SendPdfOnly ==
     /\ filed
     /\ call = "none"
+    /\ last' = TRUE
     /\ \/ /\ record.kind = "none"
           /\ ~child
           /\ call' = "standalone"
-       \/ /\ record.owesName
-          /\ call' = "name"
-    /\ UNCHANGED <<paper, record, held, copies, others, refusals>>
+          /\ UNCHANGED record
+       \/ /\ record.kind = "standalone"
+          /\ record.owesName \/ Owed # {}
+          /\ record' = IF ComparesLast THEN OwesPdf(record) ELSE record
+          /\ call' = After(record', TRUE)
+    /\ UNCHANGED <<paper, held, copies, others, refusals>>
 
 Import ==
     /\ call = "import"
     /\ record' = [Unsent EXCEPT !.kind = "item"]
     /\ call' = "fields"
-    /\ UNCHANGED <<paper, held, copies, others, refusals>>
+    /\ UNCHANGED <<paper, held, copies, others, last, refusals>>
 
-Completes(step) ==
-    /\ record' = [record EXCEPT !.done = @ \cup {step}]
-    /\ call' = NextCall(record.done \cup {step})
+Completes(sent, step) ==
+    /\ record' = [sent EXCEPT !.done = @ \cup {step}]
+    /\ call' = After(record', last)
+
+Filed(sent) ==
+    IF sent.kind = "standalone"
+    THEN {[sent EXCEPT !.owesName = inCollection] : inCollection \in BOOLEAN}
+    ELSE {sent}
 
 WriteStep ==
     /\ call \in {"fields", "child"}
-    /\ Completes(call)
-    /\ UNCHANGED <<paper, held, copies, others, refusals>>
+    /\ Completes(record, call)
+    /\ UNCHANGED <<paper, held, copies, others, last, refusals>>
 
 Pair == {c \in held : \E r \in record.replacement : c.id \in {r.attached, r.replaced}}
 
@@ -95,25 +115,27 @@ Attach ==
     /\ \A c \in held : c.marks < marks
     /\ held' = held \cup {Copy("bucket")}
     /\ copies' = copies + 1
-    /\ IF held = {}
-       THEN Completes("pdf")
-       ELSE /\ record' = [record EXCEPT !.replacement =
+    /\ \E sent \in Filed(record) :
+        IF held = {}
+        THEN Completes(sent, "pdf")
+        ELSE /\ record' = [sent EXCEPT !.replacement =
                     {[attached |-> copies + 1, replaced |-> c.id] : c \in held}]
-            /\ call' = "trash"
-    /\ UNCHANGED <<paper, others, refusals>>
+             /\ call' = "trash"
+    /\ UNCHANGED <<paper, others, last, refusals>>
 
 KeepZoteroCopy ==
     /\ call = "pdf"
     /\ record.replacement = {}
     /\ \E c \in held : held = {c} /\ c.marks >= marks
-    /\ Completes("pdf")
-    /\ UNCHANGED <<paper, held, copies, others, refusals>>
+    /\ Completes(record, "pdf")
+    /\ UNCHANGED <<paper, held, copies, others, last, refusals>>
 
 RefuseSeveral ==
     /\ call = "pdf"
     /\ record.replacement = {}
     /\ Cardinality(held) > 1
     /\ call' = "none"
+    /\ last' = FALSE
     /\ UNCHANGED <<paper, record, held, copies, others, refusals>>
 
 ResumeReplacement ==
@@ -122,68 +144,78 @@ ResumeReplacement ==
     /\ IF Cardinality(Pair) = 2
        THEN /\ call' = "trash"
             /\ UNCHANGED record
-       ELSE /\ record' = [record EXCEPT !.replacement = {}]
+       ELSE /\ record' \in Filed([record EXCEPT !.replacement = {}])
             /\ UNCHANGED call
-    /\ UNCHANGED <<paper, held, copies, others, refusals>>
+    /\ UNCHANGED <<paper, held, copies, others, last, refusals>>
 
 Trash ==
     /\ call = "trash"
     /\ held' = held \ {Superfluous(r) : r \in record.replacement}
-    /\ record' = [record EXCEPT !.replacement = {}]
+    /\ record' \in Filed([record EXCEPT !.replacement = {}])
     /\ call' = "pdf"
-    /\ UNCHANGED <<paper, copies, others, refusals>>
+    /\ UNCHANGED <<paper, copies, others, last, refusals>>
 
 AttachStandalone ==
     /\ call = "standalone"
     /\ held' = {Copy("bucket")}
     /\ copies' = copies + 1
-    /\ \E inCollection \in BOOLEAN :
-        /\ record' = [kind |-> "standalone", done |-> {"pdf"}, replacement |-> {},
-                      owesName |-> inCollection]
-        /\ call' = IF inCollection THEN "name" ELSE "leave"
-    /\ UNCHANGED <<paper, others, refusals>>
+    /\ \E sent \in Filed([Unsent EXCEPT !.kind = "standalone"]) : Completes(sent, "pdf")
+    /\ UNCHANGED <<paper, others, last, refusals>>
+
+Compare ==
+    /\ call = "compare"
+    /\ last' = TRUE
+    /\ record' = OwesPdf(record)
+    /\ call' = "pdf"
+    /\ UNCHANGED <<paper, held, copies, others, refusals>>
 
 ReadName ==
     /\ call = "name"
     /\ record' = [record EXCEPT !.owesName = FALSE]
     /\ call' = "leave"
-    /\ UNCHANGED <<paper, held, copies, others, refusals>>
+    /\ UNCHANGED <<paper, held, copies, others, last, refusals>>
 
 Leave ==
     /\ call = "leave"
     /\ filed' = kept
     /\ call' = "none"
+    /\ last' = FALSE
     /\ UNCHANGED <<marks, child, kept, record, held, copies, others, refusals>>
 
 ZoteroRefuses ==
-    /\ call \notin {"none", "leave"}
+    /\ call \notin {"none", "compare", "leave"}
     /\ refusals < MaxRefusals
     /\ refusals' = refusals + 1
     /\ call' = "none"
+    /\ last' = FALSE
     /\ record' = IF RecordsReplacement THEN record ELSE [record EXCEPT !.replacement = {}]
     /\ UNCHANGED <<paper, held, copies, others>>
+
+OwnerMarks ==
+    /\ filed
+    /\ call \in {"none", "compare"}
+    /\ marks < MaxMarks
+    /\ marks' = marks + 1
+    /\ UNCHANGED <<filed, child, kept, record, held, copies, others, call, last, refusals>>
 
 OwnerActs ==
     /\ filed
     /\ call = "none"
-    /\ \/ /\ marks < MaxMarks
-          /\ marks' = marks + 1
-          /\ UNCHANGED <<child, held, copies, others>>
-       \/ /\ ~child
+    /\ \/ /\ ~child
           /\ child' = TRUE
-          /\ UNCHANGED <<marks, held, copies, others>>
+          /\ UNCHANGED <<held, copies, others>>
        \/ /\ \E c \in held :
                 \/ held' = held \ {c}
                 \/ /\ c.marks < MaxMarks
                    /\ held' = (held \ {c}) \cup {[c EXCEPT !.marks = @ + 1]}
-          /\ UNCHANGED <<marks, child, copies, others>>
+          /\ UNCHANGED <<child, copies, others>>
        \/ /\ record.kind = "item"
           /\ others < MaxOthers
           /\ others' = others + 1
           /\ copies' = copies + 1
           /\ held' = held \cup {Copy("owner")}
-          /\ UNCHANGED <<marks, child>>
-    /\ UNCHANGED <<filed, kept, record, call, refusals>>
+          /\ UNCHANGED child
+    /\ UNCHANGED <<filed, marks, kept, record, call, last, refusals>>
 
 Proceed ==
     \/ Import
@@ -194,10 +226,11 @@ Proceed ==
     \/ ResumeReplacement
     \/ Trash
     \/ AttachStandalone
+    \/ Compare
     \/ ReadName
     \/ Leave
 
-Next == Send \/ SendPdfOnly \/ Proceed \/ ZoteroRefuses \/ OwnerActs
+Next == Send \/ SendPdfOnly \/ Proceed \/ ZoteroRefuses \/ OwnerMarks \/ OwnerActs
 
 Spec ==
     /\ Init
@@ -210,7 +243,7 @@ LeavesOnlyWhenNothingIsOwed ==
     ~filed => Owed = {} /\ ~record.owesName /\ record.replacement = {}
 
 OneStandalone ==
-    record.kind = "standalone" => Cardinality(held) <= 1
+    record.kind = "standalone" => Cardinality(held) <= 1 + Cardinality(record.replacement)
 
 AttachesBesideAtMostOne ==
     [][Attach => Cardinality(held) <= 1]_vars
@@ -221,6 +254,9 @@ TrashKeepsTheMarks ==
 PdfStepLeavesOneWithTheMarks ==
     [][Owed # {} /\ "pdf" \in Owed /\ "pdf" \in record'.done =>
         \E c \in held' : held' = {c} /\ c.marks >= marks]_vars
+
+LeavesWithTheMarks ==
+    [][Leave => \E c \in held : held = {c} /\ c.marks >= marks]_vars
 
 OwedStepsEnd ==
     Owed # {} ~> (Owed = {} \/ others > 0)

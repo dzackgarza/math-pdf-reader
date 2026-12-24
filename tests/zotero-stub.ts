@@ -22,6 +22,7 @@ export type ZoteroChild = {
     contentType?: string;
     filename?: string;
     note?: string;
+    collections?: string[];
   };
 };
 
@@ -218,6 +219,10 @@ export function zoteroStub(): ZoteroStub {
           item.deleted = true;
           return success(operation, { item_key: target, item_type: "preprint" });
         }
+        if (stub.standalone.some((child) => child.key === target)) {
+          stub.standalone = stub.standalone.filter((child) => child.key !== target);
+          return success(operation, { item_key: target, item_type: "attachment" });
+        }
         for (const [parent, held] of children) {
           if (held.some((child) => child.key === target)) {
             children.set(
@@ -260,6 +265,7 @@ export function zoteroStub(): ZoteroStub {
       const selected = selectedCollection(body);
       if (selected instanceof Response) return selected;
       collection = selected;
+      child.data.collections = selected === null ? [] : [selected];
       stub.standalone.push(child);
     } else {
       if (!stub.items.has(parent)) {
@@ -332,6 +338,13 @@ export function zoteroStub(): ZoteroStub {
         return new Response(pathToFileURL(join(storage, viewed[1])).href, {
           headers: { "Content-Type": "text/plain" },
         });
+      }
+      if (request.method === "GET" && url.pathname === "/api/users/0/items") {
+        const keys = (url.searchParams.get("itemKey") ?? "").split(",");
+        const held = [...stub.standalone, ...[...children.values()].flat()].filter((child) =>
+          keys.includes(child.key),
+        );
+        return json(200, held, { "Total-Results": String(held.length) });
       }
       const read = url.pathname.match(/^\/api\/users\/0\/items\/([^/]+)\/children$/);
       if (request.method === "GET" && read !== null) {

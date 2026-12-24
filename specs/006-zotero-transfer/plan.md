@@ -132,11 +132,16 @@ loopback stub of the write API in the Bun tests, the same method that
 4. Perform each owed step and record it after Zotero answers (`send.rs:305-310`): `fields`,
    `pdf` (one PDF, `send.rs:200-219`), `markdown` when the paper has an extraction, and one
    `notes` step for each note.
-5. Remove the item from the bucket unless a Keep offline collection holds it
-   (`send.rs:332-338`).
+5. Compare the paper with Zotero's PDF (`compare_pdf` in `send.rs`): take `pdf` out of the
+   recorded steps, save, do the `pdf` step again, and record it.
+6. Remove the item from the bucket unless a Keep offline collection holds it (`leave` in
+   `send.rs`).
 
 A failure in step 4 leaves the record with the remaining steps owed. The next send uses the
-same Zotero item and performs only those steps. That is the US2/AC2 retry path.
+same Zotero item, performs those steps, and does step 5. That is the retry path of US2/AC2 and
+US2/AC5. A failure in step 5 leaves `pdf` owed, so the paper stays and the next send compares
+again (FR-008). `performed` has `pdf` when the comparison changed Zotero's PDF, and lists the
+steps in the order of step 4.
 
 The `pdf` step can hold two writes: `/attach` of the paper's PDF, then `trash_item` of the PDF
 that it replaces. Between them the send saves both keys as `pendingReplacement`. A `pdf` step
@@ -150,19 +155,28 @@ That is the US2/AC4 path. [ZoteroSend.tla](ZoteroSend.tla) is the checked model.
 Run the send steps first (`send_steps`). If the paper has no extraction, run
 `plugins.send_extraction_chain` up to the first success (`extract_by_chain` in
 `extractions.rs`). Then perform the `source` step for an arXiv source archive, or the
-`markdown` step for Markdown. The answer lists each plugin outcome.
+`markdown` step for Markdown. The answer lists each plugin outcome. After the chain, with no
+regard to its result, compare the paper with Zotero's PDF as Send to Zotero does (US2/AC7).
 `reportChain` (`libraryActions.ts:611-623`) shows a notice for a success and an error report
 when every plugin fails.
 
 ### Send PDF Only (`POST /api/items/<key>/zotero/pdf-only`)
 
-For a record with `pendingCollectionKey`, read only the collection's name, then finish as below
-(`finish_standalone`). Refuse when any other record exists (`already_sent`) or when the item has
+For the record of a standalone attachment with `pendingCollectionKey` or with `pdf` owed, run the
+health check, compare the paper with Zotero's PDF (`compare_pdf`), read the collection's name, then
+finish as below (`finish_standalone`). The `pdf` step of such a record is the one of a Zotero item,
+with two differences: Zotero's PDF is the attachment that the record names, when Zotero's local API
+lists it outside the trash, and a new PDF is a standalone attachment, whose keys replace `itemKey`
+and `pendingCollectionKey`. The refusal for notes and an extraction is not repeated: the send was
+accepted. Send to Zotero refuses the record of a standalone attachment (`already_sent`), as Send to
+Zotero and Extract does. Refuse when any other record exists (`already_sent`) or when the item has
 notes or an extraction (`pdf_only_refused`). Otherwise call `/attach` without `item_key`. The addon puts the
 standalone attachment in the collection selected in Zotero, or in the library root when the
 selected row is not a collection (addon `src/attach.ts`, `placeStandalone`). Save the
 attachment key and the collection key, read the collection's name, and then remove the item
-from the bucket unless a Keep offline collection holds it.
+from the bucket unless a Keep offline collection holds it. This first send makes no comparison:
+between the attach and the removal is only the read of the name, and the library closes the
+paper's reader tab before it sends.
 
 ### Required change: selected collection for Send to Zotero (FR-005)
 
@@ -192,6 +206,15 @@ that collection.
 - **Send PDF Only after a failed read of the collection**: Assert the intact paper, the saved
   attachment key and collection key, `created: false`, `performed: []` and one attachment, for a
   paper that leaves the bucket and for one that Keep offline holds.
+- **Highlights after the PDF step**: Refuse the Markdown, the source archive or a note, add a
+  highlight, and send again. Assert one PDF with the bytes of the paper, the refused step once,
+  one item and one import. Beside it: the same without a highlight, which attaches nothing.
+- **Highlights before Send PDF Only finishes**: Refuse the read of the collection's name, add a
+  highlight, and send again. Assert one standalone PDF with the bytes of the paper. Beside it: an
+  extraction that arrives between the sends, and a refused trash, after which Send to Zotero is
+  refused and the next Send PDF Only leaves one PDF.
+- **Highlights during the plugins**: Hold a plugin, add a highlight, then let the plugin fail.
+  Assert one PDF with the bytes of the paper.
 - **Fresh arXiv source**: A source plugin that succeeds after the send of the PDF. Assert the
   bytes of `source.eprint` on the same item, one PDF, and `source` in `performed` and `steps`.
 - **UI visibility**: Click the inspector's send against a closed Zotero port and a refusing
@@ -215,6 +238,9 @@ that collection.
 - Decision: Save the two attachment keys of a replacement between its two writes, in
   `pendingReplacement`. Rationale and alternatives: [research.md](research.md), *A refused trash
   in a replacement*. Date: 2026-12-24.
+- Decision: Compare the paper with Zotero's PDF directly before the paper leaves the library, in
+  each send except the first Send PDF Only of a paper. Rationale and alternatives:
+  [research.md](research.md), *Highlights made after the PDF step*. Date: 2026-12-24.
 
 ## Complexity Tracking
 

@@ -36,6 +36,15 @@ fail)
 	printf 'provider quota exhausted for this token\n' >&2
 	exit 3
 	;;
+fail-on-release)
+	release="$(dirname "$(dirname "$pdf")")/extraction-release"
+	attempt=0
+	while [ ! -e "$release" ] && [ "$attempt" -lt 400 ]; do
+		attempt=$((attempt + 1))
+		sleep 0.05
+	done
+	exit 3
+	;;
 hang)
 	sleep 3
 	printf '# Extracted after the time limit\n' >"$output/extraction.md"

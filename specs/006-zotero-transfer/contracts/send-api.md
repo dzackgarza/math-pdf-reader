@@ -9,14 +9,14 @@ for a page on another site with `403 cross_origin_request`.
 | --- | --- | --- |
 | `POST /api/items/<key>/zotero` | none | `200 SendResponse` |
 | `POST /api/items/<key>/zotero/extracted` | none | `200 SendAndExtractResponse` |
-| `POST /api/items/<key>/zotero/pdf-only` | none | `200 SendResponse`: `created: true`, `performed: ["pdf"]`; for a record with `pendingCollectionKey`, `created: false`, `performed: []` |
+| `POST /api/items/<key>/zotero/pdf-only` | none | `200 SendResponse`: `created: true`, `performed: ["pdf"]`; for a send that finishes an earlier one, `created: false`, `performed: []` when Zotero's PDF stays, `created: true`, `performed: ["pdf"]` when it attaches the paper again, and `created: false`, `performed: ["pdf"]` when it finishes a replacement that Zotero refused to trash |
 
 | Error | When | Zotero contacted |
 | --- | --- | --- |
-| `409 already_sent` | A record exists with no step owed. For `/extracted`, the record is a standalone attachment. For `/pdf-only`, a record without `pendingCollectionKey` exists. | No |
-| `409 pdf_only_refused` | `/pdf-only` on an item with notes or an extraction | No |
+| `409 already_sent` | A record exists with no step owed. For `/zotero` and `/extracted`, the record is a standalone attachment. For `/pdf-only`, a record of a Zotero item exists, or one of a standalone attachment with no `pendingCollectionKey` and no step owed. | No |
+| `409 pdf_only_refused` | `/pdf-only` on an unsent item with notes or an extraction | No |
 | `503 zotero_unavailable` | In a send that writes to Zotero, the health check (`GET /version`) fails: not running, no addon, or the addon lacks `import_store_attachments` | Health check only |
-| `502 zotero_failed` | After the health check, Zotero refused or did not answer a write or read, or answered JSON that does not match the documentation. The item holds several PDFs after an unfinished replacement is finished. For `/pdf-only` on a record with `pendingCollectionKey`, which runs no health check, the read of the collection's name failed. | Yes |
+| `502 zotero_failed` | After the health check, Zotero refused or did not answer a write or read, or answered JSON that does not match the documentation. The item holds several PDFs after an unfinished replacement is finished. For `/pdf-only`, the read of the collection's name failed. | Yes |
 | `404 unknown_item` | No stored item has the key | No |
 | `422 unreadable_pdf` | The store cannot read the PDF of the item | No |
 | `404 unknown_plugin` | `/extracted`: the configured chain names a plugin that the manifest does not have. The PDF is in Zotero. | Yes |
@@ -25,8 +25,9 @@ for a page on another site with `403 cross_origin_request`.
 On every error the item stays in the library with its PDF. A `zotero_failed` error after
 `import_from_url` leaves `zotero.status = "sent"` with the remaining steps in `pending`. When
 Zotero attached the new PDF but refused to trash the one it replaces, `pdf` is in `pending`
-and the record has `pendingReplacement`. After the attach of a standalone PDF, a `zotero_failed`
-error leaves `pending` empty and the record has `pendingCollectionKey`. The next Send to
+and the record has `pendingReplacement`. When Zotero refused a part of the comparison before the
+paper leaves, `pdf` is in `pending`. When Zotero has the standalone PDF and only the read of its
+collection's name failed, `pending` is empty and the record has `pendingCollectionKey`. The next Send to
 Zotero, with or without Extract, finishes a Zotero item. The next Send PDF Only finishes a
 standalone attachment ([data-model.md](../data-model.md), *What a record owes*).
 
@@ -37,7 +38,8 @@ The client is `server/src/zotero.rs`. Calls: `GET /version`, `POST /write` with
 Retrieve metadata, which saves nothing). Also `POST /attach`, and reads of
 `/api/users/0/items/<key>/children` and `/file/view/url`. FR-005 adds
 `get_selected_collection` and `collection_keys` on `import_from_url`. For the send target it
-reads the `collection_key` of a standalone attach answer and the collection's name from
+reads the `collection_key` of a standalone attach answer, the collections of a standalone
+attachment that a refused trash left (`/api/users/0/items?itemKey=<keys>`, which omits the trash) and the collection's name from
 `/api/users/0/collections/<key>`.
 
 ## Send target
@@ -53,7 +55,8 @@ Each `SendResponse` names where the item is in Zotero after the send, in `target
 Send to Zotero takes the name from the `get_selected_collection` answer. Send PDF Only gets
 only the key from the attach answer, so it reads the name from Zotero's local API after it
 saves the attachment and collection keys. If that read fails, the send returns the Zotero
-error and keeps the local PDF. A retry reads the name using the saved key. Once the name
+error and keeps the local PDF. A retry compares the paper with that attachment, replaces it when
+the paper has more annotations, and reads the name using the saved key. Once the name
 is available, the send applies Keep offline and reports the destination.
 
 The library UI's message names the target: "in the collection “<name>”", "in My
@@ -94,6 +97,8 @@ and `GET /api/users/0/items/<key>/file/view/url` answers the `file://` URL of th
 - `selection` is the row selected in Zotero's pane: a collection (key and name), a row that
   is not a collection (the library root or a saved search), or no row because no Zotero
   window is open (409 for each operation that reads the selection).
+- `GET /api/users/0/items?itemKey=<keys>` answers the attachments with these keys. `trash_item`
+  removes an attachment, standalone or of an item, from what the stub holds.
 - `GET /api/users/0/collections/<key>` answers the selected collection with its name, and
   404 for any other key, as the local API does for an unknown key.
 - `refuse` answers a request with Zotero's refusal (the write API's `ErrorResponse`) instead

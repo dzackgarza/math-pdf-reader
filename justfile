@@ -196,7 +196,8 @@ test-ci:
     @just check-reader-tabs OpensWhileClosing 12
     @just check-reader-tabs AppendsOnWake 12
     @just check-zotero-send ZoteroSend
-    @just check-zotero-send ForgetsReplacement 13
+    @just check-zotero-send ForgetsReplacement 12
+    @just check-zotero-send ForgetsHighlights 13
     @just -f ~/ai-review-ci/justfiles/bun-python.just -d . test-ci
     @just desktop-rust-checks
     @just test-file tests/connector_workflow.py test_connector_saves_bucket_title_and_pdf
