@@ -174,10 +174,11 @@ test-commit:
     @just test-prepare web
     @git diff --exit-code -- src/pdfbucket/wire.py
 
-[doc("Check changed-file syntax and the TypeScript types before pushing; CI owns suites and release builds.")]
+[doc("Prepare the server, web and desktop test assets, then check changed-file syntax, the changed tests and the TypeScript types before pushing; CI owns the complete suites.")]
 [private]
 test-push:
     @just test-prepare web
+    @just test-prepare desktop
     @ai-review-ci local-check --scope push
     @bun run typecheck
 
