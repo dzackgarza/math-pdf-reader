@@ -1,7 +1,20 @@
-import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { expect } from "bun:test";
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { pathToFileURL } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import { CaptureResponseSchema } from "../src/contract/capture";
+import { CONFIG_PATH, loadAppConfig } from "../src/contract/config";
+import { ApiErrorSchema, type BucketItem, LibraryPayloadSchema } from "../src/contract/library";
+import {
+  type Bucket as ServedBucket,
+  closedPortUrl,
+  EXTRACTIONS_MANIFEST,
+  EXTRACTOR,
+  serveBucket,
+  sha256,
+} from "./bucket";
+import { captureBytes } from "./store";
 
 const VERSION = readFileSync(join(import.meta.dir, "fixtures/zotero/version.json"));
 const ADDON_VERSION = "3.11.2";
@@ -53,7 +66,7 @@ export type ZoteroStub = {
 
 const KEY_ALPHABET = "23456789ABCDEFGHIJKLMNPQRSTUVWXYZ";
 
-function json(status: number, body: unknown, headers: Record<string, string> = {}): Response {
+function answer(status: number, body: unknown, headers: Record<string, string> = {}): Response {
   return new Response(JSON.stringify(body), {
     status,
     headers: { "Content-Type": "application/json", ...headers },
@@ -61,7 +74,7 @@ function json(status: number, body: unknown, headers: Record<string, string> = {
 }
 
 function success(operation: string, details: Record<string, unknown>, extra = {}): Response {
-  return json(200, {
+  return answer(200, {
     success: true,
     operation,
     stage: "completed",
@@ -77,7 +90,7 @@ export function refusal(
   error: string,
   request: unknown,
 ): Response {
-  return json(status, {
+  return answer(status, {
     success: false,
     operation,
     stage: operation === "attach_file_to_item" ? "attach_endpoint" : "write_endpoint",
@@ -165,7 +178,7 @@ export function zoteroStub(): ZoteroStub {
           if (!item.collections.includes(collection)) item.collections.push(collection);
         }
         stub.items.set(item.key, item);
-        return json(200, {
+        return answer(200, {
           success: true,
           operation,
           stage: "completed",
@@ -235,7 +248,7 @@ export function zoteroStub(): ZoteroStub {
         return refusal(404, operation, "Item not found", body);
       }
       case "resolve_url":
-        return json(
+        return answer(
           422,
           JSON.parse(
             readFileSync(
@@ -280,7 +293,7 @@ export function zoteroStub(): ZoteroStub {
       join(storage, attachmentKey),
       Buffer.from(String(body.file_bytes_base64), "base64"),
     );
-    return json(200, {
+    return answer(200, {
       success: true,
       operation: "attach_file_to_item",
       stage: "completed",
@@ -326,7 +339,7 @@ export function zoteroStub(): ZoteroStub {
       if (request.method === "GET" && collection !== null) {
         const { selection } = stub;
         if (selection.kind === "collection" && selection.key === collection[1]) {
-          return json(200, {
+          return answer(200, {
             key: selection.key,
             data: { key: selection.key, name: selection.name, parentCollection: false },
           });
@@ -347,7 +360,7 @@ export function zoteroStub(): ZoteroStub {
         const held = [...stub.standalone, ...[...children.values()].flat()].filter((child) =>
           keys.includes(child.key),
         );
-        return json(200, held, { "Total-Results": String(held.length) });
+        return answer(200, held, { "Total-Results": String(held.length) });
       }
       const read = url.pathname.match(/^\/api\/users\/0\/items\/([^/]+)\/children$/);
       if (request.method === "GET" && read !== null) {
@@ -355,7 +368,7 @@ export function zoteroStub(): ZoteroStub {
         const held = stub
           .children(read[1])
           .filter((child) => itemType === null || child.data.itemType === itemType);
-        return json(200, held, { "Total-Results": String(held.length) });
+        return answer(200, held, { "Total-Results": String(held.length) });
       }
       return new Response("No endpoint found\n", {
         status: 404,
@@ -365,4 +378,357 @@ export function zoteroStub(): ZoteroStub {
   });
   stub.url = server.url.origin;
   return stub;
+}
+
+export const lectureNotesPath = join(import.meta.dir, "fixtures/lecture-notes.pdf");
+
+export const problemSetPath = join(import.meta.dir, "fixtures/problem-set.pdf");
+
+export type SendBucket = {
+  root: string;
+  origin: string;
+  request: (path: string, init?: RequestInit) => Promise<Response>;
+};
+
+export async function capture(
+  bucket: SendBucket,
+  key: string,
+  pdf: string = lectureNotesPath,
+): Promise<void> {
+  const form = new FormData();
+  form.set(
+    "pdf",
+    new File([readFileSync(pdf)], `${key}.pdf`, {
+      type: "application/pdf",
+    }),
+  );
+  form.set("pdf_url", `https://www.math.example.edu/~author/${key}.pdf`);
+  form.set("title_hint", "Lattices and Quadratic Forms");
+  expect(
+    CaptureResponseSchema.parse(
+      await (
+        await bucket.request("/capture-bytes", { method: "POST", body: form })
+      ).json(),
+    ),
+  ).toMatchObject({ key, existing: false });
+}
+
+export async function libraryItem(
+  bucket: SendBucket,
+  key: string,
+): Promise<BucketItem | undefined> {
+  const payload = LibraryPayloadSchema.parse(
+    await (await bucket.request("/api/library")).json(),
+  );
+  return payload.items.find((candidate) => candidate.id === key);
+}
+
+export async function errorKind(response: Response): Promise<string> {
+  return ApiErrorSchema.parse(await response.json()).error.kind;
+}
+
+export function entityTag(response: Response): string {
+  const tag = response.headers.get("ETag");
+  if (tag === null) {
+    throw new Error("the PDF has no entity tag");
+  }
+  return tag;
+}
+
+export async function localPaper(bucket: SendBucket, key: string) {
+  const served = await bucket.request(`/pdf/${key}.pdf`);
+  const filed = await libraryItem(bucket, key);
+  return {
+    served: sha256(new Uint8Array(await served.arrayBuffer())),
+    stored: sha256(readFileSync(join(bucket.root, key, `${key}.pdf`))),
+    collections: filed?.collections,
+    tags: filed?.tags,
+    notes: filed?.notes.map((note) => note.note),
+  };
+}
+
+export async function expectPaperKept(
+  bucket: SendBucket,
+  key: string,
+  before: Awaited<ReturnType<typeof localPaper>>,
+): Promise<void> {
+  expect(await localPaper(bucket, key)).toEqual(before);
+  expect((await bucket.request(`/read/${key}`)).status).toBe(200);
+}
+
+export async function stubbedBucket(
+  chain: Record<string, string> = { markdown: "markdown" },
+  options: { arxivPlugin?: string; existingPaper?: boolean } = {},
+): Promise<{ app: ServedBucket; bucket: SendBucket; zotero: ZoteroStub }> {
+  const zotero = zoteroStub();
+  const root = mkdtempSync(join(tmpdir(), "pdf-bucket-send-"));
+  const manifestPath = join(
+    mkdtempSync(join(tmpdir(), "pdf-bucket-manifest-")),
+    "extractions.json",
+  );
+  writeFileSync(
+    manifestPath,
+    JSON.stringify({
+      plugins: Object.entries(chain).map(([id, mode]) => ({
+        id,
+        name: `Fixture extractor (${mode})`,
+        source_kind: id === options.arxivPlugin ? "arxiv_latex" : "document_structure",
+        authoritative: true,
+        command: ["sh", EXTRACTOR, mode, "$pdf", "$output"],
+        accepted_inputs: [
+          { kind: "pdf", id: "pdf", label: "PDF", limits: [] },
+        ],
+      })),
+    }),
+  );
+  if (options.existingPaper) {
+    await captureBytes(root, {
+      bytes: readFileSync(lectureNotesPath),
+      filename: "lattices.pdf",
+      pdfUrl: "https://www.math.example.edu/~author/lattices.pdf",
+      titleHint: "Lattices and Quadratic Forms",
+    });
+  }
+  const config = loadAppConfig(CONFIG_PATH);
+  const app = await serveBucket({
+    root,
+    zoteroUrl: zotero.url,
+    extractionsManifest: manifestPath,
+    config: {
+      ...config,
+      plugins: { ...config.plugins, send_extraction_chain: Object.keys(chain) },
+    },
+  });
+  return {
+    app,
+    bucket: { root, origin: app.origin, request: app.request },
+    zotero,
+  };
+}
+
+export async function sendJson(
+  bucket: SendBucket,
+  method: string,
+  path: string,
+  body: unknown,
+): Promise<Response> {
+  return bucket.request(path, {
+    method,
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+}
+
+export async function filePaper(bucket: SendBucket, key: string): Promise<void> {
+  const collection = await (
+    await sendJson(bucket, "POST", "/api/collections", { name: "Quadratic forms" })
+  ).json();
+  await sendJson(bucket, "POST", "/api/bulk/collections", {
+    keys: [key],
+    add: [collection.id],
+    remove: [],
+  });
+  await sendJson(bucket, "POST", "/api/bulk/tags", {
+    keys: [key],
+    add: ["topic:Lattices"],
+    remove: [],
+  });
+  await sendJson(bucket, "POST", `/api/items/${key}/notes`, {
+    note: "Section 3 proves the bound.",
+  });
+}
+
+export async function send(bucket: SendBucket, key: string): Promise<Response> {
+  return bucket.request(`/api/items/${key}/zotero`, { method: "POST" });
+}
+
+export async function sendPdfOnly(bucket: SendBucket, key: string): Promise<Response> {
+  return bucket.request(`/api/items/${key}/zotero/pdf-only`, { method: "POST" });
+}
+
+export async function keepOffline(bucket: SendBucket, key: string): Promise<void> {
+  const collection = await (
+    await sendJson(bucket, "POST", "/api/collections", { name: "Offline shelf" })
+  ).json();
+  expect(
+    (await sendJson(bucket, "PATCH", `/api/collections/${collection.id}`, { keepOffline: true }))
+      .status,
+  ).toBe(200);
+  expect(
+    (
+      await sendJson(bucket, "POST", "/api/bulk/collections", {
+        keys: [key],
+        add: [collection.id],
+        remove: [],
+      })
+    ).status,
+  ).toBe(200);
+}
+
+export const refusesCollectionName = ({ path }: { path: string }) =>
+  path.includes("/collections/LATT2345") ? new Response("Unavailable", { status: 503 }) : null;
+
+export const attachesPdf = (request: { path: string; body: Record<string, unknown> | null }) =>
+  request.path === "/attach" && String(request.body?.file_name).endsWith(".pdf");
+
+export const paper = join(import.meta.dir, "fixtures/arxiv-2609.21174v1.pdf");
+
+export const highlightedPaper = join(
+  import.meta.dir,
+  "fixtures/arxiv-2609.21174v1-highlighted.pdf",
+);
+
+export const heldPdfs = (zotero: ZoteroStub, itemKey: string): string[] =>
+  zotero
+    .children(itemKey)
+    .filter((child) => child.data.contentType === "application/pdf")
+    .map((child) => child.key);
+
+function newestPdf(zotero: ZoteroStub, itemKey: string): string {
+  const key = heldPdfs(zotero, itemKey).at(-1);
+  if (key === undefined) {
+    throw new Error(`Zotero item ${itemKey} holds no PDF`);
+  }
+  return key;
+}
+
+export async function attachInZotero(
+  zotero: ZoteroStub,
+  itemKey: string,
+  pdf: string,
+): Promise<string> {
+  const response = await fetch(`${zotero.url}/attach`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      item_key: itemKey,
+      file_name: "from-another-client.pdf",
+      title: "Full Text PDF",
+      file_bytes_base64: readFileSync(pdf).toString("base64"),
+    }),
+  });
+  expect(response.status).toBe(200);
+  return newestPdf(zotero, itemKey);
+}
+
+export async function citationOfK3Surfaces(): Promise<{
+  bucket: SendBucket;
+  zotero: ZoteroStub;
+  itemKey: string;
+}> {
+  const { bucket, zotero } = await stubbedBucket({ quota: "fail" });
+  const itemKey = "HELD2345";
+  zotero.items.set(itemKey, {
+    key: itemKey,
+    url: "https://www.math.example.edu/~author/k3-surfaces.pdf",
+    collections: [],
+    fields: {},
+    deleted: false,
+  });
+  await capture(bucket, "k3-surfaces", highlightedPaper);
+  return { bucket, zotero, itemKey };
+}
+
+export async function refusedReplacement() {
+  const { bucket, zotero, itemKey } = await citationOfK3Surfaces();
+  const replaced = await attachInZotero(zotero, itemKey, paper);
+  zotero.refuse = (request) =>
+    request.body?.operation === "trash_item"
+      ? refusal(500, "trash_item", "Library is read-only", request.body)
+      : null;
+  expect(await errorKind(await send(bucket, "k3-surfaces"))).toBe("zotero_failed");
+  zotero.refuse = null;
+  const attached = newestPdf(zotero, itemKey);
+  expect(heldPdfs(zotero, itemKey)).toEqual([replaced, attached]);
+  return { bucket, zotero, itemKey, replaced, attached };
+}
+
+export async function addHighlight(bucket: SendBucket, key: string): Promise<void> {
+  const served = await bucket.request(`/pdf/${key}.pdf`);
+  const directory = mkdtempSync(join(tmpdir(), "pdf-bucket-highlight-"));
+  const [from, to] = [join(directory, "from.pdf"), join(directory, "to.pdf")];
+  writeFileSync(from, new Uint8Array(await served.arrayBuffer()));
+  const edited = Bun.spawnSync([
+    "uv",
+    "run",
+    "--locked",
+    "python",
+    join(import.meta.dir, "fixtures/add-highlight.py"),
+    from,
+    to,
+  ]);
+  expect(edited.exitCode, edited.stderr.toString()).toBe(0);
+  const saved = await bucket.request(`/api/items/${key}/pdf`, {
+    method: "PUT",
+    headers: {
+      "Content-Type": "application/pdf",
+      "If-Match": entityTag(served),
+    },
+    body: new Uint8Array(readFileSync(to)),
+  });
+  expect(saved.status).toBe(200);
+}
+
+export async function zoteroFile(zotero: ZoteroStub, attachmentKey: string): Promise<string> {
+  const answer = await fetch(`${zotero.url}/api/users/0/items/${attachmentKey}/file/view/url`);
+  return sha256(readFileSync(fileURLToPath(await answer.text())));
+}
+
+export async function unnamedStandalone() {
+  const { bucket, zotero } = await stubbedBucket({ quota: "fail" });
+  zotero.selection = { kind: "collection", key: "LATT2345", name: "Lattices" };
+  await capture(bucket, "k3-surfaces", paper);
+  zotero.refuse = refusesCollectionName;
+  expect(await errorKind(await sendPdfOnly(bucket, "k3-surfaces"))).toBe("zotero_failed");
+  zotero.refuse = null;
+  await addHighlight(bucket, "k3-surfaces");
+  return { bucket, zotero, sentFirst: zotero.standalone[0]?.key ?? "" };
+}
+
+export const LATER_STEPS = {
+  markdown: {
+    prepare: async (bucket: SendBucket) => {
+      writeFileSync(join(bucket.root, "k3-surfaces", "k3-surfaces.md"), "# K3 surfaces\n");
+    },
+    isWrite: ({ path, body }: ZoteroRequest) =>
+      path === "/attach" && String(body?.file_name).endsWith("_extracted.md"),
+  },
+  source: {
+    prepare: async (bucket: SendBucket) => {
+      const directory = join(bucket.root, "k3-surfaces", "k3-surfaces.extraction");
+      mkdirSync(directory, { recursive: true });
+      writeFileSync(join(directory, "source.eprint"), Bun.gzipSync(Buffer.from("Native TeX source")));
+      writeFileSync(
+        join(directory, "metadata.json"),
+        JSON.stringify({ sourceKind: "arxiv_latex", authoritative: true }),
+      );
+    },
+    isWrite: ({ path, body }: ZoteroRequest) =>
+      path === "/attach" && body?.file_name === "source.eprint",
+  },
+  notes: {
+    prepare: async (bucket: SendBucket) => {
+      const added = await sendJson(bucket, "POST", "/api/items/k3-surfaces/notes", {
+        note: "Section 3 proves the bound.",
+      });
+      expect(added.status).toBe(200);
+    },
+    isWrite: ({ body }: ZoteroRequest) => body?.operation === "attach_note",
+  },
+};
+
+const zoteroUrl = closedPortUrl();
+
+export async function emptyBucket(): Promise<SendBucket> {
+  const root = mkdtempSync(join(tmpdir(), "pdf-bucket-send-"));
+  const app = await serveBucket({
+    root,
+    zoteroUrl,
+    extractionsManifest: EXTRACTIONS_MANIFEST,
+  });
+  return {
+    root,
+    origin: app.origin,
+    request: (path, init) => app.request(path, init),
+  };
 }

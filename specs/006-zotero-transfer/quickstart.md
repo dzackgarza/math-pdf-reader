@@ -35,8 +35,9 @@ plugin that succeeds and attaches `<ZoteroKey>_extracted.md`.
 ## CI acceptance
 
 `tests/server-send.test.ts` checks that capture, reading, annotation, extraction
-and filing make no Zotero write. Its selected-collection send case checks the PDF
-attachment and collection against the loopback write API. In
+and filing make no Zotero write. The selected-collection send case of
+`tests/server-send-collections.test.ts` checks the PDF attachment and collection
+against the loopback write API. In
 `tests/library-e2e.test.ts`, `each send control sends its way and names where the paper went in Zotero: the details menu, the details pane's button, the row and tab context menus and the palette`
 selects a collection in the loopback API, presses the inspector's **Send to Zotero**
 button, checks the destination and one PDF child, and checks that the local row

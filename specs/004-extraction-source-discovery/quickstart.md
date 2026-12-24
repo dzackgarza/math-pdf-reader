@@ -19,10 +19,10 @@ authoritative extraction.
 
 ## Validate discovery and promotion
 
-Run the capture and promotion case in `tests/server-extractions.test.ts` with the local publisher and fixture manifest. Capture an arXiv PDF and an ordinary PDF. Check their paper directories for source and OCR output respectively. Promote the ordinary PDF and check that its directory contains the replacement version’s source. Each check waits for automatic publication without sending an extraction request.
+Run the capture and promotion case in `tests/server-extraction-capture.test.ts` with the local publisher and fixture manifest. Capture an arXiv PDF and an ordinary PDF. Check their paper directories for source and OCR output respectively. Promote the ordinary PDF and check that its directory contains the replacement version’s source. Each check waits for automatic publication without sending an extraction request.
 
 ```bash
-just test-file tests/server-sources.test.ts 'confident arXiv replacement keeps one filed paper and is idempotent'
+just test-file tests/server-replacement.test.ts 'confident arXiv replacement keeps one filed paper and is idempotent'
 ```
 
 The integration scenario must capture a non-arXiv fixture, discover candidates, choose one,
@@ -43,7 +43,7 @@ just test-file tests/test_chunks.py
 just test-file tests/test_mineru_precise.py
 just test-file tests/test_mistral_ocr.py
 just test-file tests/test_mineru_flash.py
-just test-file tests/server-extractions.test.ts 'the server extracts long PDFs in chunks with the shipped providers'
+just test-file tests/server-extraction-providers.test.ts 'the server extracts long PDFs in chunks with the shipped providers'
 ```
 
 The services are local HTTP servers with fixed data. The cases check that a rerun requests only
@@ -59,11 +59,11 @@ just test-ci
 The commit and push hooks check syntax. They do not run this acceptance command;
 the edit loop selects one affected case with the shared 60-second process budget.
 
-The capture and promotion case in `tests/server-extractions.test.ts` checks
+The capture and promotion case in `tests/server-extraction-capture.test.ts` checks
 automatic extraction in the paper directory without a user extraction request.
 
-`tests/server-sources.test.ts` checks that at least 95% of the 20 or more known
+`tests/server-arxiv-ranking.test.ts` checks that at least 95% of the 20 or more known
 papers rank first in the discovery fixture corpus. In
-`tests/server-extractions.test.ts`, `a failed capture extraction leaves its provider error on the readable paper`
+`tests/server-extraction-capture.test.ts`, `a failed capture extraction leaves its provider error on the readable paper`
 checks that an extraction failure appears on the item while its reader and
 assistant remain available.

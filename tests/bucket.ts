@@ -1,8 +1,10 @@
+import { expect } from "bun:test";
+import { createHash } from "node:crypto";
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { z } from "zod";
-import { type AppConfig, CONFIG_PATH, REPO_ROOT } from "../src/contract/config";
+import { type AppConfig, CONFIG_PATH, loadAppConfig, REPO_ROOT } from "../src/contract/config";
 
 export const SERVER_BINARY = join(REPO_ROOT, "target/debug/pdf-bucket");
 export const SHIPPED_EXTRACTIONS_MANIFEST = join(REPO_ROOT, "plugins/manifests/extractions.json");
@@ -224,4 +226,67 @@ export async function subscribeEvents(app: Bucket) {
     },
     close: () => reader.cancel(),
   };
+}
+
+export const TEN_PAGE_NOTES = join(import.meta.dir, "fixtures/ten-page-notes.pdf");
+
+export const EXTRACTOR = join(import.meta.dir, "fixtures/plugins/extractor.sh");
+
+export function sha256(bytes: Uint8Array): string {
+  return createHash("sha256").update(bytes).digest("hex");
+}
+
+export async function bucketWithExtractors(
+  plugins: { mode: string; maxPages: number; source?: "arxiv" }[],
+  appConfig: AppConfig = loadAppConfig(CONFIG_PATH),
+) {
+  const root = mkdtempSync(join(tmpdir(), "pdf-bucket-extract-"));
+  const manifestPath = join(
+    mkdtempSync(join(tmpdir(), "pdf-bucket-manifest-")),
+    "extractions.json",
+  );
+  const manifest = {
+    plugins: plugins.map(({ mode, maxPages, source }) => ({
+      id: mode,
+      name: `Fixture extractor (${mode})`,
+      source_kind: "document_structure",
+      authoritative: true,
+      command: ["sh", EXTRACTOR, mode, "$pdf", "$output"],
+      accepted_inputs: [
+        {
+          kind: "pdf",
+          id: "pdf",
+          label: "PDF",
+          limits: [
+            { kind: "max_pages", value: maxPages },
+            ...(source === undefined
+              ? []
+              : [{ kind: "source", value: source }]),
+          ],
+        },
+      ],
+    })),
+  };
+  writeFileSync(manifestPath, JSON.stringify(manifest));
+  const app = await serveBucket({
+    root,
+    zoteroUrl: closedPortUrl(),
+    extractionsManifest: manifestPath,
+    config: appConfig,
+  });
+  const form = new FormData();
+  form.set(
+    "pdf",
+    new File([readFileSync(TEN_PAGE_NOTES)], "lattices.pdf", {
+      type: "application/pdf",
+    }),
+  );
+  form.set("pdf_url", "https://www.math.example.edu/~author/lattices.pdf");
+  form.set("title_hint", "Ten Lectures on Integral Lattices");
+  const captured = await app.request("/capture-bytes", {
+    method: "POST",
+    body: form,
+  });
+  expect(captured.status).toBe(200);
+  return { root, app, manifestPath };
 }
