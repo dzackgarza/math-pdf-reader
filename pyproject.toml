@@ -29,6 +29,7 @@ dev = [
     "datamodel-code-generator>=0.116.0",
     "playwright>=1.55",
     "pytest>=8",
+    "pytest-split>=0.10",
     "selenium>=4.25",
 ]
 

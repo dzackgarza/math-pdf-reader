@@ -181,13 +181,32 @@ test-push:
     @ai-review-ci local-check --scope push
     @bun run typecheck
 
-[doc("Run CI acceptance QC through the central bun-python and Rust implementations, and the desktop workflow through the release app. CI runs it on every pull request and every push to main.")]
+[doc("Run CI acceptance QC through the central bun-python and Rust implementations, and the desktop workflow through the release app. CI runs it on every push to main, one QC_PART per parallel job (qc-push.yml); without QC_PART every part runs here in turn.")]
 [private]
 test-ci:
-    @just test-prepare web
+    #!/usr/bin/env bash
+    set -euo pipefail
+    case "${QC_PART:-all}" in
+        all) just _ci-checks test-prepare web _ci-central _ci-rust _ci-desktop ;;
+        checks) just _ci-checks _ci-central ;;
+        tests-*-of-*) just test-prepare web _ci-central ;;
+        rust) just _ci-rust ;;
+        desktop-*-of-*)
+            shard=${QC_PART#desktop-}
+            just _ci-desktop "${shard/-of-//}"
+            ;;
+        *)
+            echo "unknown QC_PART: $QC_PART" >&2
+            exit 2
+            ;;
+    esac
+
+[doc("The generated Python models, the TypeScript types, the prior-name rule and the TLA+ machines.")]
+[private]
+_ci-checks:
+    @python3 scripts/test-runtime.py prepare python
     @git diff --exit-code -- src/pdfbucket/wire.py
     @just test-file tests/contract_propagation.py
-    @just test-file tests/runtime_freshness.py 'test_embedded_configuration_invalidates_prepared_runtime[server]'
     @bun run typecheck
     @just check-prior-repo-names
     @just machine
@@ -200,14 +219,37 @@ test-ci:
     @just check-zotero-send ZoteroSend
     @just check-zotero-send ForgetsReplacement 12
     @just check-zotero-send ForgetsHighlights 13
+
+[doc("The central bun-python checks; ci-triage.py selects those of QC_PART. The suites need `test-prepare web`.")]
+[private]
+_ci-central:
     @just -f ~/ai-review-ci/justfiles/bun-python.just -d . test-ci
+
+[doc("The Rust checks and the cases that drive the development server through Zotero and the configured assistant.")]
+[private]
+_ci-rust:
+    @just test-prepare web
+    @just test-file tests/runtime_freshness.py 'test_embedded_configuration_invalidates_prepared_runtime[server]'
     @just desktop-rust-checks
     @just test-file tests/connector_workflow.py test_connector_saves_bucket_title_and_pdf
     @just test-file tests/connector_workflow.py test_inspector_sends_pdf_to_selected_zotero_collection
-    @just test-prepare desktop
-    @just test-file tests/runtime_freshness.py 'test_embedded_configuration_invalidates_prepared_runtime[desktop]'
-    @unshare -rn sh -c 'ip link set lo up && exec dbus-run-session -- .venv/bin/python -m pytest tests/desktop_workflow.py'
     @just test-assistant-live
+
+[doc("The desktop workflow through the release app, or the shard INDEX/COUNT of it. A shard builds the release app without link-time optimization, which takes four minutes of the build and changes no behaviour that the workflow asserts; `just provision` and a whole test-ci build the profile of Cargo.toml.")]
+[private]
+_ci-desktop shard="1/1":
+    #!/usr/bin/env bash
+    set -euo pipefail
+    shard={{quote(shard)}}
+    if [[ "$shard" != 1/1 ]]; then
+        export CARGO_PROFILE_RELEASE_LTO=off CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16
+    fi
+    just test-prepare desktop
+    if [[ "$shard" == 1/* ]]; then
+        just test-file tests/runtime_freshness.py 'test_embedded_configuration_invalidates_prepared_runtime[desktop]'
+    fi
+    unshare -rn sh -c 'ip link set lo up && exec dbus-run-session -- "$@"' sh \
+        .venv/bin/python -m pytest tests/desktop_workflow.py --splits "${shard#*/}" --group "${shard%/*}" --splitting-algorithm least_duration
 
 [doc("rustfmt check, clippy with warnings denied, and cargo test on the server and desktop crates, from the central Rust implementation.")]
 [private]
