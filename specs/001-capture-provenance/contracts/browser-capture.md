@@ -41,5 +41,7 @@ capture. Other desktop sessions are outside this focus contract.
   and shows the failure in the frame, or in a capture page tab for a top-level navigation.
 - Send tabs runs in the background, so the work goes on when the popup closes; the popup
   lists the stored result of the last run. The popup is in no tab.
+- A capture page of a build written over the loaded extension asks for nothing: it stores the
+  PDF URL and reloads the extension, which closes its tab; the new background opens the PDF again.
 - A stale build refuses a capture or Send tabs before it takes or sends anything; the
   refresh after the refusal's reply starts its replacement.

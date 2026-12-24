@@ -55,14 +55,14 @@ describe.each<Engine>(["chrome", "firefox"])("capture in %s", (engine) => {
     }
   });
 
-  test("a web page that frames the capture page with a PDF URL gets a failure and no capture", async () => {
+  const refusesPageFrame = async (width: number, height: number) => {
     const before = bucket.files();
     const pdfPath = "/private/statement.pdf";
     await page.goto(`${site.origin}/teaching.html`);
     await page.evaluate(`{
       const frame = document.createElement("iframe");
       frame.src = ${JSON.stringify(`${extensionOrigin}/capture.html?${site.origin}${pdfPath}`)};
-      frame.style = "width: 1000px; height: 700px";
+      frame.style = "width: ${width}px; height: ${height}px";
       document.body.append(frame);
     }`);
     const frame = await page.waitForFrame(
@@ -74,7 +74,18 @@ describe.each<Engine>(["chrome", "firefox"])("capture in %s", (engine) => {
 
     expect(served()).not.toContain(`GET ${pdfPath}`);
     expect(bucket.files()).toEqual(before);
+  };
+
+  test("a web page that frames the capture page with a PDF URL gets a failure and no capture", async () => {
+    await refusesPageFrame(1000, 700);
   });
+
+  test.if(engine === "chrome")(
+    "a web page that frames the capture page below the minimum frame size gets a failure and no capture",
+    async () => {
+      await refusesPageFrame(300, 200);
+    },
+  );
 
   test("an inline <embed> of a PDF is left to the browser", async () => {
     const before = bucket.files();
