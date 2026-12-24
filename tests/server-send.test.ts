@@ -95,6 +95,18 @@ async function errorKind(response: Response): Promise<string> {
 const sha256 = (bytes: Uint8Array) =>
   createHash("sha256").update(bytes).digest("hex");
 
+function entityTag(response: Response): string {
+  const tag = response.headers.get("ETag");
+  if (tag === null) throw new Error("the PDF has no entity tag");
+  return tag;
+}
+
+function standaloneKey(zotero: ZoteroStub): string {
+  const [child] = zotero.standalone;
+  if (child === undefined) throw new Error("Zotero holds no standalone PDF");
+  return child.key;
+}
+
 async function localPaper(bucket: Bucket, key: string) {
   const served = await bucket.request(`/pdf/${key}.pdf`);
   const filed = await item(bucket, key);
@@ -530,7 +542,7 @@ test("capture, reading, annotation, extraction, filing, Retrieve Metadata and de
     method: "PUT",
     headers: {
       "Content-Type": "application/pdf",
-      "If-Match": served.headers.get("ETag") ?? "",
+      "If-Match": entityTag(served),
     },
     body: annotated,
   });
@@ -719,7 +731,7 @@ test("Send PDF Only retains the paper until the target collection can be named",
   expect(failed.status).toBe(502);
   expect(await errorKind(failed)).toBe("zotero_failed");
   expect(zotero.standalone).toHaveLength(1);
-  const attachmentKey = zotero.standalone[0]?.key ?? "";
+  const attachmentKey = standaloneKey(zotero);
   await expectPaperKept(bucket, "lattices", before);
   expect((await item(bucket, "lattices"))?.zotero).toEqual({
     status: "sent",
@@ -756,7 +768,7 @@ test("Send PDF Only of a paper that Keep offline holds owes nothing once the tar
   const before = await localPaper(bucket, "lattices");
   zotero.refuse = refusesCollectionName;
   expect(await errorKind(await sendPdfOnly(bucket, "lattices"))).toBe("zotero_failed");
-  const attachmentKey = zotero.standalone[0]?.key ?? "";
+  const attachmentKey = standaloneKey(zotero);
 
   zotero.refuse = null;
   const response = await sendPdfOnly(bucket, "lattices");
@@ -794,7 +806,7 @@ test("Send PDF Only names the collection selected in Zotero that holds the stand
   expect(body).toMatchObject({
     target: { kind: "collection", collectionKey: "LATT2345", collectionName: "Lattices" },
   });
-  expect(SendResponseSchema.parse(body).itemKey).toBe(zotero.standalone[0]?.key ?? "");
+  expect(SendResponseSchema.parse(body).itemKey).toBe(standaloneKey(zotero));
 });
 
 test("Send PDF Only with the library root selected in Zotero names the library root", async () => {
@@ -879,6 +891,12 @@ const heldPdfs = (zotero: ZoteroStub, itemKey: string): string[] =>
     .filter((child) => child.data.contentType === "application/pdf")
     .map((child) => child.key);
 
+function newestPdf(zotero: ZoteroStub, itemKey: string): string {
+  const key = heldPdfs(zotero, itemKey).at(-1);
+  if (key === undefined) throw new Error(`Zotero item ${itemKey} holds no PDF`);
+  return key;
+}
+
 test("a send whose old Zotero PDF cannot be trashed keeps the paper, and the next send trashes only that PDF", async () => {
   const { bucket, zotero } = await stubbedBucket({ quota: "fail" });
   await capture(bucket, "k3-surfaces", paper);
@@ -930,7 +948,7 @@ async function attachInZotero(zotero: ZoteroStub, itemKey: string, pdf: string):
     }),
   });
   expect(response.status).toBe(200);
-  return heldPdfs(zotero, itemKey).at(-1) ?? "";
+  return newestPdf(zotero, itemKey);
 }
 
 async function citationOfK3Surfaces(): Promise<{
@@ -960,7 +978,7 @@ async function refusedReplacement() {
       : null;
   expect(await errorKind(await send(bucket, "k3-surfaces"))).toBe("zotero_failed");
   zotero.refuse = null;
-  const attached = heldPdfs(zotero, itemKey).at(-1) ?? "";
+  const attached = newestPdf(zotero, itemKey);
   expect(heldPdfs(zotero, itemKey)).toEqual([replaced, attached]);
   return { bucket, zotero, itemKey, replaced, attached };
 }
@@ -984,7 +1002,7 @@ async function addHighlight(bucket: Bucket, key: string): Promise<void> {
     method: "PUT",
     headers: {
       "Content-Type": "application/pdf",
-      "If-Match": served.headers.get("ETag") ?? "",
+      "If-Match": entityTag(served),
     },
     body: new Uint8Array(readFileSync(to)),
   });
