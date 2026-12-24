@@ -125,7 +125,7 @@ test-assistant-live:
 run: build-web
     @cd desktop && bunx @tauri-apps/cli dev
 
-[doc("Drive one named desktop scenario through the release build in a private network namespace. It prepares that build first and reuses it while its inputs are unchanged.")]
+[doc("Drive one named desktop scenario through the desktop build of the `scenarios` Cargo profile in a private network namespace. It prepares that build first and reuses it while its inputs are unchanged.")]
 test-desktop test_name:
     @just test-prepare desktop
     @just test-file tests/desktop_workflow.py {{quote(test_name)}}
@@ -182,7 +182,7 @@ test-push:
     @just -f ~/ai-review-ci/justfiles/bun-python.just -d . test-push
     @bun run typecheck
 
-[doc("Run CI acceptance QC through the central bun-python and Rust implementations, and the desktop workflow through the release app. CI runs it on every push to main, one QC_PART per parallel job (qc-push.yml); without QC_PART every part runs here in turn.")]
+[doc("Run CI acceptance QC through the central bun-python and Rust implementations, and the desktop workflow through the desktop app. CI runs it on every push to main, one QC_PART per parallel job (qc-push.yml); without QC_PART every part runs here in turn.")]
 [private]
 test-ci:
     #!/usr/bin/env bash
@@ -198,7 +198,7 @@ test-ci:
             ;;
         rust)
             just desktop-rust-checks
-            CARGO_PROFILE_RELEASE_LTO=off CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16 just _ci-desktop
+            just _ci-desktop
             ;;
         *)
             echo "unknown QC_PART: $part" >&2
@@ -233,7 +233,7 @@ _ci-server:
     @just test-file tests/connector_workflow.py test_inspector_sends_pdf_to_selected_zotero_collection
     @if [ "${GITHUB_EVENT_NAME:-}" = push ]; then echo "Not run here, the weekly run has it: test-assistant-live"; else just test-assistant-live; fi
 
-[doc("The desktop workflow through the release app. The rust job of CI builds that app without link-time optimization, which takes four minutes of the build and changes no behaviour that the workflow asserts; `just provision` and a whole test-ci build the profile of Cargo.toml.")]
+[doc("The desktop workflow through the app of the `scenarios` profile of Cargo.toml: the release build without link-time optimization, which takes four minutes of the build and changes no behaviour that the workflow asserts.")]
 [private]
 _ci-desktop:
     @just test-prepare desktop

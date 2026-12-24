@@ -138,7 +138,7 @@ Use `just test-file FILE [TEST_NAME]` for one affected case or one genuinely sma
 related file. Names are complete literal names, not regexes. The process budget is
 60 seconds and the shared runner saves complete output; a missing match fails.
 Each commit prepares the server and web assets used by focused tests. Desktop
-scenarios also need the release desktop build, which `just test-desktop` prepares. Preparation reuses unchanged assets.
+scenarios also need the desktop build of the `scenarios` Cargo profile, which `just test-desktop` prepares. Preparation reuses unchanged assets.
 After a change of a build input, choose `prepare_focused` at the execute stage of the run: it
 prepares the assets before the unit has a commit. A planned unit runs the recipe of its line
 `Focused preparation:`; a route with no task list runs `just _prepare-test`.

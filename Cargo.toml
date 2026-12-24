@@ -16,3 +16,10 @@ lto = true
 opt-level = 3
 panic = "abort"
 strip = true
+
+# The desktop scenarios drive this build. Link-time optimization takes four minutes of the release
+# build and changes no behaviour that they assert; `just provision` installs the release profile.
+[profile.scenarios]
+inherits = "release"
+codegen-units = 16
+lto = false

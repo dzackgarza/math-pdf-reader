@@ -134,8 +134,8 @@ Each browser needs one setup step after running the private extension recipe:
 | `just test-file FILE [TEST_NAME]` | one test file or one literal test name, with a 60-second process limit and complete saved output |
 | `just test-prepare server` | prepare the locked Python environment and incremental Rust server once |
 | `just test-prepare web` | prepare the server and production web bundle for browser scenarios |
-| `just test-prepare desktop` | prepare the Python environment, web bundle and release desktop binary |
-| `just test-desktop TEST_NAME` | one named desktop scenario on the release build, which it prepares first, in a private network namespace |
+| `just test-prepare desktop` | prepare the Python environment, web bundle and desktop binary (release build without link-time optimization) |
+| `just test-desktop TEST_NAME` | one named desktop scenario on that desktop build, which it prepares first, in a private network namespace |
 | `just check-reader-tabs CONFIG [EXPECTED]` | model-check one configuration of the reader-tab machine with TLC |
 | `just check-zotero-send CONFIG [EXPECTED]` | model-check one configuration of the Zotero send machine with TLC |
 | `just test-commit` | check staged syntax, rebuild changed server and web assets, and compare `src/pdfbucket/wire.py` with the staged file |
@@ -158,7 +158,7 @@ Each commit prepares the server and web bundle for focused tests. After a change
 their build inputs, choose `prepare_focused` in the run before the focused case
 ([Workflow-owned Git checkpoints](AGENTS.md#workflow-owned-git-checkpoints),
 [Focused test feedback](AGENTS.md#focused-test-feedback)). Desktop
-scenarios require the release desktop build, which `just test-desktop` prepares before its case. Source and output fingerprints reject missing,
+scenarios require the desktop build of the `scenarios` Cargo profile, which `just test-desktop` prepares before its case. Source and output fingerprints reject missing,
 overwritten or stale server, web and desktop artifacts before a test uses them.
 Rust inputs include the embedded `pdf-bucket.config.json`; the desktop also tracks
 the build `PATH` that it compiles for tool resolution. Restoring exact input bytes
