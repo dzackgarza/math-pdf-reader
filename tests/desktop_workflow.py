@@ -346,6 +346,11 @@ def test_wheel_reading_keeps_position(app: webdriver.WebKitGTK, tmp_path: Path) 
     time.sleep(1)
     reader.run("P('viewport').scrollTo({x:0,y:100,behavior:'instant'})")
     reader.wait("P('viewport').getMetrics().scrollTop === 100")
+    # WebKit's scrolling thread takes a position set by script at the end of a frame. A wheel step
+    # before that starts from the old position, and the set position then replaces it.
+    app.execute_async_script(
+        "const done = arguments[arguments.length - 1]; requestAnimationFrame(() => requestAnimationFrame(() => done()));"
+    )
     reader.run(
         "window.__moves = []; const t0 = performance.now(), at = () => Math.round(performance.now() - t0); window.__at = at;"
         " const named = (e) => e instanceof Element ? `${e.tagName.toLowerCase()}${e.id ? '#' + e.id : ''}.${String(e.className).slice(0, 40)}` : String(e);"

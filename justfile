@@ -207,7 +207,6 @@ test-ci:
 _ci-checks:
     @python3 scripts/test-runtime.py prepare python
     @git diff --exit-code -- src/pdfbucket/wire.py
-    @just test-file tests/contract_propagation.py
     @bun run typecheck
     @just check-prior-repo-names
     @just machine
@@ -226,10 +225,11 @@ _ci-checks:
 _ci-central:
     @just -f ~/ai-review-ci/justfiles/bun-python.just -d . test-ci
 
-[doc("The Rust checks and the cases that drive the development server through Zotero and the configured assistant.")]
+[doc("The Rust checks, the contract that the server and the generated models share, and the cases that drive the development server through Zotero and the configured assistant.")]
 [private]
 _ci-rust:
     @just test-prepare web
+    @just test-file tests/contract_propagation.py
     @just test-file tests/runtime_freshness.py 'test_embedded_configuration_invalidates_prepared_runtime[server]'
     @just desktop-rust-checks
     @just test-file tests/connector_workflow.py test_connector_saves_bucket_title_and_pdf
