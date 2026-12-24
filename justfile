@@ -198,10 +198,10 @@ test-ci:
     @just desktop-rust-checks
     @just test-file tests/connector_workflow.py test_connector_saves_bucket_title_and_pdf
     @just test-file tests/connector_workflow.py test_inspector_sends_pdf_to_selected_zotero_collection
-    @just test-assistant-live
     @just test-prepare desktop
     @just test-file tests/runtime_freshness.py 'test_embedded_configuration_invalidates_prepared_runtime[desktop]'
     @unshare -rn sh -c 'ip link set lo up && exec dbus-run-session -- .venv/bin/python -m pytest tests/desktop_workflow.py'
+    @just test-assistant-live
 
 [doc("rustfmt check, clippy with warnings denied, and cargo test on the server and desktop crates, from the central Rust implementation.")]
 [private]
