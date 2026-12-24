@@ -1,13 +1,13 @@
 """An HTTP proxy that serves the chat-completions request of the OpenAI API at Ollama's address with
 fixed answers. The request and each answer are checked against the published types of the API. It
-prints its port, then one line for each request."""
+prints its port, then one line for each request that it answered."""
 
 import sys
 from http.server import BaseHTTPRequestHandler, HTTPServer
 
 from openai.types.chat import ChatCompletion
 from openai.types.chat.completion_create_params import CompletionCreateParamsNonStreaming
-from pydantic import TypeAdapter, ValidationError
+from pydantic import TypeAdapter
 
 ENDPOINT = "http://127.0.0.1:11434/v1/chat/completions"
 REQUEST: TypeAdapter[CompletionCreateParamsNonStreaming] = TypeAdapter(CompletionCreateParamsNonStreaming)
@@ -32,14 +32,9 @@ class ChatCompletions(BaseHTTPRequestHandler):
     answered = 0
 
     def do_POST(self) -> None:
+        assert self.path == ENDPOINT, self.path
         body = self.rfile.read(int(self.headers["Content-Length"]))
-        try:
-            assert self.path == ENDPOINT, self.path
-            list(REQUEST.validate_json(body, extra="forbid")["messages"])
-        except (AssertionError, ValidationError) as error:
-            print("refused", repr(error), flush=True)
-            self.send_error(400)
-            return
+        list(REQUEST.validate_json(body, extra="forbid")["messages"])
         completion = COMPLETIONS[min(ChatCompletions.answered, len(COMPLETIONS) - 1)].model_dump_json(exclude_unset=True).encode()
         ChatCompletions.answered += 1
         print("answered", flush=True)
