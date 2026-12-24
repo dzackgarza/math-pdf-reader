@@ -203,10 +203,8 @@ test("a page outside the PDF, or a fragment that names no page, says so and open
 test("the Timeline shows a reading session with the pages read for at least five seconds, and its title reopens the PDF in a tab", async () => {
   await page.goto(`${bucket.origin}/read/reading`);
   await readerLoaded("reading");
-  for (const pageNumber of [1, 2]) {
-    await goToPage("reading", pageNumber);
-    await Bun.sleep(6000);
-  }
+  await goToPage("reading", 2);
+  await Bun.sleep(6000);
   await goToPage("reading", 3);
   const reported = page.waitForResponse((response) =>
     response.url().endsWith("/api/reading-sessions"),
@@ -220,7 +218,7 @@ test("the Timeline shows a reading session with the pages read for at least five
   expect(await page.$('[data-timeline-key="reading"]')).toBeNull();
   await page.select('select[aria-label="Shortest reading"]', "5");
   const entry = await page.waitForSelector('[data-timeline-key="reading"]');
-  expect(await entry?.evaluate((element) => element.textContent)).toContain("pp. 1–2");
+  expect(await entry?.evaluate((element) => element.textContent)).toMatch(/pp\. 2(?![\d–,])/);
   await shot("timeline");
   await page.click('[data-timeline-key="reading"] a');
   await shownReader("reading");

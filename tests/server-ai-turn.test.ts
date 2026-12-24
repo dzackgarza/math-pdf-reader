@@ -149,9 +149,11 @@ test("the assistant ends when the app ends", async () => {
 
 test("the assistant finishes a turn that continues for longer than 10 seconds after the app published an extraction", async () => {
   const gate = join(mkdtempSync(join(tmpdir(), "pdf-bucket-gate-")), "gate");
+  const published = Promise.withResolvers<void>();
   const { app, turn, stop } = await loopbackChat(
     async () => {
-      await Bun.sleep(18_000);
+      await published.promise;
+      await Bun.sleep(10_500);
       return completion("The answer.");
     },
     { TOKIO_WORKER_THREADS: "1", PDF_BUCKET_TEST_EXTRACTION_RECORDED: gate },
@@ -172,6 +174,7 @@ test("the assistant finishes a turn that continues for longer than 10 seconds af
     await Bun.sleep(100);
     writeFileSync(`${gate}.release`, "");
     expect((await extracted).status).toBe(200);
+    published.resolve();
     expect(await answer).toBe("The answer.");
   } finally {
     await stop();

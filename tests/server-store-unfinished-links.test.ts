@@ -9,11 +9,12 @@ import {
   serve,
   unfinishedReplacement,
 } from "./store";
+import { cases } from "./weekly";
 
 setDefaultTimeout(30_000);
 afterAll(removeHomes);
 
-test.each(["before", "after"])(
+test.each(cases(["after"], ["before"]))(
   "the import settles a linked arXiv item that the JSON version hid %s the exchange",
   async (moment) => {
     const { home, old, replacement, linked, hide } = await unfinishedReplacement("linked");

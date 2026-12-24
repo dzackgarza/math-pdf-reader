@@ -18,6 +18,7 @@ import {
   serveBucket,
 } from "./bucket";
 import { recordMetadata } from "./store";
+import { cases } from "./weekly";
 
 test("arXiv replacement routes each reader page to the current edition's chat", async () => {
   const assistant = fakeAssistant();
@@ -171,12 +172,17 @@ test("arXiv replacement routes each reader page to the current edition's chat", 
   }
 }, 60_000);
 
-test.each([
-  ["session", "same"],
-  ["page", "same"],
-  ["session", "other"],
-  ["page", "other"],
-] as const)(
+const overlaps = cases(
+  [
+    ["session", "same"],
+    ["page", "other"],
+  ],
+  [
+    ["page", "same"],
+    ["session", "other"],
+  ],
+);
+test.each(overlaps)(
   "an overlapping %s request cannot deliver the new arXiv edition to the captured chat from the %s server process",
   async (action, process) => {
     const assistant = fakeAssistant();

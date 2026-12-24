@@ -13,6 +13,7 @@ import {
   problemSet,
   waitForFile,
 } from "./store";
+import { cases } from "./weekly";
 
 setDefaultTimeout(30_000);
 
@@ -20,7 +21,7 @@ const publisher = arxivPublisher();
 const { at, served } = publisher;
 afterAll(publisher.stop);
 
-test.each(["CREATED", "PENDING", "BEFORE", "AFTER", "RECORDED"] as const)(
+test.each(cases(["BEFORE", "AFTER"], ["CREATED", "PENDING", "RECORDED"]))(
   "an interrupted %s replacement recovers its paper and cleans its staging directory",
   async (phase) => {
     served.set("/pdf/1234.5678v1", problemSet);

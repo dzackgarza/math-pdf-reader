@@ -13,6 +13,7 @@ import {
   problemSet,
   waitForFile,
 } from "./store";
+import { cases } from "./weekly";
 
 setDefaultTimeout(30_000);
 
@@ -65,7 +66,7 @@ test("simultaneous promotions from separate server processes reuse one preferred
   }
 });
 
-test.each(["BEFORE", "AFTER"] as const)(
+test.each(cases(["AFTER"], ["BEFORE"]))(
   "a PDF answer at %s of a replacement has the bytes, entity tag and edition of one version",
   async (phase) => {
     served.set("/pdf/1234.5678v1", problemSet);

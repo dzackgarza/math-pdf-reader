@@ -13,6 +13,7 @@ import {
   problemSet,
   waitForFile,
 } from "./store";
+import { cases } from "./weekly";
 
 setDefaultTimeout(30_000);
 
@@ -20,7 +21,7 @@ const publisher = arxivPublisher();
 const { at, served } = publisher;
 afterAll(publisher.stop);
 
-test.each(["BEFORE", "AFTER"] as const)(
+test.each(cases(["BEFORE"], ["AFTER"]))(
   "promotion interrupted %s publication recovers consistently",
   async (phase) => {
     served.set("/pdf/1234.5678v1", problemSet);

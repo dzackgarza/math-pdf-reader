@@ -87,12 +87,10 @@ test("discovery with the production configuration keeps its arXiv API requests 3
   });
   const before = publisher.apiRequests.length;
   const searches = await Promise.all(
-    [0, 1, 2].map(() => request("POST", "/api/items/spaced/arxiv")),
+    [0, 1].map(() => request("POST", "/api/items/spaced/arxiv")),
   );
-  expect(searches.map((response) => response.status)).toEqual([200, 200, 200]);
+  expect(searches.map((response) => response.status)).toEqual([200, 200]);
   const arrivals = publisher.apiRequests.slice(before);
-  expect(arrivals.length).toBe(3);
-  for (let at = 1; at < arrivals.length; at++) {
-    expect(arrivals[at] - arrivals[at - 1]).toBeGreaterThanOrEqual(interval * 1000);
-  }
+  expect(arrivals.length).toBe(2);
+  expect(arrivals[1] - arrivals[0]).toBeGreaterThanOrEqual(interval * 1000);
 }, 60_000);

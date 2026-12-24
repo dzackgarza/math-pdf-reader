@@ -30,6 +30,15 @@ import {
   urlBecomes,
 } from "./capture-browser";
 import { pdfBytes } from "./fixture-site";
+import { cases } from "./weekly";
+
+const servedTypes: [served: string, pagePath: string, key: string, pdfPath: string][] = [
+  ["binary/octet-stream on a .pdf path", "/scan.html", "scan", "/objects/scan.pdf"],
+  ["application/force-download on a .pdf path", "/handout.html", "handout", "/files/handout.pdf"],
+  ["no Content-Type on a .pdf path", "/untyped.html", "untyped", "/files/untyped.pdf"],
+  ["application/x-pdf", "/legacy.html", "legacy", "/papers/legacy"],
+  ["application/pdf ;version=1.7", "/spaced.html", "spaced", "/papers/spaced"],
+];
 
 describe.each<Engine>(["chrome", "firefox"])("capture in %s", (engine) => {
   captureBrowser(engine);
@@ -112,13 +121,9 @@ describe.each<Engine>(["chrome", "firefox"])("capture in %s", (engine) => {
     },
   );
 
-  test.each([
-    ["binary/octet-stream on a .pdf path", "/scan.html", "scan", "/objects/scan.pdf"],
-    ["application/force-download on a .pdf path", "/handout.html", "handout", "/files/handout.pdf"],
-    ["no Content-Type on a .pdf path", "/untyped.html", "untyped", "/files/untyped.pdf"],
-    ["application/x-pdf", "/legacy.html", "legacy", "/papers/legacy"],
-    ["application/pdf ;version=1.7", "/spaced.html", "spaced", "/papers/spaced"],
-  ])("a PDF served as %s is captured", async (_served, pagePath, key, pdfPath) => {
+  test.each(
+    engine === "chrome" ? servedTypes : cases(servedTypes.slice(0, 1), servedTypes.slice(1)),
+  )("a PDF served as %s is captured", async (_served, pagePath, key, pdfPath) => {
     expect(await captureInPlace(pagePath)).toBe(`${bucket.origin}/read/${key}`);
     const stored = await provenance(key);
     expect(stored.pdf_url).toBe(`${site.origin}${pdfPath}`);

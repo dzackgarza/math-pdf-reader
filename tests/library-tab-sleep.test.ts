@@ -36,6 +36,7 @@ import {
   zoomOf,
   zoomTo,
 } from "./library-window";
+import { WEEKLY } from "./weekly";
 
 libraryWindow();
 
@@ -136,7 +137,7 @@ test("past five PDF tabs the one shown longest ago sleeps, its PDF closed in the
   }
 }, 60_000);
 
-test("sleeping tabs that are not neighbours keep their places while one before them closes, while they wake in another order, and after a reload, each at its own page and zoom", async () => {
+test.if(WEEKLY)("sleeping tabs that are not neighbours keep their places while one before them closes, while they wake in another order, and after a reload, each at its own page and zoom", async () => {
   await openLibrary();
   await openRows(["problems", "notes", "lattices", "reading", "outlined"]);
   await page.click(`${tab("notes")} [role="tab"]`);

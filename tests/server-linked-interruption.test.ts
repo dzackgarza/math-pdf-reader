@@ -18,6 +18,7 @@ import {
   waitForFile,
   workingDirectories,
 } from "./store";
+import { cases } from "./weekly";
 
 setDefaultTimeout(30_000);
 
@@ -25,7 +26,7 @@ const publisher = arxivPublisher();
 const { at, served } = publisher;
 afterAll(publisher.stop);
 
-test.each(["BEFORE", "AFTER", "RECORDED"] as const)(
+test.each(cases(["AFTER"], ["BEFORE", "RECORDED"]))(
   "interrupted legacy linked replacement %s keeps filing and recovers its active papers",
   async (phase) => {
     served.set("/pdf/1234.5678v1", problemSet);

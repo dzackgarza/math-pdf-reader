@@ -193,13 +193,12 @@ test-ci:
             if [[ "$part" != tests-* ]]; then just _ci-checks; fi
             if [[ "$part" != checks ]]; then just test-prepare web; fi
             just -f ~/ai-review-ci/justfiles/bun-python.just -d . test-ci
-            if [[ "$part" == all ]]; then just _ci-server desktop-rust-checks _ci-desktop; fi
+            if [[ "$part" != tests-* ]]; then just _ci-server; fi
+            if [[ "$part" == all ]]; then just desktop-rust-checks _ci-desktop; fi
             ;;
-        server) just _ci-server ;;
-        rust) just desktop-rust-checks ;;
-        desktop-*-of-*)
-            shard=${part#desktop-}
-            just _ci-desktop "${shard/-of-//}"
+        rust)
+            just desktop-rust-checks
+            CARGO_PROFILE_RELEASE_LTO=off CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16 just _ci-desktop
             ;;
         *)
             echo "unknown QC_PART: $part" >&2
@@ -224,7 +223,7 @@ _ci-checks:
     @just check-zotero-send ForgetsReplacement 12
     @just check-zotero-send ForgetsHighlights 13
 
-[doc("The contract that the server and the generated models share, and the cases that drive the development server through Zotero and the configured assistant.")]
+[doc("The contract that the server and the generated models share, and the cases that drive the development server through Zotero and the configured assistant. The case with the configured provider has three answers of a remote model; a push leaves it to the weekly run, because server-ai-chat and server-ai-turn drive the same assistant with a local model.")]
 [private]
 _ci-server:
     @just test-prepare web
@@ -232,23 +231,14 @@ _ci-server:
     @just test-file tests/runtime_freshness.py 'test_embedded_configuration_invalidates_prepared_runtime[server]'
     @just test-file tests/connector_workflow.py test_connector_saves_bucket_title_and_pdf
     @just test-file tests/connector_workflow.py test_inspector_sends_pdf_to_selected_zotero_collection
-    @just test-assistant-live
+    @if [ "${GITHUB_EVENT_NAME:-}" = push ]; then echo "Not run here, the weekly run has it: test-assistant-live"; else just test-assistant-live; fi
 
-[doc("The desktop workflow through the release app, or the shard INDEX/COUNT of it. A shard builds the release app without link-time optimization, which takes four minutes of the build and changes no behaviour that the workflow asserts; `just provision` and a whole test-ci build the profile of Cargo.toml.")]
+[doc("The desktop workflow through the release app. The rust job of CI builds that app without link-time optimization, which takes four minutes of the build and changes no behaviour that the workflow asserts; `just provision` and a whole test-ci build the profile of Cargo.toml.")]
 [private]
-_ci-desktop shard="1/1":
-    #!/usr/bin/env bash
-    set -euo pipefail
-    shard={{quote(shard)}}
-    if [[ "$shard" != 1/1 ]]; then
-        export CARGO_PROFILE_RELEASE_LTO=off CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16
-    fi
-    just test-prepare desktop
-    if [[ "$shard" == 1/* ]]; then
-        just test-file tests/runtime_freshness.py 'test_embedded_configuration_invalidates_prepared_runtime[desktop]'
-    fi
-    unshare -rn sh -c 'ip link set lo up && exec dbus-run-session -- "$@"' sh \
-        .venv/bin/python -m pytest tests/desktop_workflow.py --splits "${shard#*/}" --group "${shard%/*}" --splitting-algorithm least_duration
+_ci-desktop:
+    @just test-prepare desktop
+    @just test-file tests/runtime_freshness.py 'test_embedded_configuration_invalidates_prepared_runtime[desktop]'
+    @unshare -rn sh -c 'ip link set lo up && exec dbus-run-session -- "$@"' sh .venv/bin/python -m pytest tests/desktop_workflow.py --durations=0 --durations-min=1
 
 [doc("rustfmt check, clippy with warnings denied, and cargo test on the server and desktop crates, from the central Rust implementation.")]
 [private]

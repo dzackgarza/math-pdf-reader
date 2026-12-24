@@ -35,8 +35,9 @@ import {
   toolbarTitle,
 } from "./capture-browser";
 import { pdfBytes } from "./fixture-site";
+import { cases } from "./weekly";
 
-describe.each<Engine>(["chrome", "firefox"])("capture in %s", (engine) => {
+describe.each<Engine>(cases(["chrome"], ["firefox"]))("capture in %s", (engine) => {
   captureBrowser(engine);
 
   test("an arXiv /pdf/ URL without .pdf is captured with its link text, and the tab returns to the page that holds the link", async () => {

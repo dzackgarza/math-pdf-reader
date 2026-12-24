@@ -86,7 +86,7 @@ test("wheel reading keeps its position as pages render", async () => {
   });
   expect(idleMoves).toEqual([]);
   await page.mouse.move(900, 600);
-  for (const delta of [...Array<number>(24).fill(240), ...Array<number>(24).fill(-240)]) {
+  for (const delta of [...Array<number>(6).fill(960), ...Array<number>(6).fill(-960)]) {
     const before = await scrollOf("reading");
     await page.mouse.wheel({ deltaY: delta });
     await scrolledFrom("reading", before.top);

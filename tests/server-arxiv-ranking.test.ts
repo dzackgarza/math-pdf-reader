@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { CONFIG_PATH, loadAppConfig } from "../src/contract/config";
 import { ArxivSearchResponseSchema } from "../src/contract/library";
 import { arxivPublisher, bucket, type FeedEntry, lectureNotes, recordMetadata } from "./store";
+import { cases } from "./weekly";
 
 setDefaultTimeout(30_000);
 
@@ -34,9 +35,13 @@ test("known arXiv papers rank first among the accepted results for their capture
   const { root, request, capture } = await bucket(null, localArxiv);
   await capture(lectureNotes, "corpus", at("/notes/corpus.pdf"));
   publisher.searchedEntries = [...discoveryCorpus, ...distractors];
+  // Two pairs of near neighbours, whose captured titles differ from arXiv's in dashes and math markup.
+  const neighbours = [6, 7, 9, 13];
+  const others = [...discoveryCorpus.keys()].filter((index) => !neighbours.includes(index));
+  const searched = cases(neighbours, others).map((index) => discoveryCorpus[index]);
   const missed: string[] = [];
   try {
-    for (const entry of discoveryCorpus) {
+    for (const entry of searched) {
       await recordMetadata(root, "corpus", "pdf-metadata", {
         ...entry.captured,
         year: 2024,
@@ -52,5 +57,5 @@ test("known arXiv papers rank first among the accepted results for their capture
   } finally {
     publisher.searchedEntries = undefined;
   }
-  expect(missed.length / discoveryCorpus.length, missed.join("\n")).toBeLessThanOrEqual(0.05);
+  expect(missed.length / searched.length, missed.join("\n")).toBeLessThanOrEqual(0.05);
 }, 120_000);
