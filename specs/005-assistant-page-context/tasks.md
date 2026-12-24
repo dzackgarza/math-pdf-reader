@@ -40,3 +40,12 @@ Order: T106 before T107 to T110; T107 before T108.
 
 Order: T100 before T101; T101 before T103; T102 before T104. Each red test is
 committed before its implementation.
+
+## The life of the assistant process (revision 2026-12-24)
+
+- [x] T111 [US3] Red test in `tests/server-ai.test.ts` for User Story 3, scenario 4,
+  and a case for scenario 5 (FR-023).
+- [x] T112 [US3] Create the assistant process from a thread that the app keeps, in
+  `server/src/ai.rs` (FR-023).
+
+Order: T111 before T112.

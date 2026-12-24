@@ -1266,6 +1266,21 @@ test("a turn that gives no answer is reported with the result that the assistant
   }
 }, 30_000);
 
+test("the assistant ends when the app ends", async () => {
+  const { assistantRequest, stop } = await loopbackChat(() => completion("The answer."));
+  const status = () =>
+    assistantRequest("/api/info").then(
+      (response) => response.status,
+      () => "no response",
+    );
+  try {
+    expect(await status()).toBe(200);
+  } finally {
+    await stop();
+  }
+  while ((await status()) !== "no response") await Bun.sleep(50);
+}, 30_000);
+
 test("the assistant finishes a turn that continues for longer than 10 seconds after the app published an extraction", async () => {
   const gate = join(mkdtempSync(join(tmpdir(), "pdf-bucket-gate-")), "gate");
   const { app, turn, stop } = await loopbackChat(

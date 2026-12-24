@@ -1,6 +1,7 @@
 use std::collections::BTreeMap;
 use std::path::{Path as FsPath, PathBuf};
 use std::process::Stdio;
+use std::sync::mpsc;
 use std::time::Duration;
 
 use axum::extract::{Path, State};
@@ -14,7 +15,7 @@ use reqwest::Client;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use tokio::process::{Child, Command};
-use tokio::sync::Mutex;
+use tokio::sync::{oneshot, Mutex};
 
 use crate::app::origin;
 use crate::config::{BucketConfig, ProcessEnv, URI_COMPONENT};
@@ -72,8 +73,32 @@ pub struct Ai {
     process_env: ProcessEnv,
     data_root: PathBuf,
     http: Client,
-    started: Mutex<Option<(Child, String)>>,
+    started: Mutex<Option<Assistant>>,
     pub(crate) chats: Mutex<()>,
+}
+
+struct Assistant {
+    process: Child,
+    bucket_origin: String,
+    _creating_thread: mpsc::Sender<()>,
+}
+
+async fn spawn_from_kept_thread(
+    mut command: Command,
+) -> std::io::Result<(Child, mpsc::Sender<()>)> {
+    let runtime = tokio::runtime::Handle::current();
+    let (report, spawned) = oneshot::channel();
+    let (keep, released) = mpsc::channel();
+    std::thread::Builder::new()
+        .name("assistant".to_string())
+        .spawn(move || {
+            let _entered = runtime.enter();
+            if report.send(command.spawn()).is_ok() {
+                let _ = released.recv();
+            }
+        })?;
+    let process = spawned.await.map_err(std::io::Error::other)??;
+    Ok((process, keep))
 }
 
 fn apply_process_env(command: &mut Command, process_env: &ProcessEnv) {
@@ -255,7 +280,12 @@ impl Ai {
         Ok(())
     }
 
-    fn spawn(&self, password: &str, log: std::fs::File) -> AppResult<Child> {
+    async fn spawn(
+        &self,
+        password: &str,
+        log: std::fs::File,
+        bucket_origin: &str,
+    ) -> AppResult<Assistant> {
         let base = self.opencode_dir();
         let path = match self.process_env.get("PATH") {
             Some(Some(path)) => path.clone(),
@@ -285,10 +315,16 @@ impl Ai {
             .stderr(Stdio::from(log))
             .process_group(0)
             .kill_on_drop(true);
-        command.spawn().map_err(|error| {
-            unavailable(format!(
-                "cannot start the assistant through setpriv: {error}"
-            ))
+        let (process, creating_thread) =
+            spawn_from_kept_thread(command).await.map_err(|error| {
+                unavailable(format!(
+                    "cannot start the assistant through setpriv: {error}"
+                ))
+            })?;
+        Ok(Assistant {
+            process,
+            bucket_origin: bucket_origin.to_string(),
+            _creating_thread: creating_thread,
         })
     }
 
@@ -296,7 +332,9 @@ impl Ai {
         let password = self.password().await?;
         let mut started = self.started.lock().await;
         let current = match started.as_mut() {
-            Some((child, origin)) => child.try_wait()?.is_none() && origin == bucket_origin,
+            Some(assistant) => {
+                assistant.process.try_wait()?.is_none() && assistant.bucket_origin == bucket_origin
+            }
             None => false,
         };
         if current && self.answers(&password).await {
@@ -314,10 +352,10 @@ impl Ai {
         .await?;
         self.link_logins().await?;
         let log = std::fs::File::create(self.root.join("opencode.log"))?;
-        let mut child = self.spawn(&password, log)?;
+        let mut assistant = self.spawn(&password, log, bucket_origin).await?;
         let deadline = tokio::time::Instant::now() + self.startup;
         while !self.answers(&password).await {
-            if let Some(status) = child.try_wait()? {
+            if let Some(status) = assistant.process.try_wait()? {
                 let log = tokio::fs::read_to_string(self.root.join("opencode.log")).await?;
                 return Err(unavailable(format!(
                     "{} (ai.binary in pdf-bucket.config.json) exited ({status}) before it \
@@ -336,7 +374,7 @@ impl Ai {
             }
             tokio::time::sleep(STARTUP_POLL).await;
         }
-        *started = Some((child, bucket_origin.to_string()));
+        *started = Some(assistant);
         Ok(password)
     }
 

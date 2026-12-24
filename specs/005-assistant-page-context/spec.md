@@ -76,6 +76,10 @@ extraction.
    **Then** no extraction-specific error or placeholder source is created.
 3. **Given** unavailable paper context or an assistant execution failure, **When**
    the request is made, **Then** no success-shaped answer is returned.
+4. **Given** a turn that continues for longer than 10 seconds, **When** the app
+   publishes an extraction during the turn, **Then** the turn gives its answer (FR-023).
+5. **Given** a running assistant, **When** the app ends or is killed, **Then** the
+   assistant process ends (FR-023).
 
 ### User Story 4 - Read an extraction page by page (Priority: P1)
 
@@ -256,6 +260,12 @@ the written Markdown.
   Mistral OCR for the image data. An image that the result names without a file, or with
   an empty one, fails the extraction as in FR-021. Two MinerU chunks with different
   images of one name fail the extraction.
+- **FR-023**: The assistant process MUST run until the app ends or replaces it, and MUST
+  end when the app ends, also when the app is killed. The app starts the process with the
+  parent-death signal, which Linux sends when the thread that created the process ends
+  (prctl(2), `PR_SET_PDEATHSIG`). The app MUST therefore create the process from a
+  thread that it keeps for as long as it holds the process, not from a thread of the
+  async runtime, which can end while the app runs.
 
 ### Key Entities
 - **Assistant Session**: User question, original PDF, optional extraction, and

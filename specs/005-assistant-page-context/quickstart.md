@@ -33,3 +33,6 @@ CI runs the server cases and `just test-assistant-live` through `just test-ci`.
    when the text of the paper holds a line in the form of an anchor, the refusal of a
    result that lacks a page, a content block or a named image, and the image files that
    the Markdown names.
+7. `tests/server-ai.test.ts` checks the life of the assistant process (FR-023):
+   `the assistant finishes a turn that continues for longer than 10 seconds after the app published an extraction`
+   and `the assistant ends when the app ends`.

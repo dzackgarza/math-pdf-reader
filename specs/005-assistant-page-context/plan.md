@@ -64,3 +64,25 @@ keeps the text and the anchors as they are.
 - Tests: `tests/test_mineru_precise.py` and `tests/test_mistral_ocr.py` run each plugin
   against its stand-in API; the stand-ins return one result page for each submitted
   page. `tests/server-ai.test.ts` publishes a page index beside the Markdown.
+
+## The life of the assistant process (revision 2026-12-24)
+
+Linux ties the parent-death signal to the thread that created the process, not to the
+app: [prctl(2), `PR_SET_PDEATHSIG`](https://man7.org/linux/man-pages/man2/PR_SET_PDEATHSIG.2const.html).
+A thread of the async runtime can end while the app runs: `block_in_place` moves its
+worker to a different thread, and the first thread ends after 10 idle seconds. The app
+therefore creates the process from a thread of its own, which waits until the app
+releases the process (FR-023). [go-runc](https://github.com/containerd/go-runc/blob/main/monitor.go)
+does the same for its children, and
+[Go's documentation](https://github.com/golang/go/issues/27505) has the same warning.
+
+Rejected alternatives:
+
+- No parent-death signal: a killed app leaves the assistant running on its port.
+- No `block_in_place`: the transactional store uses it, and a later use brings the
+  defect back.
+- A longer keep-alive of idle threads: it only moves the time of the signal.
+- A new start of the assistant after its end: the turn in progress is lost.
+
+`tests/server-ai.test.ts` covers both halves of FR-023: a turn of 18 seconds in which an
+extraction is published, and the end of the assistant with the app.
