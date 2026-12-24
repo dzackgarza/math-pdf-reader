@@ -251,10 +251,7 @@ export const SendStepSchema = z
   );
 
 export const SendMethodSchema = z
-  .enum([
-    ...ImportMethodSchema.options,
-    "standalone_attachment",
-  ])
+  .enum([...ImportMethodSchema.options, "standalone_attachment"])
   .describe(
     "How a send made its Zotero item: by one of the write API's methods, or as a standalone attachment (Send PDF Only), the PDF with no parent item, which owes only the `pdf` step.",
   );
@@ -502,9 +499,7 @@ export const LibraryPayloadSchema = z
     savedSearches: z.array(SavedSearchSchema),
     activity: z.array(ActivitySchema),
     preferences: PreferencesSchema,
-    unreadable: z.array(
-      z.strictObject({ file: NonEmptySchema, message: NonEmptySchema }),
-    ),
+    unreadable: z.array(z.strictObject({ file: NonEmptySchema, message: NonEmptySchema })),
   })
   .describe(
     "The library. `unreadable` names the files `<key>.pdf` in the root that the store cannot read (torn, foreign, without the bucket's provenance); the library lists every other item.",
