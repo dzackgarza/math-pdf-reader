@@ -487,7 +487,9 @@ export async function bucket(
 export async function waitForFile(path: string) {
   const deadline = Date.now() + 20_000;
   while (!existsSync(path)) {
-    if (Date.now() > deadline) throw new Error(`promotion did not reach ${path}`);
+    if (Date.now() > deadline) {
+      throw new Error(`promotion did not reach ${path}`);
+    }
     await Bun.sleep(10);
   }
 }
@@ -509,7 +511,9 @@ export async function discoveredCandidate(
     await (await request("POST", `/api/items/${key}/arxiv`)).json(),
   );
   const candidate = search.matches[0];
-  if (candidate === undefined) throw new Error("the fixture candidate did not match");
+  if (candidate === undefined) {
+    throw new Error("the fixture candidate did not match");
+  }
   return candidate;
 }
 

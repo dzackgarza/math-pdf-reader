@@ -42,10 +42,7 @@ test("Send PDF Only refuses an item with notes or Markdown, which a standalone P
       note: "Lemma 2 needs the sign convention of section 1.",
     }),
   });
-  writeFileSync(
-    join(bucket.root, "lattices", "lattices.md"),
-    "# Lattices and Quadratic Forms\n",
-  );
+  writeFileSync(join(bucket.root, "lattices", "lattices.md"), "# Lattices and Quadratic Forms\n");
   const before = await localPaper(bucket, "lattices");
 
   const response = await bucket.request("/api/items/lattices/zotero/pdf-only", {
@@ -81,10 +78,7 @@ test("a standalone PDF in Zotero owes nothing more, and every send of it is refu
   const bucket = await emptyBucket();
   await capture(bucket, "lattices");
   recordZotero(bucket.root, "lattices", STANDALONE);
-  writeFileSync(
-    join(bucket.root, "lattices", "lattices.md"),
-    "# Lattices and Quadratic Forms\n",
-  );
+  writeFileSync(join(bucket.root, "lattices", "lattices.md"), "# Lattices and Quadratic Forms\n");
 
   expect((await libraryItem(bucket, "lattices"))?.zotero).toEqual({
     status: "sent",

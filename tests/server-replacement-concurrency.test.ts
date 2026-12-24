@@ -58,10 +58,7 @@ test("simultaneous promotions from separate server processes reuse one preferred
       ArxivPromotionResponseSchema.parse(await other.json()),
     ];
     expect(results[0]?.key).toBe(results[1]?.key);
-    expect(results.map((result) => result.existing).sort()).toEqual([
-      false,
-      true,
-    ]);
+    expect(results.map((result) => result.existing).sort()).toEqual([false, true]);
     expect((await library()).items).toHaveLength(1);
   } finally {
     await second.stop();
@@ -84,12 +81,9 @@ test.each(["BEFORE", "AFTER"] as const)(
       },
     };
     const gate = join(mkdtempSync(join(tmpdir(), "pdf-bucket-gate-")), "gate");
-    const { root, request, capture } = await bucket(
-      null,
-      localArxiv,
-      EXTRACTIONS_MANIFEST,
-      { [`PDF_BUCKET_TEST_PROMOTION_${phase}`]: gate },
-    );
+    const { root, request, capture } = await bucket(null, localArxiv, EXTRACTIONS_MANIFEST, {
+      [`PDF_BUCKET_TEST_PROMOTION_${phase}`]: gate,
+    });
     await capture(lectureNotes, "versions", at("/notes/versions.pdf"));
     const candidate = await discoveredCandidate(root, "versions", request);
     const answered = async () => {
@@ -102,16 +96,11 @@ test.each(["BEFORE", "AFTER"] as const)(
       return {
         bytes: Buffer.from(await response.arrayBuffer()),
         tag: response.headers.get("etag"),
-        pdfUrl: JSON.parse(Buffer.from(edition, "base64url").toString("utf8"))
-          .pdf_url,
+        pdfUrl: JSON.parse(Buffer.from(edition, "base64url").toString("utf8")).pdf_url,
       };
     };
     const old = await answered();
-    const promotion = request(
-      "POST",
-      "/api/items/versions/arxiv/promote",
-      candidate,
-    );
+    const promotion = request("POST", "/api/items/versions/arxiv/promote", candidate);
     await waitForFile(`${gate}.ready`);
     const during = await answered();
     writeFileSync(`${gate}.release`, "release");
@@ -123,9 +112,7 @@ test.each(["BEFORE", "AFTER"] as const)(
     expect(replaced.tag).not.toBe(old.tag);
     expect(during).toEqual(phase === "BEFORE" ? old : replaced);
     expect(during.bytes).toEqual(
-      phase === "BEFORE"
-        ? old.bytes
-        : readFileSync(join(root, "versions", "versions.pdf")),
+      phase === "BEFORE" ? old.bytes : readFileSync(join(root, "versions", "versions.pdf")),
     );
   },
 );
@@ -144,35 +131,18 @@ test("library reads during promotion see only complete representations", async (
     },
   };
   const gate = join(mkdtempSync(join(tmpdir(), "pdf-bucket-gate-")), "before");
-  const { root, request, capture, library } = await bucket(
-    null,
-    localArxiv,
-    EXTRACTIONS_MANIFEST,
-    { PDF_BUCKET_TEST_PROMOTION_BEFORE: gate },
-  );
-  await capture(
-    lectureNotes,
-    "concurrent-reader",
-    at("/notes/concurrent-reader.pdf"),
-  );
-  const candidate = await discoveredCandidate(
-    root,
-    "concurrent-reader",
-    request,
-  );
-  const promotion = request(
-    "POST",
-    "/api/items/concurrent-reader/arxiv/promote",
-    candidate,
-  );
+  const { root, request, capture, library } = await bucket(null, localArxiv, EXTRACTIONS_MANIFEST, {
+    PDF_BUCKET_TEST_PROMOTION_BEFORE: gate,
+  });
+  await capture(lectureNotes, "concurrent-reader", at("/notes/concurrent-reader.pdf"));
+  const candidate = await discoveredCandidate(root, "concurrent-reader", request);
+  const promotion = request("POST", "/api/items/concurrent-reader/arxiv/promote", candidate);
   await waitForFile(`${gate}.ready`);
   const during = await library();
   expect(during.items.map((item) => item.id)).toEqual(["concurrent-reader"]);
   expect(during.items[0]?.sourceLineage).toBeUndefined();
   writeFileSync(`${gate}.release`, "release");
-  const promoted = ArxivPromotionResponseSchema.parse(
-    await (await promotion).json(),
-  );
+  const promoted = ArxivPromotionResponseSchema.parse(await (await promotion).json());
   const after = await library();
   expect(after.items.map((item) => item.id)).toEqual(["concurrent-reader"]);
   expect(promoted.key).toBe("concurrent-reader");

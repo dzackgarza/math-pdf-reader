@@ -34,8 +34,20 @@ function mineruAnswer(folder: string, firstPage: number, pages: number): Uint8Ar
   writeFileSync(
     join(answer, "content_list.json"),
     JSON.stringify([
-      ...numbers.map((index) => ({ type: "text", text: `Lecture ${firstPage + index}: $x^2$.`, bbox: [1, 2, 3, 4], page_idx: index })),
-      { type: "image", img_path: figure, content: "", image_caption: [], image_footnote: [], page_idx: pages - 1 },
+      ...numbers.map((index) => ({
+        type: "text",
+        text: `Lecture ${firstPage + index}: $x^2$.`,
+        bbox: [1, 2, 3, 4],
+        page_idx: index,
+      })),
+      {
+        type: "image",
+        img_path: figure,
+        content: "",
+        image_caption: [],
+        image_footnote: [],
+        page_idx: pages - 1,
+      },
     ]),
   );
   writeFileSync(
@@ -45,29 +57,67 @@ function mineruAnswer(folder: string, firstPage: number, pages: number): Uint8Ar
       pdf_info: numbers.map((index) => ({
         page_idx: index,
         page_size: [612, 792],
-        para_blocks: index === pages - 1 ? [{ type: "text" }, { type: "image" }] : [{ type: "text" }],
+        para_blocks:
+          index === pages - 1 ? [{ type: "text" }, { type: "image" }] : [{ type: "text" }],
       })),
     }),
   );
   writeFileSync(join(answer, "full.md"), "Lectures.");
   const archive = `${answer}.zip`;
-  const zipped = Bun.spawnSync(["python3", "-m", "zipfile", "-c", archive, ...readdirSync(answer).map((name) => join(answer, name))]);
-  if (zipped.exitCode !== 0) throw new Error(zipped.stderr.toString());
+  const zipped = Bun.spawnSync([
+    "python3",
+    "-m",
+    "zipfile",
+    "-c",
+    archive,
+    ...readdirSync(answer).map((name) => join(answer, name)),
+  ]);
+  if (zipped.exitCode !== 0) {
+    throw new Error(zipped.stderr.toString());
+  }
   return new Uint8Array(readFileSync(archive));
 }
 
 test("a malformed arXiv source is a visible failure that starts no OCR and keeps the last complete source", async () => {
-  const complete = gzipSync(Buffer.from("\\documentclass{article}\\begin{document}Complete source.\\end{document}"));
+  const complete = gzipSync(
+    Buffer.from("\\documentclass{article}\\begin{document}Complete source.\\end{document}"),
+  );
   const webPage = gzipSync(Buffer.from("<html><body>Try again later.</body></html>"));
   let published = webPage;
-  const publisher = Bun.serve({ hostname: "127.0.0.1", port: 0, fetch: () => new Response(new Uint8Array(published)) });
+  const publisher = Bun.serve({
+    hostname: "127.0.0.1",
+    port: 0,
+    fetch: () => new Response(new Uint8Array(published)),
+  });
   const root = mkdtempSync(join(tmpdir(), "pdf-malformed-source-"));
-  const manifestPath = join(mkdtempSync(join(tmpdir(), "pdf-malformed-manifest-")), "extractions.json");
+  const manifestPath = join(
+    mkdtempSync(join(tmpdir(), "pdf-malformed-manifest-")),
+    "extractions.json",
+  );
   const pdf = { kind: "pdf", id: "pdf", label: "PDF", limits: [] };
-  writeFileSync(manifestPath, JSON.stringify({ plugins: [
-    { id: "source", name: "arXiv source", source_kind: "arxiv_latex", authoritative: true, command: ["pdfbucket-arxiv-source", "$pdf", "$output", publisher.url.origin], accepted_inputs: [{ ...pdf, limits: [{ kind: "source", value: "arxiv" }] }] },
-    { id: "ocr", name: "OCR", source_kind: "document_structure", authoritative: true, command: ["sh", EXTRACTOR, "markdown", "$pdf", "$output"], accepted_inputs: [pdf] },
-  ] }));
+  writeFileSync(
+    manifestPath,
+    JSON.stringify({
+      plugins: [
+        {
+          id: "source",
+          name: "arXiv source",
+          source_kind: "arxiv_latex",
+          authoritative: true,
+          command: ["pdfbucket-arxiv-source", "$pdf", "$output", publisher.url.origin],
+          accepted_inputs: [{ ...pdf, limits: [{ kind: "source", value: "arxiv" }] }],
+        },
+        {
+          id: "ocr",
+          name: "OCR",
+          source_kind: "document_structure",
+          authoritative: true,
+          command: ["sh", EXTRACTOR, "markdown", "$pdf", "$output"],
+          accepted_inputs: [pdf],
+        },
+      ],
+    }),
+  );
   const app = await serveBucket({
     root,
     zoteroUrl: closedPortUrl(),
@@ -77,7 +127,9 @@ test("a malformed arXiv source is a visible failure that starts no OCR and keeps
   const paper = async () => {
     const { items } = LibraryPayloadSchema.parse(await (await app.request("/api/library")).json());
     const found = items.find((item) => item.id === "paper");
-    if (found === undefined) throw new Error("the library lists no captured paper");
+    if (found === undefined) {
+      throw new Error("the library lists no captured paper");
+    }
     return found;
   };
   const extract = () => app.request("/api/items/paper/extractions/source", { method: "POST" });
@@ -91,7 +143,9 @@ test("a malformed arXiv source is a visible failure that starts no OCR and keeps
     form.set("title_hint", "Malformed source fixture");
     expect((await app.request("/capture-bytes", { method: "POST", body: form })).status).toBe(200);
     const deadline = Date.now() + 8000;
-    while (!(await paper()).enrichmentFailure && Date.now() < deadline) await Bun.sleep(50);
+    while ((await paper()).enrichmentFailure === undefined && Date.now() < deadline) {
+      await Bun.sleep(50);
+    }
     const refused = await paper();
     expect(refused.extraction.status).toBe("none");
     expect(refused.enrichmentFailure).toContain("arXiv");
@@ -102,10 +156,14 @@ test("a malformed arXiv source is a visible failure that starts no OCR and keeps
     published = webPage;
     expect((await extract()).status).toBe(502);
     expect(readFileSync(join(root, "paper", "paper.extraction/source.eprint"))).toEqual(complete);
-    expect(readFileSync(join(root, "paper", "paper.extraction/source/main.tex"), "utf8")).toContain("Complete source.");
+    expect(readFileSync(join(root, "paper", "paper.extraction/source/main.tex"), "utf8")).toContain(
+      "Complete source.",
+    );
     expect(existsSync(join(root, "paper", "paper.md"))).toBe(false);
     const served = await app.request("/pdf/paper.pdf");
-    expect(new Uint8Array(await served.arrayBuffer())).toEqual(new Uint8Array(readFileSync(join(root, "paper", "paper.pdf"))));
+    expect(new Uint8Array(await served.arrayBuffer())).toEqual(
+      new Uint8Array(readFileSync(join(root, "paper", "paper.pdf"))),
+    );
   } finally {
     await app.stop();
     publisher.stop(true);
@@ -114,9 +172,7 @@ test("a malformed arXiv source is a visible failure that starts no OCR and keeps
 
 test("the server stores the arXiv provider's source archive as authoritative", async () => {
   const source = gzipSync(
-    Buffer.from(
-      "\\documentclass{article}\\begin{document}Source fixture.\\end{document}",
-    ),
+    Buffer.from("\\documentclass{article}\\begin{document}Source fixture.\\end{document}"),
   );
   let published: Buffer | null = null;
   const publisher = Bun.serve({
@@ -144,12 +200,7 @@ test("the server stores the arXiv provider's source archive as authoritative", a
           name: "arXiv LaTeX source",
           source_kind: "arxiv_latex",
           authoritative: true,
-          command: [
-            "pdfbucket-arxiv-source",
-            "$pdf",
-            "$output",
-            publisher.url.origin,
-          ],
+          command: ["pdfbucket-arxiv-source", "$pdf", "$output", publisher.url.origin],
           accepted_inputs: [
             {
               kind: "pdf",
@@ -177,30 +228,25 @@ test("the server stores the arXiv provider's source archive as authoritative", a
     );
     form.set("pdf_url", "https://arxiv.org/pdf/2301.01234");
     form.set("title_hint", "Source fixture");
-    expect(
-      (await app.request("/capture-bytes", { method: "POST", body: form }))
-        .status,
-    ).toBe(200);
+    expect((await app.request("/capture-bytes", { method: "POST", body: form })).status).toBe(200);
     for (const invalid of [
       null,
       Buffer.from("%PDF-1.4 no source"),
       Buffer.from("malformed archive"),
     ]) {
       published = invalid;
-      const failed = await app.request(
-        "/api/items/source/extractions/arxiv-source",
-        { method: "POST" },
-      );
+      const failed = await app.request("/api/items/source/extractions/arxiv-source", {
+        method: "POST",
+      });
       expect(failed.status).toBe(502);
       expect(documentsIn(root)).toEqual(["source"]);
       expect((await app.request("/api/ai/text/source")).status).toBe(404);
       expect(existsSync(join(root, "source", "source.md"))).toBe(false);
     }
     published = source;
-    const response = await app.request(
-      "/api/items/source/extractions/arxiv-source",
-      { method: "POST" },
-    );
+    const response = await app.request("/api/items/source/extractions/arxiv-source", {
+      method: "POST",
+    });
     expect(response.status).toBe(200);
     const outcome = ExtractionOutcomeSchema.parse(await response.json());
     expect(outcome).toMatchObject({
@@ -209,18 +255,15 @@ test("the server stores the arXiv provider's source archive as authoritative", a
       authoritative: true,
     });
     published = Buffer.from("%PDF-1.4 source unavailable");
-    const incomplete = await app.request("/api/items/source/extractions/arxiv-source", { method: "POST" });
+    const incomplete = await app.request("/api/items/source/extractions/arxiv-source", {
+      method: "POST",
+    });
     expect(incomplete.status).toBe(502);
     expect(await incomplete.text()).toContain("only a PDF");
     expect(existsSync(join(root, "source", "source.md"))).toBe(false);
+    expect(readFileSync(join(root, "source", "source.extraction/source.eprint"))).toEqual(source);
     expect(
-      readFileSync(join(root, "source", "source.extraction/source.eprint")),
-    ).toEqual(source);
-    expect(
-      readFileSync(
-        join(root, "source", "source.extraction/source/main.tex"),
-        "utf8",
-      ),
+      readFileSync(join(root, "source", "source.extraction/source/main.tex"), "utf8"),
     ).toContain("Source fixture.");
     expect((await app.request("/api/ai/text/source")).status).toBe(404);
     const library = await (await app.request("/api/library")).json();
@@ -236,9 +279,7 @@ test("the server stores the arXiv provider's source archive as authoritative", a
 }, 30_000);
 
 test("an arXiv provider without source artifacts cannot create an authoritative result", async () => {
-  const { root, app } = await bucketWithExtractors([
-    { mode: "markdown", maxPages: 20 },
-  ]);
+  const { root, app } = await bucketWithExtractors([{ mode: "markdown", maxPages: 20 }]);
   const manifestPath = join(
     mkdtempSync(join(tmpdir(), "pdf-bucket-contract-")),
     "extractions.json",
@@ -253,9 +294,7 @@ test("an arXiv provider without source artifacts cannot create an authoritative 
           source_kind: "arxiv_latex",
           authoritative: true,
           command: ["sh", EXTRACTOR, "markdown", "$pdf", "$output"],
-          accepted_inputs: [
-            { kind: "pdf", id: "pdf", label: "PDF", limits: [] },
-          ],
+          accepted_inputs: [{ kind: "pdf", id: "pdf", label: "PDF", limits: [] }],
         },
       ],
     }),
@@ -266,14 +305,11 @@ test("an arXiv provider without source artifacts cannot create an authoritative 
     extractionsManifest: manifestPath,
   });
   try {
-    const response = await checked.request(
-      "/api/items/lattices/extractions/markdown",
-      { method: "POST" },
-    );
+    const response = await checked.request("/api/items/lattices/extractions/markdown", {
+      method: "POST",
+    });
     expect(response.status).toBe(502);
-    expect(ApiErrorSchema.parse(await response.json()).error.kind).toBe(
-      "plugin_contract_broken",
-    );
+    expect(ApiErrorSchema.parse(await response.json()).error.kind).toBe("plugin_contract_broken");
     expect(documentsIn(root)).toEqual(["lattices"]);
   } finally {
     await checked.stop();
@@ -325,10 +361,7 @@ test("the server runs the Mistral OCR provider against a local OCR service", asy
       if (request.method === "DELETE" && path === "/v1/files/file-1") {
         return Response.json({ id: "file-1", object: "file", deleted: true });
       }
-      return Response.json(
-        { error: `unexpected ${request.method} ${path}` },
-        { status: 404 },
-      );
+      return Response.json({ error: `unexpected ${request.method} ${path}` }, { status: 404 });
     },
   });
   const root = mkdtempSync(join(tmpdir(), "pdf-bucket-ocr-"));
@@ -345,15 +378,8 @@ test("the server runs the Mistral OCR provider against a local OCR service", asy
           name: "Mistral OCR",
           source_kind: "ocr",
           authoritative: true,
-          command: [
-            "pdfbucket-mistral-ocr",
-            "$pdf",
-            "$output",
-            service.url.origin,
-          ],
-          accepted_inputs: [
-            { kind: "pdf", id: "pdf", label: "PDF", limits: [] },
-          ],
+          command: ["pdfbucket-mistral-ocr", "$pdf", "$output", service.url.origin],
+          accepted_inputs: [{ kind: "pdf", id: "pdf", label: "PDF", limits: [] }],
         },
       ],
     }),
@@ -371,19 +397,16 @@ test("the server runs the Mistral OCR provider against a local OCR service", asy
     env: { MISTRAL_API_KEY: "fixture-key" },
   });
   try {
-    const response = await app.request(
-      "/api/items/ocr/extractions/mistral-ocr",
-      { method: "POST" },
-    );
+    const response = await app.request("/api/items/ocr/extractions/mistral-ocr", {
+      method: "POST",
+    });
     expect(response.status).toBe(200);
     expect(ExtractionOutcomeSchema.parse(await response.json())).toMatchObject({
       status: "succeeded",
       source_kind: "ocr",
       authoritative: true,
     });
-    expect(readFileSync(join(root, "ocr", "ocr.md"), "utf8")).toContain(
-      "Structured mathematics.",
-    );
+    expect(readFileSync(join(root, "ocr", "ocr.md"), "utf8")).toContain("Structured mathematics.");
     expect(calls).toEqual([
       "POST /v1/files",
       "GET /v1/files/file-1/url",
@@ -407,7 +430,9 @@ test("the server extracts long PDFs in chunks with the shipped providers", async
     longNotes,
     book,
   ]);
-  if (repeated.exitCode !== 0) throw new Error(repeated.stderr.toString());
+  if (repeated.exitCode !== 0) {
+    throw new Error(repeated.stderr.toString());
+  }
 
   const batches: string[] = [];
   const ocrRequests: string[] = [];
@@ -422,12 +447,18 @@ test("the server extracts long PDFs in chunks with the shipped providers", async
       const url = new URL(request.url);
       const envelope = (data: object) => Response.json({ code: 0, msg: "ok", data });
       const batch = url.pathname.split("/").at(-1) ?? "";
-      const [first, last] = (batches[Number(batch.replace("batch-", ""))] ?? "0-0").split("-").map(Number);
+      const [first, last] = (batches[Number(batch.replace("batch-", ""))] ?? "0-0")
+        .split("-")
+        .map(Number);
       if (request.method === "POST" && url.pathname === "/api/v4/file-urls/batch") {
         if (request.headers.get("authorization") !== "Bearer fixture-token") {
-          return Response.json({ msgCode: "A0202", msg: "user authenticate failed" }, { status: 401 });
+          return Response.json(
+            { msgCode: "A0202", msg: "user authenticate failed" },
+            { status: 401 },
+          );
         }
-        const pages = (await request.json()).files[0].data_id.split("-pages-")[1];
+        const submitted = (await request.json()) as { files: [{ data_id: string }] };
+        const pages = submitted.files[0].data_id.split("-pages-")[1] as string;
         const id = `batch-${batches.push(pages) - 1}`;
         if (failNextBatchOf === pages) {
           failNextBatchOf = null;
@@ -445,12 +476,25 @@ test("the server extracts long PDFs in chunks with the shipped providers", async
           : { state: "done", full_zip_url: `${url.origin}/zip/${batch}` };
         return envelope({ batch_id: batch, extract_result: [result] });
       }
-      if (url.pathname.startsWith("/zip/")) return new Response(mineruAnswer(folder, first, last - first + 1));
+      if (url.pathname.startsWith("/zip/")) {
+        return new Response(mineruAnswer(folder, first, last - first + 1));
+      }
       if (request.method === "POST" && url.pathname === "/v1/files") {
         const file = (await request.formData()).get("file");
-        if (!(file instanceof File)) return new Response("no file", { status: 400 });
+        if (!(file instanceof File)) {
+          return new Response("no file", { status: 400 });
+        }
         const id = file.name.replace("pages-", "").replace(".pdf", "");
-        return Response.json({ id, object: "file", bytes: file.size, created_at: 0, filename: file.name, purpose: "ocr", sample_type: "pretrain", source: "upload" });
+        return Response.json({
+          id,
+          object: "file",
+          bytes: file.size,
+          created_at: 0,
+          filename: file.name,
+          purpose: "ocr",
+          sample_type: "pretrain",
+          source: "upload",
+        });
       }
       if (request.method === "GET" && url.pathname.startsWith("/v1/files/")) {
         return Response.json({ url: `${url.origin}/signed/${url.pathname.split("/")[3]}` });
@@ -468,7 +512,12 @@ test("the server extracts long PDFs in chunks with the shipped providers", async
         const [start, stop] = pages.split("-").map(Number);
         return Response.json({
           model: "mistral-ocr-latest",
-          pages: Array.from({ length: stop - start + 1 }, (_, index) => ({ index, markdown: `Page ${start + index}: $y^2$.`, images: [], dimensions: null })),
+          pages: Array.from({ length: stop - start + 1 }, (_, index) => ({
+            index,
+            markdown: `Page ${start + index}: $y^2$.`,
+            images: [],
+            dimensions: null,
+          })),
           usage_info: { pages_processed: stop - start + 1 },
         });
       }
@@ -476,7 +525,9 @@ test("the server extracts long PDFs in chunks with the shipped providers", async
       return new Response("unexpected", { status: 404 });
     },
   });
-  const manifest = ExtractionManifestSchema.parse(JSON.parse(readFileSync(SHIPPED_EXTRACTIONS_MANIFEST, "utf8")));
+  const manifest = ExtractionManifestSchema.parse(
+    JSON.parse(readFileSync(SHIPPED_EXTRACTIONS_MANIFEST, "utf8")),
+  );
   const local = new Map([
     ["https://mineru.net/api/v4", `${service.url.origin}/api/v4`],
     ["https://api.mistral.ai", service.url.origin],
@@ -487,7 +538,10 @@ test("the server extracts long PDFs in chunks with the shipped providers", async
     JSON.stringify({
       plugins: manifest.plugins
         .filter((plugin) => ["mineru-precise", "mistral-ocr"].includes(plugin.id))
-        .map((plugin) => ({ ...plugin, command: plugin.command.map((part) => local.get(part) ?? part) })),
+        .map((plugin) => ({
+          ...plugin,
+          command: plugin.command.map((part) => local.get(part) ?? part),
+        })),
     }),
   );
   const root = join(folder, "root");
@@ -497,13 +551,25 @@ test("the server extracts long PDFs in chunks with the shipped providers", async
     { key: "book", bytes: readFileSync(book) },
   ];
   for (const { key, bytes } of papers) {
-    await captureBytes(root, { bytes, filename: `${key}.pdf`, pdfUrl: `https://example.org/${key}.pdf`, titleHint: key });
+    await captureBytes(root, {
+      bytes,
+      filename: `${key}.pdf`,
+      pdfUrl: `https://example.org/${key}.pdf`,
+      titleHint: key,
+    });
   }
   const environment = { XDG_CACHE_HOME: join(folder, "cache"), MISTRAL_API_KEY: "fixture-key" };
   const served = (token: string) =>
-    serveBucket({ root, zoteroUrl: closedPortUrl(), extractionsManifest: manifestPath, env: { ...environment, MINERU_API_TOKEN: token } });
+    serveBucket({
+      root,
+      zoteroUrl: closedPortUrl(),
+      extractionsManifest: manifestPath,
+      env: { ...environment, MINERU_API_TOKEN: token },
+    });
   const run = async (app: Awaited<ReturnType<typeof served>>, key: string, plugin: string) => {
-    const response = await app.request(`/api/items/${key}/extractions/${plugin}`, { method: "POST" });
+    const response = await app.request(`/api/items/${key}/extractions/${plugin}`, {
+      method: "POST",
+    });
     return ExtractionOutcomeSchema.parse(await response.json());
   };
   const published = (key: string) => {
@@ -511,7 +577,13 @@ test("the server extracts long PDFs in chunks with the shipped providers", async
     const index: { page: number; first_line: number; last_line: number }[] = JSON.parse(
       readFileSync(join(root, key, `${key}.extraction`, "pages.json"), "utf8"),
     );
-    return index.map(({ page, first_line, last_line }) => ({ page, text: lines.slice(first_line - 1, last_line).join("\n").trimEnd() }));
+    return index.map(({ page, first_line, last_line }) => ({
+      page,
+      text: lines
+        .slice(first_line - 1, last_line)
+        .join("\n")
+        .trimEnd(),
+    }));
   };
 
   try {
@@ -519,7 +591,9 @@ test("the server extracts long PDFs in chunks with the shipped providers", async
     try {
       const outcome = await run(refused, "long-notes", "mineru-precise");
       expect(outcome).toMatchObject({ status: "failed" });
-      if (outcome.status !== "failed") throw new Error(outcome.status);
+      if (outcome.status !== "failed") {
+        throw new Error(outcome.status);
+      }
       expect(outcome.stderr).toContain("pages 1-200: HTTP 401 from 127.0.0.1");
       expect(outcome.stderr).toContain("(authentication failure)");
       expect(outcome.stderr).not.toContain("Traceback");
@@ -533,32 +607,46 @@ test("the server extracts long PDFs in chunks with the shipped providers", async
     try {
       expect(await run(app, "long-notes", "mineru-precise")).toMatchObject({
         status: "failed",
-        stderr: "1 of 2 chunks failed; a rerun extracts only the rest\npages 201-210: MinerU task failed: file parsing failed\n",
+        stderr:
+          "1 of 2 chunks failed; a rerun extracts only the rest\npages 201-210: MinerU task failed: file parsing failed\n",
       });
       expect(await run(app, "long-notes", "mineru-precise")).toMatchObject({ status: "succeeded" });
       expect(batches).toEqual(["0001-0200", "0201-0210", "0201-0210"]);
       const notes = published("long-notes");
-      expect(notes.map(({ page }) => page)).toEqual(Array.from({ length: 210 }, (_, index) => index + 1));
+      expect(notes.map(({ page }) => page)).toEqual(
+        Array.from({ length: 210 }, (_, index) => index + 1),
+      );
       expect(notes[200]?.text).toBe("<!-- page 201 -->\n\nLecture 201: $x^2$.");
       const artifacts = join(root, "long-notes", "long-notes.extraction");
-      const blocks: { page_idx: number; bbox?: number[] }[] = JSON.parse(readFileSync(join(artifacts, "content_list.json"), "utf8"));
+      const blocks: { page_idx: number; bbox?: number[] }[] = JSON.parse(
+        readFileSync(join(artifacts, "content_list.json"), "utf8"),
+      );
       expect(new Set(blocks.map((block) => block.page_idx)).size).toBe(210);
       expect(blocks[0]?.bbox).toEqual([1, 2, 3, 4]);
-      const layout: { _backend: string; pdf_info: { page_idx: number; page_size: number[] }[] } = JSON.parse(
-        readFileSync(join(artifacts, "layout.json"), "utf8"),
-      );
+      const layout: { _backend: string; pdf_info: { page_idx: number; page_size: number[] }[] } =
+        JSON.parse(readFileSync(join(artifacts, "layout.json"), "utf8"));
       expect(layout._backend).toBe("vlm");
       expect(layout.pdf_info.at(-1)).toMatchObject({ page_idx: 209, page_size: [612, 792] });
-      expect(readdirSync(join(artifacts, "images")).sort()).toEqual(["figure-1.jpg", "figure-201.jpg"]);
+      expect(readdirSync(join(artifacts, "images")).sort()).toEqual([
+        "figure-1.jpg",
+        "figure-201.jpg",
+      ]);
 
       const failed = await run(app, "book", "mistral-ocr");
       expect(failed).toMatchObject({ status: "failed" });
-      if (failed.status !== "failed") throw new Error(failed.status);
-      expect(failed.stderr).toStartWith("1 of 2 chunks failed; a rerun extracts only the rest\npages 1001-1050: HTTP 400 from 127.0.0.1");
+      if (failed.status !== "failed") {
+        throw new Error(failed.status);
+      }
+      expect(failed.stderr).toStartWith(
+        "1 of 2 chunks failed; a rerun extracts only the rest\npages 1001-1050: HTTP 400 from 127.0.0.1",
+      );
       expect(await run(app, "book", "mistral-ocr")).toMatchObject({ status: "succeeded" });
       expect(ocrRequests).toEqual(["0001-1000", "1001-1050", "1001-1050"]);
       expect(published("book")).toEqual(
-        Array.from({ length: 1050 }, (_, index) => ({ page: index + 1, text: `<!-- page ${index + 1} -->\n\nPage ${index + 1}: $y^2$.` })),
+        Array.from({ length: 1050 }, (_, index) => ({
+          page: index + 1,
+          text: `<!-- page ${index + 1} -->\n\nPage ${index + 1}: $y^2$.`,
+        })),
       );
       expect(unexpected).toEqual([]);
     } finally {

@@ -33,37 +33,15 @@ test("promotion lineage is recoverable from the preferred PDF without the filing
     },
   };
   const { root, request, capture, item } = await bucket(null, localArxiv);
-  await capture(
-    lectureNotes,
-    "lineage-original",
-    at("/notes/lineage-original.pdf"),
-  );
-  const candidate = await discoveredCandidate(
-    root,
-    "lineage-original",
-    request,
-  );
-  const response = await request(
-    "POST",
-    "/api/items/lineage-original/arxiv/promote",
-    candidate,
-  );
+  await capture(lectureNotes, "lineage-original", at("/notes/lineage-original.pdf"));
+  const candidate = await discoveredCandidate(root, "lineage-original", request);
+  const response = await request("POST", "/api/items/lineage-original/arxiv/promote", candidate);
   const promoted = ArxivPromotionResponseSchema.parse(await response.json());
   onRecords(root, (records) => records.run("DELETE FROM filings"));
-  expect((await item("lineage-original")).sourceLineage).toEqual(
-    promoted.sourceLineage,
-  );
-  expect((await item(promoted.key)).sourceLineage).toEqual(
-    promoted.sourceLineage,
-  );
+  expect((await item("lineage-original")).sourceLineage).toEqual(promoted.sourceLineage);
+  expect((await item(promoted.key)).sourceLineage).toEqual(promoted.sourceLineage);
   const repeated = ArxivPromotionResponseSchema.parse(
-    await (
-      await request(
-        "POST",
-        "/api/items/lineage-original/arxiv/promote",
-        candidate,
-      )
-    ).json(),
+    await (await request("POST", "/api/items/lineage-original/arxiv/promote", candidate)).json(),
   );
   expect(repeated).toMatchObject({ existing: true, key: promoted.key });
 });
@@ -85,17 +63,14 @@ test("saving a preferred PDF preserves its source lineage when the editor omits 
   await capture(lectureNotes, "save-original", at("/notes/save-original.pdf"));
   const candidate = await discoveredCandidate(root, "save-original", request);
   const promoted = ArxivPromotionResponseSchema.parse(
-    await (
-      await request("POST", "/api/items/save-original/arxiv/promote", candidate)
-    ).json(),
+    await (await request("POST", "/api/items/save-original/arxiv/promote", candidate)).json(),
   );
   const pdf = await app.request(`/pdf/${promoted.key}.pdf`);
   const tag = pdf.headers.get("etag");
-  if (tag === null) throw new Error("the PDF has no entity tag");
-  const saved = join(
-    mkdtempSync(join(tmpdir(), "pdf-bucket-editor-")),
-    "saved.pdf",
-  );
+  if (tag === null) {
+    throw new Error("the PDF has no entity tag");
+  }
+  const saved = join(mkdtempSync(join(tmpdir(), "pdf-bucket-editor-")), "saved.pdf");
   const editor = Bun.spawn(
     [
       "uv",
@@ -110,19 +85,17 @@ test("saving a preferred PDF preserves its source lineage when the editor omits 
     { stderr: "pipe" },
   );
   const error = await new Response(editor.stderr).text();
-  if ((await editor.exited) !== 0) throw new Error(error);
+  if ((await editor.exited) !== 0) {
+    throw new Error(error);
+  }
   const response = await app.request(`/api/items/${promoted.key}/pdf`, {
     method: "PUT",
     headers: { "Content-Type": "application/pdf", "If-Match": tag },
     body: new Uint8Array(readFileSync(saved)),
   });
   expect(response.status).toBe(200);
-  expect((await item("save-original")).sourceLineage).toEqual(
-    promoted.sourceLineage,
-  );
-  expect((await item(promoted.key)).sourceLineage).toEqual(
-    promoted.sourceLineage,
-  );
+  expect((await item("save-original")).sourceLineage).toEqual(promoted.sourceLineage);
+  expect((await item(promoted.key)).sourceLineage).toEqual(promoted.sourceLineage);
 });
 
 test("a preferred PDF with inconsistent lineage is reported without hiding other papers", async () => {
@@ -140,19 +113,9 @@ test("a preferred PDF with inconsistent lineage is reported without hiding other
   };
   const { root, request, capture, library } = await bucket(null, localArxiv);
   await capture(lectureNotes, "readable-original", at("/notes/readable.pdf"));
-  const candidate = await discoveredCandidate(
-    root,
-    "readable-original",
-    request,
-  );
+  const candidate = await discoveredCandidate(root, "readable-original", request);
   const promoted = ArxivPromotionResponseSchema.parse(
-    await (
-      await request(
-        "POST",
-        "/api/items/readable-original/arxiv/promote",
-        candidate,
-      )
-    ).json(),
+    await (await request("POST", "/api/items/readable-original/arxiv/promote", candidate)).json(),
   );
   mkdirSync(join(root, "wrong-key"));
   renameSync(

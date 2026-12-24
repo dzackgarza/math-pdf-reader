@@ -45,7 +45,9 @@ test("known arXiv papers rank first among the accepted results for their capture
       expect(response.status).toBe(200);
       const result = ArxivSearchResponseSchema.parse(await response.json());
       const expected = entry.id.split("/abs/")[1]?.replace(/v\d+$/, "");
-      if (result.matches[0]?.id !== expected) missed.push(entry.captured.title);
+      if (result.matches[0]?.id !== expected) {
+        missed.push(entry.captured.title);
+      }
     }
   } finally {
     publisher.searchedEntries = undefined;

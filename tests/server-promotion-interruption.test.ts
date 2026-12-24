@@ -35,25 +35,17 @@ test.each(["BEFORE", "AFTER"] as const)(
         request_interval_seconds: 0,
       },
     };
-    const gate = join(
-      mkdtempSync(join(tmpdir(), "pdf-bucket-gate-")),
-      phase.toLowerCase(),
-    );
-    const { root, app, request, capture } = await bucket(
-      null,
-      localArxiv,
-      EXTRACTIONS_MANIFEST,
-      { [`PDF_BUCKET_TEST_PROMOTION_${phase}`]: gate },
-    );
+    const gate = join(mkdtempSync(join(tmpdir(), "pdf-bucket-gate-")), phase.toLowerCase());
+    const { root, app, request, capture } = await bucket(null, localArxiv, EXTRACTIONS_MANIFEST, {
+      [`PDF_BUCKET_TEST_PROMOTION_${phase}`]: gate,
+    });
     await capture(lectureNotes, "interrupted", at("/notes/interrupted.pdf"));
     const document = join(root, "interrupted");
     const candidate = await discoveredCandidate(root, "interrupted", request);
     const originalPdf = readFileSync(join(document, "interrupted.pdf"));
-    const promotion = request(
-      "POST",
-      "/api/items/interrupted/arxiv/promote",
-      candidate,
-    ).catch(() => undefined);
+    const promotion = request("POST", "/api/items/interrupted/arxiv/promote", candidate).catch(
+      () => undefined,
+    );
     await waitForFile(`${gate}.ready`);
     await app.stop();
     await promotion;
@@ -73,15 +65,11 @@ test.each(["BEFORE", "AFTER"] as const)(
       if (phase === "AFTER") {
         expect(current?.sourceLineage?.preferredKey).toBe("interrupted");
         expect(current?.provenance.pdf_url).toBe(candidate.pdfUrl);
-        expect(readFileSync(join(document, "interrupted.pdf"))).not.toEqual(
-          originalPdf,
-        );
+        expect(readFileSync(join(document, "interrupted.pdf"))).not.toEqual(originalPdf);
       } else {
         expect(current?.sourceLineage).toBeUndefined();
         expect(current?.provenance.pdf_url).toBe(at("/notes/interrupted.pdf"));
-        expect(readFileSync(join(document, "interrupted.pdf"))).toEqual(
-          originalPdf,
-        );
+        expect(readFileSync(join(document, "interrupted.pdf"))).toEqual(originalPdf);
       }
     } finally {
       await restarted.stop();

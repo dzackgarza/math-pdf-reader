@@ -83,10 +83,7 @@ test("an extraction made after the send is owed to Zotero, and a later send goes
   const bucket = await emptyBucket();
   await capture(bucket, "lattices");
   recordZotero(bucket.root, "lattices", SENT);
-  writeFileSync(
-    join(bucket.root, "lattices", "lattices.md"),
-    "# Lattices and Quadratic Forms\n",
-  );
+  writeFileSync(join(bucket.root, "lattices", "lattices.md"), "# Lattices and Quadratic Forms\n");
 
   expect((await libraryItem(bucket, "lattices"))?.zotero).toEqual({
     status: "sent",
@@ -178,10 +175,9 @@ test("capture, reading, annotation, extraction, filing, Retrieve Metadata and de
     body: annotated,
   });
   expect(saved.status).toBe(200);
-  const extracted = await bucket.request(
-    "/api/items/lattices/extractions/markdown",
-    { method: "POST" },
-  );
+  const extracted = await bucket.request("/api/items/lattices/extractions/markdown", {
+    method: "POST",
+  });
   expect(extracted.status).toBe(200);
   await filePaper(bucket, "lattices");
   expect(
@@ -204,11 +200,7 @@ test("capture, reading, annotation, extraction, filing, Retrieve Metadata and de
   expect(deleted.status).toBe(200);
 
   expect((await libraryItem(bucket, "lattices"))?.extraction.status).not.toBe("none");
-  expect(zotero.writes()).toEqual([
-    "resolve_url",
-    "resolve_url",
-    "resolve_url",
-  ]);
+  expect(zotero.writes()).toEqual(["resolve_url", "resolve_url", "resolve_url"]);
   expect(zotero.items.size).toBe(0);
   expect(zotero.standalone).toEqual([]);
 }, 30_000);

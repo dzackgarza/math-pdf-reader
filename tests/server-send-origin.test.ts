@@ -25,9 +25,7 @@ function requestAs(
         response.on("data", (chunk: string) => {
           body += chunk;
         });
-        response.on("end", () =>
-          resolve({ status: response.statusCode ?? 0, body }),
-        );
+        response.on("end", () => resolve({ status: response.statusCode ?? 0, body }));
       },
     );
     sent.on("error", reject);
@@ -67,33 +65,15 @@ test("a page on another host name bound to the bucket's address can neither read
 
   const read = await requestAs(bucket, rebound, "GET", "/api/library");
   const pdf = await requestAs(bucket, rebound, "GET", "/pdf/lattices.pdf");
-  const removal = await requestAs(
-    bucket,
-    rebound,
-    "DELETE",
-    "/api/items/lattices",
-  );
-  const own = await requestAs(
-    bucket,
-    `127.0.0.1:${port}`,
-    "GET",
-    "/api/library",
-  );
+  const removal = await requestAs(bucket, rebound, "DELETE", "/api/items/lattices");
+  const own = await requestAs(bucket, `127.0.0.1:${port}`, "GET", "/api/library");
 
-  expect(ApiErrorSchema.parse(JSON.parse(read.body)).error.kind).toBe(
-    "cross_origin_request",
+  expect(ApiErrorSchema.parse(JSON.parse(read.body)).error.kind).toBe("cross_origin_request");
+  expect(ApiErrorSchema.parse(JSON.parse(pdf.body)).error.kind).toBe("cross_origin_request");
+  expect(ApiErrorSchema.parse(JSON.parse(removal.body)).error.kind).toBe("cross_origin_request");
+  expect(LibraryPayloadSchema.parse(JSON.parse(own.body)).items.map((entry) => entry.id)).toContain(
+    "lattices",
   );
-  expect(ApiErrorSchema.parse(JSON.parse(pdf.body)).error.kind).toBe(
-    "cross_origin_request",
-  );
-  expect(ApiErrorSchema.parse(JSON.parse(removal.body)).error.kind).toBe(
-    "cross_origin_request",
-  );
-  expect(
-    LibraryPayloadSchema.parse(JSON.parse(own.body)).items.map(
-      (entry) => entry.id,
-    ),
-  ).toContain("lattices");
 });
 
 test("a JSON route refuses a body a form on another site can send", async () => {

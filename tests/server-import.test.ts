@@ -1,9 +1,6 @@
-// Import URL and Add Folder through the real server and store: a local publisher serves a
-// PDF, an abstract page naming its PDF with Highwire tags, and a page naming none.
-import { createHash } from "node:crypto";
-import { STORE_COMMAND } from "../src/contract/config";
-import { ReadOutcomeListSchema } from "../src/contract/store";
+
 import { afterAll, expect, setDefaultTimeout, test } from "bun:test";
+import { createHash } from "node:crypto";
 import {
   copyFileSync,
   mkdtempSync,
@@ -17,12 +14,14 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
+import { STORE_COMMAND } from "../src/contract/config";
 import {
   ApiErrorSchema,
   FolderImportResponseSchema,
   ImportUrlResponseSchema,
   LibraryPayloadSchema,
 } from "../src/contract/library";
+import { ReadOutcomeListSchema } from "../src/contract/store";
 import { closedPortUrl, EXTRACTIONS_MANIFEST, serveBucket } from "./bucket";
 
 setDefaultTimeout(30_000);
@@ -37,11 +36,8 @@ const html = (body: string) =>
   });
 const pdf = (bytes: Uint8Array<ArrayBuffer>) =>
   new Response(bytes, { headers: { "Content-Type": "application/pdf" } });
-// A PDF another bucket stored, passed on by a second site; set by the test that serves it.
 let passedOn: Uint8Array<ArrayBuffer> | undefined;
 
-// A download of /slow/streamed.pdf that has sent the first half of its PDF and waits for the
-// test to send the rest or to drop the connection.
 type Stalled = { finish(): void; cut(): void };
 const stalled: Stalled[] = [];
 const stalling = (bytes: Uint8Array<ArrayBuffer>) => {
@@ -110,7 +106,6 @@ async function bucket() {
   return { root, post, items, request: app.request };
 }
 
-// The files the bucket is writing in ROOT: staged bodies and outputs not yet in place.
 const staging = (root: string) => readdirSync(root).filter((name) => name.endsWith(".partial"));
 
 async function until(holds: () => boolean, what: string) {
@@ -154,9 +149,15 @@ test("Import URL stores a PDF URL and follows an abstract page's citation_pdf_ur
     const read = Bun.spawnSync([...STORE_COMMAND, "read", "--", path]);
     expect(read.exitCode).toBe(0);
     const [outcome] = ReadOutcomeListSchema.parse(JSON.parse(read.stdout.toString()));
-    expect(outcome).toMatchObject({ status: "read", record: { provenance: {
-      pdf_url: url, original_sha256: createHash("sha256").update(original).digest("hex"),
-    } } });
+    expect(outcome).toMatchObject({
+      status: "read",
+      record: {
+        provenance: {
+          pdf_url: url,
+          original_sha256: createHash("sha256").update(original).digest("hex"),
+        },
+      },
+    });
     const served = await request(`/pdf/${key}.pdf`);
     expect(served.status).toBe(200);
     expect(Buffer.from(await served.arrayBuffer()).equals(stored)).toBe(true);
@@ -217,8 +218,6 @@ test("Import URL of a PDF another bucket stored records this capture's provenanc
     pdf_url: at("/shared/passed-on.pdf"),
     title_hint: "passed-on.pdf",
   });
-  // The year, the abstract and the title's source are the other bucket's records. This bucket
-  // has none, so the title is the one in the PDF's standard metadata.
   expect(item).toMatchObject({
     title: "Problem Set on Quadratic Forms",
     titleSource: "pdf-metadata",
@@ -292,7 +291,6 @@ test("Add Folder stores every PDF in the folder with file URLs as provenance, on
     { file: "Lectures on Lattices.pdf", status: "existing", key: "Lectures on Lattices" },
     { file: "problem-set.pdf", status: "existing", key: "problem-set" },
   ]);
-  // A folder item's file URL is checked on disk: present, then gone.
   const verified = LibraryPayloadSchema.parse(
     await (await post("/api/items/problem-set/verify", {})).json(),
   ).items.find((item) => item.id === "problem-set");
@@ -320,7 +318,6 @@ test("Add Folder answers a failed check of the folder with the operating system'
   const response = await post("/api/import-folder", { path: folder });
 
   expect(response.status).toBe(500);
-  // ELOOP is errno 40 on Linux: the message carries the operating system's own answer.
   expect(await response.json()).toEqual({
     error: { kind: "folder_check_failed", message: expect.stringContaining("(os error 40)") },
   });

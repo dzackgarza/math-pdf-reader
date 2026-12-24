@@ -19,7 +19,9 @@ const WITHOUT_PROVIDER_KEYS = {
 const verifiedRuntime = new Set<string>();
 
 export function requireTestRuntime(target: "python" | "server" | "web"): void {
-  if (verifiedRuntime.has(target)) return;
+  if (verifiedRuntime.has(target)) {
+    return;
+  }
   const check = Bun.spawnSync(
     ["python3", join(REPO_ROOT, "scripts/test-runtime.py"), "check", target],
     {
@@ -29,7 +31,9 @@ export function requireTestRuntime(target: "python" | "server" | "web"): void {
       stderr: "pipe",
     },
   );
-  if (check.exitCode !== 0) throw new Error(check.stderr.toString());
+  if (check.exitCode !== 0) {
+    throw new Error(check.stderr.toString());
+  }
   verifiedRuntime.add(target);
 }
 
@@ -259,9 +263,7 @@ export async function bucketWithExtractors(
           label: "PDF",
           limits: [
             { kind: "max_pages", value: maxPages },
-            ...(source === undefined
-              ? []
-              : [{ kind: "source", value: source }]),
+            ...(source === undefined ? [] : [{ kind: "source", value: source }]),
           ],
         },
       ],

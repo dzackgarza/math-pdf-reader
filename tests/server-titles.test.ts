@@ -306,7 +306,9 @@ function heldZotero(answer: string, status = 200) {
     port: 0,
     async fetch(request) {
       const headers = { "Content-Type": "application/json" };
-      if (new URL(request.url).pathname === "/version") return new Response(version, { headers });
+      if (new URL(request.url).pathname === "/version") {
+        return new Response(version, { headers });
+      }
       const { url } = ResolveRequestSchema.parse(await request.json());
       requests[received++]?.resolve(url);
       await reply.promise;
@@ -418,7 +420,9 @@ test("a Zotero reply after an annotation save enriches the same edition and keep
       new Response(run.stdout).text(),
       new Response(run.stderr).text(),
     ]);
-    if ((await run.exited) !== 0) throw new Error(error);
+    if ((await run.exited) !== 0) {
+      throw new Error(error);
+    }
     return printed.trim();
   };
   try {
@@ -426,7 +430,9 @@ test("a Zotero reply after an annotation save enriches the same edition and keep
     expect(await late.asked).toBe(notes);
     const stored = join(root, key, `${key}.pdf`);
     const etag = (await app.request(`/pdf/${key}.pdf`)).headers.get("ETag");
-    if (etag === null) throw new Error("the PDF has no entity tag");
+    if (etag === null) {
+      throw new Error("the PDF has no entity tag");
+    }
     const annotated = join(mkdtempSync(join(tmpdir(), "pdf-bucket-annotated-")), "annotated.pdf");
     await python(
       "import pikepdf,sys; p=pikepdf.open(sys.argv[1]); n=pikepdf.Name; p.pages[0].Annots=p.make_indirect(pikepdf.Array([p.make_indirect(pikepdf.Dictionary(Type=n.Annot,Subtype=n.Highlight,Rect=[72,700,300,714],QuadPoints=[72,714,300,714,72,700,300,700],Contents='the main theorem'))])); p.save(sys.argv[2])",

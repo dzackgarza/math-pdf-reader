@@ -169,16 +169,10 @@ test("discovery lists every ranked arXiv candidate, and the user can promote a l
       expect(match.reasons.length).toBeGreaterThan(0);
     }
 
-    const promoted = await request(
-      "POST",
-      "/api/items/arbiter/arxiv/promote",
-      search.matches[5],
-    );
+    const promoted = await request("POST", "/api/items/arbiter/arxiv/promote", search.matches[5]);
     expect(promoted.status, await promoted.clone().text()).toBe(200);
     const result = ArxivPromotionResponseSchema.parse(await promoted.json());
-    expect((await item(result.key)).provenance.pdf_url).toBe(
-      "https://arxiv.org/pdf/2611.70006v1",
-    );
+    expect((await item(result.key)).provenance.pdf_url).toBe("https://arxiv.org/pdf/2611.70006v1");
   } finally {
     publisher.searchedEntries = undefined;
   }

@@ -75,10 +75,7 @@ test("capture gives the PDF one document directory", async () => {
   form.set("pdf_url", "https://www.math.example.edu/long-notes.pdf");
   form.set("title_hint", "Long Notes");
 
-  expect(
-    (await app.request("/capture-bytes", { method: "POST", body: form }))
-      .status,
-  ).toBe(200);
+  expect((await app.request("/capture-bytes", { method: "POST", body: form })).status).toBe(200);
 
   expect(existsSync(join(root, "long-notes", "long-notes.pdf"))).toBe(true);
   expect(existsSync(join(root, "long-notes.pdf"))).toBe(false);
@@ -108,22 +105,17 @@ test("startup migrates flat and partly migrated paper records without changing t
   const response = await app.request("/api/library");
   expect(response.status).toBe(200);
   const library = LibraryPayloadSchema.parse(await response.json());
-  expect(library.items.map((item) => item.id).sort()).toEqual([
-    "flat",
-    "partial",
-  ]);
+  expect(library.items.map((item) => item.id).sort()).toEqual(["flat", "partial"]);
   expect(library.items.find((item) => item.id === "flat")?.file.path).toBe(
     join(root, "flat", "flat.pdf"),
   );
   expect(library.items.find((item) => item.id === "partial")?.file.path).toBe(
     join(root, "partial", "partial.pdf"),
   );
-  expect(
-    library.items.find((item) => item.id === "flat")?.provenance.pdf_url,
-  ).toBe("https://www.math.example.edu/flat.pdf");
-  expect(
-    library.items.find((item) => item.id === "flat")?.extraction,
-  ).toMatchObject({
+  expect(library.items.find((item) => item.id === "flat")?.provenance.pdf_url).toBe(
+    "https://www.math.example.edu/flat.pdf",
+  );
+  expect(library.items.find((item) => item.id === "flat")?.extraction).toMatchObject({
     status: "extracted",
     authoritative: true,
     markdown: { path: join(root, "flat", "flat.md") },
@@ -151,9 +143,9 @@ test("a restart does not mistake document-directory names for legacy files", asy
     extractionsManifest: EXTRACTIONS_MANIFEST,
   });
   expect(
-    LibraryPayloadSchema.parse(
-      await (await first.request("/api/library")).json(),
-    ).items.map((item) => item.id),
+    LibraryPayloadSchema.parse(await (await first.request("/api/library")).json()).items.map(
+      (item) => item.id,
+    ),
   ).toEqual(keys);
   await first.stop();
 
@@ -176,10 +168,7 @@ test("migration refuses to overwrite a current paper artifact", async () => {
   const root = mkdtempSync(join(tmpdir(), "pdf-bucket-directory-conflict-"));
   const legacy = await legacyPdf(root, "conflict", fixture);
   mkdirSync(join(root, "conflict"));
-  writeFileSync(
-    join(root, "conflict", "conflict.pdf"),
-    "a different current file",
-  );
+  writeFileSync(join(root, "conflict", "conflict.pdf"), "a different current file");
 
   await expect(
     serveBucket({
@@ -200,10 +189,7 @@ test("migration preserves paper directories whose keys look like legacy artifact
     const currentKey = `notes.${suffix}`;
     const current = await legacyPdf(root, currentKey, fixture);
     mkdirSync(join(root, currentKey));
-    renameSync(
-      join(root, `${currentKey}.pdf`),
-      join(root, currentKey, `${currentKey}.pdf`),
-    );
+    renameSync(join(root, `${currentKey}.pdf`), join(root, currentKey, `${currentKey}.pdf`));
 
     let legacy: Buffer | undefined;
     if (suffix === "pdf") {
