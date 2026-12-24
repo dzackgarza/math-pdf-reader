@@ -23,7 +23,7 @@ from mistralai.client.errors import MistralError, NoResponseError
 from mistralai.client.models import CreateFileResponse, OCRPageObject, OCRResponse
 from platformdirs import user_cache_path
 
-from pdfbucket_extractors.chunks import Chunk, ExtractionError, Provider, chunk_results, http_failure
+from pdfbucket_extractors.chunks import Chunk, ExtractionError, Provider, SpentJobError, chunk_results, http_failure
 from pdfbucket_extractors.pages import page_count, page_ranges, published_link, write_pages
 
 MODEL = "mistral-ocr-latest"
@@ -85,7 +85,7 @@ def page_images(page: OCRPageObject, number: int) -> dict[str, bytes]:
     for image in page.images:
         payload = base64.b64decode(image.image_base64.partition(",")[2]) if image.image_base64 else b""
         if not payload:
-            raise ExtractionError(f"Mistral's result names the image {image.id} of page {number} without its data", spent=True)
+            raise SpentJobError(f"Mistral's result names the image {image.id} of page {number} without its data")
         images[image.id] = payload
     return images
 
@@ -93,7 +93,7 @@ def page_images(page: OCRPageObject, number: int) -> dict[str, bytes]:
 def check(chunk: Chunk, directory: Path) -> None:
     pages = answered_pages(directory)
     if [page.index for page in pages] != list(range(chunk.page_total)):
-        raise ExtractionError("Mistral's result does not list each submitted page once, in order", spent=True)
+        raise SpentJobError("Mistral's result does not list each submitted page once, in order")
     for number, page in enumerate(pages, start=chunk.start + 1):
         page_images(page, number)
 

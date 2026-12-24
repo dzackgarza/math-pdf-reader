@@ -32,7 +32,7 @@ from mineru import AuthError, ExtractResult, FileParam, MinerU, MinerUError
 from platformdirs import user_cache_path
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, TypeAdapter
 
-from pdfbucket_extractors.chunks import Chunk, ExtractionError, Kind, Provider, chunk_results, deadline, http_failure
+from pdfbucket_extractors.chunks import Chunk, ExtractionError, Kind, Provider, SpentJobError, chunk_results, deadline, http_failure
 from pdfbucket_extractors.pages import page_count, page_ranges, pages_within_bytes, published_link, write_pages
 
 MODEL_VERSION = "vlm"
@@ -281,7 +281,7 @@ def finished(client: MinerU, chunk: Chunk, upload_seconds: float, poll_seconds: 
         if task.state == "done":
             return task
         if task.state == "failed":
-            raise ExtractionError(f"MinerU task failed: {task.error}", kind_of(task.err_code), spent=True)
+            raise SpentJobError(f"MinerU task failed: {task.error}", kind_of(task.err_code))
         if task.state not in UNFINISHED_STATES:
             raise ExtractionError(f"batch {batch_id} has the unknown state {task.state}")
         if task.state == "waiting-file" and not uploaded:
@@ -300,7 +300,7 @@ def fetch(client: MinerU, upload_seconds: float, poll_seconds: float, chunk: Chu
 def result_file(result: Path, suffix: str) -> Path:
     matches = list(result.rglob(f"*{suffix}"))
     if len(matches) != 1:
-        raise ExtractionError(f"MinerU's result holds {len(matches)} files *{suffix} instead of one", spent=True)
+        raise SpentJobError(f"MinerU's result holds {len(matches)} files *{suffix} instead of one")
     return matches[0]
 
 
@@ -316,19 +316,17 @@ def check(chunk: Chunk, directory: Path) -> None:
     pages = chunk.page_total
     result = chunk_result(directory)
     if [page.page_idx for page in result.layout.pdf_info] != list(range(pages)):
-        raise ExtractionError(f"MinerU's result does not list each of the {pages} submitted pages once, in order", spent=True)
+        raise SpentJobError(f"MinerU's result does not list each of the {pages} submitted pages once, in order")
     blocks = Counter(block.page_idx for block in result.content_list)
     if blocks.keys() - set(range(pages)):
-        raise ExtractionError(f"MinerU's result holds content outside the {pages} submitted pages", spent=True)
+        raise SpentJobError(f"MinerU's result holds content outside the {pages} submitted pages")
     for page in (PageBlocks.model_validate(page.model_dump()) for page in result.layout.pdf_info):
         if blocks[page.page_idx] < len(page.para_blocks):
-            raise ExtractionError(
-                f"MinerU's result holds {blocks[page.page_idx]} of the {len(page.para_blocks)} content blocks of submitted page {page.page_idx + 1}", spent=True
-            )
+            raise SpentJobError(f"MinerU's result holds {blocks[page.page_idx]} of the {len(page.para_blocks)} content blocks of submitted page {page.page_idx + 1}")
     base = result_file(directory, "content_list.json").parent
     for path in (Illustration.model_validate(block.model_dump()).img_path for block in result.content_list):
         if path and not ((base / path).is_file() and (base / path).stat().st_size):
-            raise ExtractionError(f"MinerU's result names the image {path} without its data", spent=True)
+            raise SpentJobError(f"MinerU's result names the image {path} without its data")
 
 
 def empty(_: Chunk, directory: Path) -> bool:
