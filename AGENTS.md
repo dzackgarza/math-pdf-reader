@@ -17,10 +17,11 @@ lookup may enrich the local copy but must not block reading or write a Zotero it
 > task IDs, order, prerequisites, acceptance criteria and evidence. Verify the transfer
 > on the issue before retiring the old tracker. An open obligation stays open.
 
-Use the [shared math container](https://github.com/dzackgarza/ai-review-ci/blob/main/SAGE-CONTAINER.md#use-the-image)
-(`ghcr.io/dzackgarza/sage:develop`) for Lean/elan, Sage with mypy, GAP,
-Julia/Oscar, Macaulay2, and Singular. The guide covers image pull/run commands,
-CI use, and the host launchers.
+Use the [documents image](https://github.com/dzackgarza/ai-review-ci/blob/main/SAGE-CONTAINER.md#use-the-image)
+(`ghcr.io/dzackgarza/sage:develop-documents`) for TeX, pandoc and pandoc-config.
+This repository runs no computer algebra system, and the Sage image would delay the
+first check of each run by the minutes its download takes. The guide lists the image
+for each kind of job, CI use, and the host launchers.
 
 <!-- agent-memory:start -->
 # Agent memory
