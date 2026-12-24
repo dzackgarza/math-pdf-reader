@@ -1,4 +1,4 @@
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -349,15 +349,29 @@ impl IndexExporter {
 
     pub async fn missing(
         &self,
-        stored: &BTreeSet<String>,
+        stored: &[IndexedItem],
+        promoted_missing: Vec<IndexedItem>,
     ) -> AppResult<Vec<(ExportedItem, MissingItem)>> {
-        let removed = self.store.records().read(removed_keys)?;
-        let Some(index) = read_document::<IndexExport>(&self.export_file).await? else {
-            return Ok(Vec::new());
-        };
-        Ok(index
-            .items
-            .into_iter()
+        let (removed, organization) = self
+            .store
+            .records()
+            .read(|connection| Ok((removed_keys(connection)?, organization(connection)?)))?;
+        let mut listed: BTreeMap<String, ExportedItem> =
+            read_document::<IndexExport>(&self.export_file)
+                .await?
+                .map(|index| index.items)
+                .unwrap_or_default()
+                .into_iter()
+                .map(|item| (item.key.to_string(), item))
+                .collect();
+        for indexed in promoted_missing {
+            listed
+                .entry(indexed.stored.key.to_string())
+                .or_insert_with(|| exported(indexed, &organization));
+        }
+        let stored: BTreeSet<&str> = stored.iter().map(|item| item.stored.key.as_str()).collect();
+        Ok(listed
+            .into_values()
             .filter(|item| {
                 !stored.contains(item.key.as_str()) && !removed.contains(item.key.as_str())
             })
@@ -381,14 +395,21 @@ impl IndexExporter {
 }
 
 pub async fn forget_missing(store: &Store, export_file: &Path, key: &str) -> AppResult<()> {
-    let index = read_document::<IndexExport>(export_file)
-        .await?
-        .ok_or_else(|| AppError::unknown_item(key))?;
-    if !index.items.iter().any(|item| *item.key == key) {
-        return Err(AppError::unknown_item(key));
-    }
     let records = store.records();
     let _publishing = records.publishing().await?;
+    let exported = read_document::<IndexExport>(export_file)
+        .await?
+        .is_some_and(|index| index.items.iter().any(|item| *item.key == key));
+    if !exported
+        && !store
+            .library()
+            .await?
+            .missing
+            .iter()
+            .any(|item| *item.stored.key == *key)
+    {
+        return Err(AppError::unknown_item(key));
+    }
     if store.pdf_path(key)?.is_some() {
         return Err(AppError::invalid(format!(
             "{key} has a stored PDF; delete the item instead"

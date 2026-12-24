@@ -120,9 +120,10 @@ async fn remove(
 }
 
 async fn lost(state: &Shared) -> AppResult<Vec<ExportedItem>> {
-    let indexed = state.store.items().await?;
+    let library = state.store.library().await?;
     Ok(state
-        .missing(&indexed)
+        .exporter
+        .missing(&library.items, library.missing)
         .await?
         .into_iter()
         .map(|(item, _)| item)

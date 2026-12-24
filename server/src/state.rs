@@ -11,8 +11,8 @@ use tokio::sync::{Notify, Semaphore};
 use crate::ai::Ai;
 use crate::config::{BucketConfig, THUMBNAIL_RENDERS};
 use crate::contract::{
-    from_json, BucketItem, BucketItemFile, Contract, ExportedItem, IndexExport, ItemFiling,
-    LibraryPayload, LibraryPayloadUnreadableItem, MissingItem, Organization, ZoteroStatus,
+    from_json, BucketItem, BucketItemFile, Contract, IndexExport, ItemFiling, LibraryPayload,
+    LibraryPayloadUnreadableItem, Organization, ZoteroStatus,
 };
 use crate::database::{Database, Publishing};
 use crate::error::{AppError, AppResult};
@@ -136,20 +136,12 @@ impl AppState {
         }
     }
 
-    pub async fn missing(
-        &self,
-        indexed: &[IndexedItem],
-    ) -> AppResult<Vec<(ExportedItem, MissingItem)>> {
-        let stored: BTreeSet<String> = indexed
-            .iter()
-            .map(|entry| entry.stored.key.to_string())
-            .collect();
-        self.exporter.missing(&stored).await
-    }
-
     pub async fn payload_of(&self, organization: Organization) -> AppResult<LibraryPayload> {
         let library = self.store.library().await?;
-        let missing = self.missing(&library.items).await?;
+        let missing = self
+            .exporter
+            .missing(&library.items, library.missing)
+            .await?;
         Ok(LibraryPayload {
             items: library
                 .items
