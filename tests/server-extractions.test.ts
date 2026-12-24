@@ -308,6 +308,34 @@ test("the shipped extraction plugins are listed with their accepted inputs", asy
   ]);
 });
 
+test.each([
+  "https://www.math.example.edu/~author/lattices.pdf",
+  "https://arxiv.org/pdf/2301.01234v1",
+])("a capture from %s through the default test harness starts no shipped provider", async (pdfUrl) => {
+  const programs = mkdtempSync(join(tmpdir(), "pdf-bucket-programs-"));
+  writeFileSync(join(programs, "bunx"), "#!/bin/sh\necho started without a network >&2\nexit 1\n", { mode: 0o755 });
+  const app = await serveBucket({
+    root: mkdtempSync(join(tmpdir(), "pdf-bucket-harness-")),
+    zoteroUrl: closedPortUrl(),
+    extractionsManifest: EXTRACTIONS_MANIFEST,
+    env: { PATH: `${programs}:${process.env.PATH}`, HTTPS_PROXY: closedPortUrl() },
+  });
+  try {
+    const form = new FormData();
+    form.set("pdf", new File([readFileSync(fixture)], "lattices.pdf", { type: "application/pdf" }));
+    form.set("pdf_url", pdfUrl);
+    form.set("title_hint", "Ten Lectures on Integral Lattices");
+    expect((await app.request("/capture-bytes", { method: "POST", body: form })).status).toBe(200);
+    const paper = async () =>
+      LibraryPayloadSchema.parse(await (await app.request("/api/library")).json()).items.find((item) => item.id === "lattices");
+    const deadline = Date.now() + 15_000;
+    while (!(await paper())?.enrichmentFailure && Date.now() < deadline) await Bun.sleep(50);
+    expect((await paper())?.enrichmentFailure).toBe("No configured extraction provider accepts this paper.");
+  } finally {
+    await app.stop();
+  }
+}, 30_000);
+
 test("a failed capture extraction leaves its provider error on the readable paper", async () => {
   const assistant = fakeAssistant();
   const { app } = await bucketWithExtractors([{ mode: "fail", maxPages: 20 }], {
