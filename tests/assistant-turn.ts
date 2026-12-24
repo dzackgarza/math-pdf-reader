@@ -56,12 +56,16 @@ export function freePort(): number {
 
 export function assistantClient(indexExport: string, pairUrl: string) {
   const origin = new URL(pairUrl).origin;
-  const password = readFileSync(join(dirname(indexExport), "ai/password"), "utf8").trim();
+  const directory = join(dirname(indexExport), "ai");
+  const password = readFileSync(join(directory, "password"), "utf8").trim();
   const authorization = `Basic ${Buffer.from(`opencode:${password}`).toString("base64")}`;
   return (path: string, init?: RequestInit) =>
     fetch(`${origin}${path}`, {
       ...init,
       headers: { ...init?.headers, Authorization: authorization },
+    }).catch((error: Error) => {
+      const output = readFileSync(join(directory, "opencode.log"), "utf8").trim();
+      throw new Error(`the assistant gave no response to ${path}: ${error.message}\n${output}`);
     });
 }
 

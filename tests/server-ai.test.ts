@@ -1143,38 +1143,15 @@ test("the assistant's chat is told the reader's page as soon as the reader repor
   assistant.stop();
 });
 
-test("a turn that gives no answer is reported with the result that the assistant recorded", async () => {
-  let answer = "The answer.";
-  let refused = false;
+async function loopbackChat(
+  reply: () => Promise<Response> | Response,
+  env: Record<string, string> = {},
+) {
   const model = Bun.serve({
     hostname: "127.0.0.1",
     port: 0,
-    fetch() {
-      if (refused) {
-        return Response.json(
-          {
-            type: "error",
-            error: {
-              type: "FreeUsageLimitError",
-              message: "Rate limit exceeded. Please try again later.",
-            },
-          },
-          { status: 429 },
-        );
-      }
-      const event = (delta: { content?: string }, finish: "stop" | null) =>
-        `data: ${JSON.stringify({
-          id: "completion",
-          object: "chat.completion.chunk",
-          created: 1,
-          model: "fixture",
-          choices: [{ index: 0, delta, finish_reason: finish }],
-        })}\n\n`;
-      return new Response(
-        `${event({ content: answer }, null)}${event({}, "stop")}data: [DONE]\n\n`,
-        { headers: { "Content-Type": "text/event-stream" } },
-      );
-    },
+    idleTimeout: 60,
+    fetch: reply,
   });
   const home = mkdtempSync(join(tmpdir(), "pdf-bucket-ai-home-"));
   mkdirSync(join(home, ".config/opencode"), { recursive: true });
@@ -1199,9 +1176,14 @@ test("a turn that gives no answer is reported with the result that the assistant
       HTTP_PROXY: closedPortUrl(),
       HTTPS_PROXY: closedPortUrl(),
       NO_PROXY: "127.0.0.1,localhost",
+      ...env,
     },
     config,
   );
+  const stop = async () => {
+    await app.stop();
+    model.stop(true);
+  };
   try {
     const opened = await app.request("/api/ai/session", {
       method: "POST",
@@ -1217,7 +1199,46 @@ test("a turn that gives no answer is reported with the result that the assistant
         (parts) => parts.map((part) => part.text).join(""),
         (error: Error) => error.message,
       );
+    return { app, assistantRequest, chat, turn, stop };
+  } catch (error) {
+    await stop();
+    throw error;
+  }
+}
 
+function completion(answer: string): Response {
+  const event = (delta: { content?: string }, finish: "stop" | null) =>
+    `data: ${JSON.stringify({
+      id: "completion",
+      object: "chat.completion.chunk",
+      created: 1,
+      model: "fixture",
+      choices: [{ index: 0, delta, finish_reason: finish }],
+    })}\n\n`;
+  return new Response(
+    `${event({ content: answer }, null)}${event({}, "stop")}data: [DONE]\n\n`,
+    { headers: { "Content-Type": "text/event-stream" } },
+  );
+}
+
+test("a turn that gives no answer is reported with the result that the assistant recorded", async () => {
+  let answer = "The answer.";
+  let refused = false;
+  const { assistantRequest, chat, turn, stop } = await loopbackChat(() =>
+    refused
+      ? Response.json(
+          {
+            type: "error",
+            error: {
+              type: "FreeUsageLimitError",
+              message: "Rate limit exceeded. Please try again later.",
+            },
+          },
+          { status: 429 },
+        )
+      : completion(answer),
+  );
+  try {
     const answered = await turn();
     refused = true;
     const refusal = await turn();
@@ -1241,7 +1262,35 @@ test("a turn that gives no answer is reported with the result that the assistant
       unavailable: expect.stringMatching(/failed: .*opencode\/absent-model/),
     });
   } finally {
-    await app.stop();
-    model.stop(true);
+    await stop();
   }
 }, 30_000);
+
+test("the assistant finishes a turn that continues for longer than 10 seconds after the app published an extraction", async () => {
+  const gate = join(mkdtempSync(join(tmpdir(), "pdf-bucket-gate-")), "gate");
+  const { app, turn, stop } = await loopbackChat(
+    async () => {
+      await Bun.sleep(18_000);
+      return completion("The answer.");
+    },
+    { TOKIO_WORKER_THREADS: "1", PDF_BUCKET_TEST_EXTRACTION_RECORDED: gate },
+  );
+  try {
+    const answer = turn();
+    const copies = await Promise.all(
+      Array.from({ length: 40 }, () => app.request("/pdf/long-notes.pdf")),
+    );
+    expect(copies.map(({ status }) => status)).toEqual(copies.map(() => 200));
+    await Promise.all(copies.map((copy) => copy.arrayBuffer()));
+    const extracted = app.request("/api/items/long-notes/extractions/markdown", {
+      method: "POST",
+    });
+    while (!existsSync(`${gate}.ready`)) await Bun.sleep(10);
+    await Bun.sleep(100);
+    writeFileSync(`${gate}.release`, "");
+    expect((await extracted).status).toBe(200);
+    expect(await answer).toBe("The answer.");
+  } finally {
+    await stop();
+  }
+}, 45_000);
