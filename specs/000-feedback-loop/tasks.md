@@ -19,7 +19,7 @@ Budget: 1h
 ### Unit 2: T002
 Paths: README.md
 Budget: 1h
-- [ ] T002 id = "T002"
+- [x] T002 id = "T002"
     order = 1
     prerequisites = ["T001"]
     requirements = []

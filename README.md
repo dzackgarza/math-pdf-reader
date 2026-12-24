@@ -138,8 +138,8 @@ Each browser needs one setup step after running the private extension recipe:
 | `just test-desktop TEST_NAME` | one named desktop scenario using prepared release assets in a private network namespace |
 | `just check-reader-tabs CONFIG [EXPECTED]` | model-check one configuration of the reader-tab machine with TLC |
 | `just check-zotero-send CONFIG [EXPECTED]` | model-check one configuration of the Zotero send machine with TLC |
-| `just test-commit` | check staged syntax and rebuild changed server and web assets |
-| `just test-push` | check changed-file syntax |
+| `just test-commit` | check staged syntax, rebuild changed server and web assets, and compare `src/pdfbucket/wire.py` with the staged file |
+| `just test-push` | prepare the web assets, check changed-file syntax, run the changed test files and check the TypeScript types |
 | `just test-ci` | full acceptance: suites, typechecks, web build, Rust checks and desktop scenarios |
 
 ### Focused development checks
@@ -154,8 +154,10 @@ just test-file tests/interception.test.ts
 just test-file tests/server-status.test.ts 'status reports a ready storage contract for an existing writable root'
 ```
 
-Each commit prepares the server and web bundle for focused tests. After editing
-their build inputs, commit the change before running the focused case. Desktop
+Each commit prepares the server and web bundle for focused tests. After a change of
+their build inputs, choose `prepare_focused` in the run before the focused case
+([Workflow-owned Git checkpoints](AGENTS.md#workflow-owned-git-checkpoints),
+[Focused test feedback](AGENTS.md#focused-test-feedback)). Desktop
 scenarios require the release desktop build. Source and output fingerprints reject missing,
 overwritten or stale server, web and desktop artifacts before a test uses them.
 Rust inputs include the embedded `pdf-bucket.config.json`; the desktop also tracks
