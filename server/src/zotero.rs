@@ -175,6 +175,13 @@ struct Child {
 struct ChildData {
     item_type: String,
     content_type: Option<String>,
+    #[serde(default)]
+    collections: Vec<String>,
+}
+
+pub struct HeldPdf {
+    pub key: String,
+    pub collection: Option<String>,
 }
 
 pub fn zotero_date_time(timestamp: &crate::contract::Timestamp) -> String {
@@ -519,22 +526,37 @@ impl ZoteroWriteApi {
         Ok(entry.data.name)
     }
 
-    pub async fn pdfs(&self, item_key: &str) -> AppResult<Vec<String>> {
-        let path = format!("/api/users/0/items/{item_key}/children");
+    pub async fn pdfs(&self, item_key: &str) -> AppResult<Vec<HeldPdf>> {
+        self.pdfs_at(&format!("/api/users/0/items/{item_key}/children"))
+            .await
+    }
+
+    pub async fn standalone_pdfs(&self, attachment_keys: &[&str]) -> AppResult<Vec<HeldPdf>> {
+        self.pdfs_at(&format!(
+            "/api/users/0/items?itemKey={}",
+            attachment_keys.join(",")
+        ))
+        .await
+    }
+
+    async fn pdfs_at(&self, path: &str) -> AppResult<Vec<HeldPdf>> {
         let answer = self
-            .read(&path)
+            .read(path)
             .await?
             .bytes()
             .await
             .map_err(|error| self.unanswered(error))?;
-        let children: Vec<Child> = parsed(&path, &answer)?;
-        Ok(children
+        let items: Vec<Child> = parsed(path, &answer)?;
+        Ok(items
             .into_iter()
-            .filter(|child| {
-                child.data.item_type == "attachment"
-                    && child.data.content_type.as_deref() == Some("application/pdf")
+            .filter(|item| {
+                item.data.item_type == "attachment"
+                    && item.data.content_type.as_deref() == Some("application/pdf")
             })
-            .map(|child| child.key)
+            .map(|item| HeldPdf {
+                key: item.key,
+                collection: item.data.collections.into_iter().next(),
+            })
             .collect())
     }
 
