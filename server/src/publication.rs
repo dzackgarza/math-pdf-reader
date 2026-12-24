@@ -153,10 +153,7 @@ pub fn replace(
     let exchanged = tokio::task::block_in_place(|| {
         exchange(records.root(), key, output, expected_sha256, replacement)
     });
-    match (
-        exchanged,
-        finish_replacement(records, key, replacement, false),
-    ) {
+    match (exchanged, settle_replacement(records, key, replacement)) {
         (Ok(()), finished) => finished,
         (Err(error), Ok(())) => Err(AppError::store_failed(error)),
         (Err(error), Err(cleanup)) => Err(AppError::store_failed(format!(
@@ -280,34 +277,31 @@ fn is_exchanged(root: &Path, key: &Key, replacement: &Replacement) -> io::Result
     })
 }
 
-fn finish_replacement(
-    records: &Database,
-    key: &Key,
-    replacement: &Replacement,
-    is_committed: bool,
-) -> AppResult<()> {
-    if !is_committed {
-        if !is_exchanged(records.root(), key, replacement)? {
-            return abandon_replacement(records, key, replacement);
-        }
-        if let Err(error) = commit_replacement(records, key, replacement) {
-            exchanged(
-                &records.root().join(&replacement.directory),
-                &layout::document_dir(records.root(), key),
-            )?;
-            abandon_replacement(records, key, replacement)?;
-            return Err(error);
-        }
-        #[cfg(feature = "arxiv-fixtures")]
-        gate("PDF_BUCKET_TEST_PROMOTION_RECORDED")?;
+fn settle_replacement(records: &Database, key: &Key, replacement: &Replacement) -> AppResult<()> {
+    if !is_exchanged(records.root(), key, replacement)? {
+        return abandon_replacement(records, key, replacement);
     }
+    if let Err(error) = commit_replacement(records, key, replacement) {
+        exchanged(
+            &records.root().join(&replacement.directory),
+            &layout::document_dir(records.root(), key),
+        )?;
+        abandon_replacement(records, key, replacement)?;
+        return Err(error);
+    }
+    #[cfg(feature = "arxiv-fixtures")]
+    gate("PDF_BUCKET_TEST_PROMOTION_RECORDED")?;
+    clear_replaced(records, key, replacement);
+    Ok(())
+}
+
+fn clear_replaced(records: &Database, key: &Key, replacement: &Replacement) {
     if let Err(error) = trash_replaced(records, key, replacement) {
         eprintln!(
             "pdf-bucket: {key} has its preferred source; the replaced files stay in {} until the next change: {error}",
             replacement.directory
         );
     }
-    Ok(())
 }
 
 fn commit_replacement(records: &Database, key: &Key, replacement: &Replacement) -> AppResult<()> {
@@ -398,7 +392,7 @@ pub fn extract(
             .map_err(AppError::store_failed)
             .and_then(|()| records.write(|transaction| committed(transaction, key)));
     if let Err(error) = installed {
-        return Err(match finish_extraction(records, key, &extraction, false) {
+        return Err(match revert_extraction(records, key, &extraction) {
             Ok(()) => error,
             Err(cleanup) => AppError::store_failed(format!(
                 "{error}; the previous extraction is not yet restored: {cleanup}"
@@ -407,7 +401,8 @@ pub fn extract(
     }
     #[cfg(feature = "arxiv-fixtures")]
     gate("PDF_BUCKET_TEST_EXTRACTION_RECORDED")?;
-    finish_extraction(records, key, &extraction, true)
+    clear_displaced(records, key, &extraction);
+    Ok(())
 }
 
 fn install(
@@ -502,26 +497,21 @@ pub fn discard(directory: &Path) -> io::Result<()> {
     }
 }
 
-fn finish_extraction(
-    records: &Database,
-    key: &Key,
-    extraction: &Extraction,
-    is_committed: bool,
-) -> AppResult<()> {
+fn revert_extraction(records: &Database, key: &Key, extraction: &Extraction) -> AppResult<()> {
     let root = records.root();
-    if !is_committed {
-        restore(root, key, &root.join(&extraction.backup))?;
-        return end_extraction(records, key, extraction);
-    }
-    if let Err(error) =
-        trash_displaced(root, extraction).and_then(|()| end_extraction(records, key, extraction))
+    restore(root, key, &root.join(&extraction.backup))?;
+    end_extraction(records, key, extraction)
+}
+
+fn clear_displaced(records: &Database, key: &Key, extraction: &Extraction) {
+    if let Err(error) = trash_displaced(records.root(), extraction)
+        .and_then(|()| end_extraction(records, key, extraction))
     {
         eprintln!(
             "pdf-bucket: {key} has its new extraction; the replaced files stay in {} until the next change: {error}",
             extraction.directory
         );
     }
-    Ok(())
 }
 
 fn trash_displaced(root: &Path, extraction: &Extraction) -> AppResult<()> {
@@ -567,12 +557,16 @@ pub fn recover(records: &Database, _held: &Publishing<'_>) -> AppResult<()> {
                 records.transact(|transaction| settle(transaction, key.as_str()))?;
             }
             Operation::Removal => finish_removal(records, &key)?,
+            Operation::Replacement(replacement) if unfinished.committed => {
+                clear_replaced(records, &key, &replacement);
+            }
             Operation::Replacement(replacement) => {
-                finish_replacement(records, &key, &replacement, unfinished.committed)?;
+                settle_replacement(records, &key, &replacement)?;
             }
-            Operation::Extraction(extraction) => {
-                finish_extraction(records, &key, &extraction, unfinished.committed)?;
+            Operation::Extraction(extraction) if unfinished.committed => {
+                clear_displaced(records, &key, &extraction);
             }
+            Operation::Extraction(extraction) => revert_extraction(records, &key, &extraction)?,
         }
     }
     let mut captured = Vec::new();

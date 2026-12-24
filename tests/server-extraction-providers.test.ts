@@ -425,8 +425,7 @@ test("the server extracts long PDFs in chunks with the shipped providers", async
   const book = join(folder, "book.pdf");
   const repeated = Bun.spawnSync([
     join(REPO_ROOT, ".venv/bin/python"),
-    "-c",
-    "import sys, pikepdf\nsource, book = pikepdf.open(sys.argv[1]), pikepdf.new()\nfor _ in range(5): book.pages.extend(source.pages)\nbook.save(sys.argv[2])",
+    join(import.meta.dir, "fixtures/five-copies.py"),
     longNotes,
     book,
   ]);
