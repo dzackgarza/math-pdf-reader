@@ -14,6 +14,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { gzipSync } from "node:zlib";
 import { CaptureResponseSchema } from "../src/contract/capture";
+import { CONFIG_PATH, loadAppConfig, STORE_COMMAND } from "../src/contract/config";
 import {
   ApiErrorSchema,
   ArxivPromotionResponseSchema,
@@ -23,17 +24,12 @@ import {
   RebuildOutcomeSchema,
   SourceLineageSchema,
 } from "../src/contract/library";
-import {
-  CONFIG_PATH,
-  STORE_COMMAND,
-  loadAppConfig,
-} from "../src/contract/config";
 import { closedPortUrl, EXTRACTIONS_MANIFEST, serveBucket } from "./bucket";
 import { recoveryCases } from "./fixtures/recovery-cases";
 import {
   listItems,
-  readIndexExport,
   onRecords,
+  readIndexExport,
   readOrganization,
   recordLineage,
   recordMetadata,
@@ -49,19 +45,20 @@ const outlinedNotes = fixture("outlined-notes.pdf");
 type FeedEntry = { id: string; title: string; authors: string[] };
 const discoveryCorpus: (FeedEntry & {
   captured: { title: string; authors: string[] };
-})[] = JSON.parse(
-  readFileSync(join(import.meta.dir, "fixtures/arxiv-corpus.json"), "utf8"),
-);
+})[] = JSON.parse(readFileSync(join(import.meta.dir, "fixtures/arxiv-corpus.json"), "utf8"));
 const distractors: FeedEntry[] = JSON.parse(
   readFileSync(join(import.meta.dir, "fixtures/arxiv-distractors.json"), "utf8"),
 );
 const xml = (text: string) =>
   text.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
 const tokens = (text: string) =>
-  text.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter((token) => token !== "");
+  text
+    .toLowerCase()
+    .split(/[^\p{L}\p{N}]+/u)
+    .filter((token) => token !== "");
 function selected(entries: FeedEntry[], query: string): FeedEntry[] {
-  const clauses = [...query.matchAll(/ti:(?:"([^"]*)"|(\S+))/g)].map(
-    (clause) => tokens(clause[1] ?? clause[2]).join(" "),
+  const clauses = [...query.matchAll(/ti:(?:"([^"]*)"|(\S+))/g)].map((clause) =>
+    tokens(clause[1] ?? clause[2]).join(" "),
   );
   return entries.filter((entry) => {
     const title = ` ${tokens(entry.title).join(" ")} `;
@@ -148,16 +145,9 @@ async function bucket(
       headers: body === undefined ? {} : { "Content-Type": "application/json" },
       body: body === undefined ? undefined : JSON.stringify(body),
     });
-  const capture = async (
-    bytes: Uint8Array<ArrayBuffer>,
-    key: string,
-    pdfUrl: string,
-  ) => {
+  const capture = async (bytes: Uint8Array<ArrayBuffer>, key: string, pdfUrl: string) => {
     const form = new FormData();
-    form.set(
-      "pdf",
-      new File([bytes], `${key}.pdf`, { type: "application/pdf" }),
-    );
+    form.set("pdf", new File([bytes], `${key}.pdf`, { type: "application/pdf" }));
     form.set("pdf_url", pdfUrl);
     form.set("title_hint", `Notes ${key}`);
     const response = await app.request("/capture-bytes", {
@@ -171,13 +161,9 @@ async function bucket(
     });
   };
   const library = async () =>
-    LibraryPayloadSchema.parse(
-      await (await request("GET", "/api/library")).json(),
-    );
+    LibraryPayloadSchema.parse(await (await request("GET", "/api/library")).json());
   const item = async (key: string): Promise<BucketItem> => {
-    const found = (await library()).items.find(
-      (candidate) => candidate.id === key,
-    );
+    const found = (await library()).items.find((candidate) => candidate.id === key);
     if (found === undefined) {
       throw new Error(`the library lists no item ${key}`);
     }
@@ -189,16 +175,13 @@ async function bucket(
 async function waitForFile(path: string) {
   const deadline = Date.now() + 20_000;
   while (!existsSync(path)) {
-    if (Date.now() > deadline)
-      throw new Error(`promotion did not reach ${path}`);
+    if (Date.now() > deadline) throw new Error(`promotion did not reach ${path}`);
     await Bun.sleep(10);
   }
 }
 
 const workingDirectories = (root: string) =>
-  readdirSync(root).filter((name) =>
-    /^\.(replacement|linked-retired|promotion)-/.test(name),
-  );
+  readdirSync(root).filter((name) => /^\.(replacement|linked-retired|promotion)-/.test(name));
 
 async function discoveredCandidate(
   root: string,
@@ -214,8 +197,7 @@ async function discoveredCandidate(
     await (await request("POST", `/api/items/${key}/arxiv`)).json(),
   );
   const candidate = search.matches[0];
-  if (candidate === undefined)
-    throw new Error("the fixture candidate did not match");
+  if (candidate === undefined) throw new Error("the fixture candidate did not match");
   return candidate;
 }
 
@@ -235,9 +217,7 @@ test("Verify records whether the PDF URL and each mirror still serve the capture
   await request("POST", "/api/items/verified/verify");
   const checked = await item("verified");
   expect(checked.sourceCheck).toMatchObject({ status: "accessible" });
-  expect(
-    checked.mirrors.map((mirror) => [mirror.url, mirror.check.status]),
-  ).toEqual([
+  expect(checked.mirrors.map((mirror) => [mirror.url, mirror.check.status])).toEqual([
     [at("/mirror/verified.pdf"), "accessible"],
     [at("/gone/verified.pdf"), "dead"],
   ]);
@@ -263,13 +243,10 @@ test("Verify records whether the PDF URL and each mirror still serve the capture
   const notUrl = await request("POST", "/api/items/verified/mirrors", {
     url: "not a url",
   });
-  expect(ApiErrorSchema.parse(await notUrl.json()).error.kind).toBe(
-    "invalid_request",
-  );
+  expect(ApiErrorSchema.parse(await notUrl.json()).error.kind).toBe("invalid_request");
   expect(
-    ApiErrorSchema.parse(
-      await (await request("POST", "/api/items/missing/verify")).json(),
-    ).error.kind,
+    ApiErrorSchema.parse(await (await request("POST", "/api/items/missing/verify")).json()).error
+      .kind,
   ).toBe("unknown_item");
 });
 
@@ -291,9 +268,7 @@ test("arXiv promotion rejects a candidate whose PDF is not hosted by arXiv", asy
   });
 
   expect(response.status).toBe(400);
-  expect(ApiErrorSchema.parse(await response.json()).error.kind).toBe(
-    "invalid_request",
-  );
+  expect(ApiErrorSchema.parse(await response.json()).error.kind).toBe("invalid_request");
 });
 
 test("promotion refuses an arXiv entry that discovery does not offer for the paper", async () => {
@@ -357,29 +332,19 @@ test("confident arXiv replacement keeps one filed paper and is idempotent", asyn
       request_interval_seconds: 0,
     },
   };
-  const { root, request, capture, library, item } = await bucket(
-    null,
-    localArxiv,
-  );
+  const { root, request, capture, library, item } = await bucket(null, localArxiv);
   await capture(lectureNotes, "000-original", at("/notes/promotion.pdf"));
   await recordMetadata(root, "000-original", "resolver", {
     title: "Promotion Notes",
     authors: ["An Author"],
     year: 2024,
   });
-  const originalBefore = (await listItems(root, ["000-original"]))[0]
-    ?.provenance;
+  const originalBefore = (await listItems(root, ["000-original"]))[0]?.provenance;
   expect(originalBefore).toBeDefined();
   const document = join(root, "000-original");
-  writeFileSync(
-    join(document, "000-original.md"),
-    "# Superseded PDF extraction\n",
-  );
+  writeFileSync(join(document, "000-original.md"), "# Superseded PDF extraction\n");
   mkdirSync(join(document, "research"));
-  writeFileSync(
-    join(document, "research", "catalog.json"),
-    '{"subject":"lattice"}',
-  );
+  writeFileSync(join(document, "research", "catalog.json"), '{"subject":"lattice"}');
   expect(
     (
       await request("POST", "/api/items/000-original/mirrors", {
@@ -424,8 +389,7 @@ test("confident arXiv replacement keeps one filed paper and is idempotent", asyn
   const second = results.find((result) => result.existing);
   expect(first).toBeDefined();
   expect(second).toBeDefined();
-  if (first === undefined || second === undefined)
-    throw new Error("promotion was not idempotent");
+  if (first === undefined || second === undefined) throw new Error("promotion was not idempotent");
   expect(first.existing).toBe(false);
   expect(first.sourceLineage.originalKey).toBe("000-original");
   expect(first.sourceLineage.preferredKey).toBe(first.key);

@@ -9,8 +9,8 @@ import { request, requestError } from "../useLibraryApi";
 import {
   DocumentStorage,
   entityTag,
-  pdfEdition,
   type Position,
+  pdfEdition,
   viewerZoom,
 } from "./documentStorage";
 import {
@@ -548,8 +548,7 @@ export function useReadingInput(
       }
     };
     document.addEventListener("visibilitychange", changedVisibility);
-    return () =>
-      document.removeEventListener("visibilitychange", changedVisibility);
+    return () => document.removeEventListener("visibilitychange", changedVisibility);
   }, [activeStorage, isShown]);
 
   const readingInput = useCallback(() => {

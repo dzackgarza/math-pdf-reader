@@ -39,12 +39,10 @@ export function usePositions(host: ReaderHost, caps: () => Capabilities) {
       if (scope.getState().zoomLevel !== position.zoom) {
         scope.requestZoom(position.zoom);
       }
-      const place = scroll
-        .forDocument(key)
-        .getRectPositionForPage(position.pageNumber - 1, {
-          origin: { x: position.x, y: position.y },
-          size: { width: 0, height: 0 },
-        });
+      const place = scroll.forDocument(key).getRectPositionForPage(position.pageNumber - 1, {
+        origin: { x: position.x, y: position.y },
+        size: { width: 0, height: 0 },
+      });
       if (place === null) {
         throw new Error(`${key} has no page ${position.pageNumber} to restore`);
       }

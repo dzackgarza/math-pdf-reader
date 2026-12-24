@@ -11,9 +11,7 @@ export function fakeAssistant() {
         /^\/api\/experimental\/session\/([^/]+)\/instructions\/entries\/(.+)$/,
       );
       if (entry && request.method === "PUT") {
-        entries[`${entry[1]}/${entry[2]}`] = (
-          (await request.json()) as { value: unknown }
-        ).value;
+        entries[`${entry[1]}/${entry[2]}`] = ((await request.json()) as { value: unknown }).value;
         return new Response(null, { status: 204 });
       }
       if (pathname === "/api/session" && request.method === "POST") {

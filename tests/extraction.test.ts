@@ -13,18 +13,10 @@ const arxivInput = {
 };
 
 test("arXiv source matching recognizes supported arXiv URL forms only", () => {
-  expect(sourceMatchesUrl("arxiv", "https://arxiv.org/pdf/2301.01234v2")).toBe(
-    true,
-  );
-  expect(
-    sourceMatchesUrl("arxiv", "https://export.arxiv.org/abs/math/0002066"),
-  ).toBe(true);
-  expect(
-    sourceMatchesUrl("arxiv", "https://paulhacking.github.io/mlp.pdf"),
-  ).toBe(false);
-  expect(
-    sourceMatchesUrl("arxiv", "https://arxiv.org/pdf/2301.01234.pdf"),
-  ).toBe(false);
+  expect(sourceMatchesUrl("arxiv", "https://arxiv.org/pdf/2301.01234v2")).toBe(true);
+  expect(sourceMatchesUrl("arxiv", "https://export.arxiv.org/abs/math/0002066")).toBe(true);
+  expect(sourceMatchesUrl("arxiv", "https://paulhacking.github.io/mlp.pdf")).toBe(false);
+  expect(sourceMatchesUrl("arxiv", "https://arxiv.org/pdf/2301.01234.pdf")).toBe(false);
 });
 
 test("plugin availability is constrained by accepted input source", () => {
@@ -42,8 +34,6 @@ test("plugin availability is constrained by accepted input source", () => {
   if (arxiv === undefined) {
     throw new Error("test plugin is missing");
   }
-  expect(pluginAcceptsUrl(arxiv, "https://arxiv.org/pdf/2301.01234")).toBe(
-    true,
-  );
+  expect(pluginAcceptsUrl(arxiv, "https://arxiv.org/pdf/2301.01234")).toBe(true);
   expect(pluginAcceptsUrl(arxiv, "https://example.org/paper.pdf")).toBe(false);
 });

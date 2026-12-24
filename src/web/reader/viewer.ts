@@ -371,8 +371,7 @@ function laidOut(context: ViewerContext, documentId: string, totalPages: number)
   } else {
     const { page, problem } = startPage(openAt, item, totalPages);
     const recorded = item.reading.status === "viewed" ? item.reading.zoom : undefined;
-    const zoom =
-      recorded ?? host.caps.zoom.forDocument(documentId).getState().zoomLevel;
+    const zoom = recorded ?? host.caps.zoom.forDocument(documentId).getState().zoomLevel;
     storage.opened(page, totalPages, zoom);
     if (problem !== null) {
       storage.show({ text: problem, failed: true });

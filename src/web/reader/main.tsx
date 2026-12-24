@@ -52,9 +52,7 @@ function showReader(container: HTMLElement): void {
       <Reader
         shown
         inTab={false}
-        onControl={(control) =>
-          control.open(key, document.title, asked)
-        }
+        onControl={(control) => control.open(key, document.title, asked)}
         onPage={(_, page) => window.history.replaceState(null, "", `#page=${page}`)}
       />
     </StrictMode>,

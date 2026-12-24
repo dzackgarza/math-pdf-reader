@@ -59,7 +59,10 @@ const zotero = Bun.serve({
 });
 afterAll(() => zotero.stop(true));
 const zoteroDown = closedPortUrl();
-const extractionsManifest = join(mkdtempSync(join(tmpdir(), "pdf-bucket-manifest-")), "extractions.json");
+const extractionsManifest = join(
+  mkdtempSync(join(tmpdir(), "pdf-bucket-manifest-")),
+  "extractions.json",
+);
 writeFileSync(
   extractionsManifest,
   JSON.stringify({
@@ -70,7 +73,9 @@ writeFileSync(
         source_kind: "arxiv_latex",
         authoritative: true,
         command: ["pdfbucket-arxiv-source", "$pdf", "$output", zoteroDown],
-        accepted_inputs: [{ kind: "pdf", id: "pdf", label: "PDF", limits: [{ kind: "source", value: "arxiv" }] }],
+        accepted_inputs: [
+          { kind: "pdf", id: "pdf", label: "PDF", limits: [{ kind: "source", value: "arxiv" }] },
+        ],
       },
     ],
   }),
@@ -322,73 +327,83 @@ test.each<
 >([
   ["a resolved", resolvedArxiv, 200, "error"],
   ["an unidentified", unidentified, 422, "unidentified"],
-])("%s Zotero reply for the old edition leaves a promoted paper's arXiv metadata in place", async (_reply, answer, status, ownOutcome) => {
-  const late = heldZotero(answer, status);
-  const publisher = Bun.serve({
-    hostname: "127.0.0.1",
-    port: 0,
-    fetch(request) {
-      const { pathname } = new URL(request.url);
-      if (pathname === "/api/query") {
-        return new Response(
-          '<feed xmlns="http://www.w3.org/2005/Atom"><entry><id>https://arxiv.org/abs/2301.01235v1</id><title>Promotion Notes</title><author><name>An Author</name></author></entry></feed>',
-        );
-      }
-      if (pathname === "/pdf/2301.01235v1") {
-        return new Response(new Uint8Array(readFileSync(join(fixtures, "problem-set.pdf"))));
-      }
-      return new Response("not published", { status: 404 });
-    },
-  });
-  const at = (path: string) => publisher.url.origin + path;
-  const app = await bucket(mkdtempSync(join(tmpdir(), "pdf-bucket-titles-")), late.url, {
-    ...loadAppConfig(CONFIG_PATH),
-    arxiv: {
-      api_url: at("/api/query"),
-      abs_url: at("/abs/"),
-      pdf_url: at("/pdf/"),
-      e_print_url: at("/e-print/"),
-      request_interval_seconds: 0,
-    },
-  });
-  try {
-    const { key } = await capture(app, lectureNotes, "notes.pdf", notes, "Notes on promotion, a draft");
-    expect(await late.asked).toBe(notes);
-    expect((await item(app, key)).title).toBe("Notes on promotion, a draft");
-    const ownRequest = app.request(`/api/items/${key}/metadata`, { method: "POST" });
-    expect(await late.askedAgain).toBe(notes);
-    const search = await app.request(`/api/items/${key}/arxiv`, { method: "POST" });
-    const { matches } = ArxivSearchResponseSchema.parse(await search.json());
-    const promoted = await app.request(`/api/items/${key}/arxiv/promote`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(matches[0]),
+])(
+  "%s Zotero reply for the old edition leaves a promoted paper's arXiv metadata in place",
+  async (_reply, answer, status, ownOutcome) => {
+    const late = heldZotero(answer, status);
+    const publisher = Bun.serve({
+      hostname: "127.0.0.1",
+      port: 0,
+      fetch(request) {
+        const { pathname } = new URL(request.url);
+        if (pathname === "/api/query") {
+          return new Response(
+            '<feed xmlns="http://www.w3.org/2005/Atom"><entry><id>https://arxiv.org/abs/2301.01235v1</id><title>Promotion Notes</title><author><name>An Author</name></author></entry></feed>',
+          );
+        }
+        if (pathname === "/pdf/2301.01235v1") {
+          return new Response(new Uint8Array(readFileSync(join(fixtures, "problem-set.pdf"))));
+        }
+        return new Response("not published", { status: 404 });
+      },
     });
-    expect(promoted.status, await promoted.clone().text()).toBe(200);
-    expect(ArxivPromotionResponseSchema.parse(await promoted.json()).key).toBe(key);
-    const edition = await item(app, key);
-    expect(edition.title).toBe("Promotion Notes");
-    expect(edition.authors).toEqual(["An Author"]);
-    const bytes = await (await app.request(`/pdf/${key}.pdf`)).bytes();
+    const at = (path: string) => publisher.url.origin + path;
+    const app = await bucket(mkdtempSync(join(tmpdir(), "pdf-bucket-titles-")), late.url, {
+      ...loadAppConfig(CONFIG_PATH),
+      arxiv: {
+        api_url: at("/api/query"),
+        abs_url: at("/abs/"),
+        pdf_url: at("/pdf/"),
+        e_print_url: at("/e-print/"),
+        request_interval_seconds: 0,
+      },
+    });
+    try {
+      const { key } = await capture(
+        app,
+        lectureNotes,
+        "notes.pdf",
+        notes,
+        "Notes on promotion, a draft",
+      );
+      expect(await late.asked).toBe(notes);
+      expect((await item(app, key)).title).toBe("Notes on promotion, a draft");
+      const ownRequest = app.request(`/api/items/${key}/metadata`, { method: "POST" });
+      expect(await late.askedAgain).toBe(notes);
+      const search = await app.request(`/api/items/${key}/arxiv`, { method: "POST" });
+      const { matches } = ArxivSearchResponseSchema.parse(await search.json());
+      const promoted = await app.request(`/api/items/${key}/arxiv/promote`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(matches[0]),
+      });
+      expect(promoted.status, await promoted.clone().text()).toBe(200);
+      expect(ArxivPromotionResponseSchema.parse(await promoted.json()).key).toBe(key);
+      const edition = await item(app, key);
+      expect(edition.title).toBe("Promotion Notes");
+      expect(edition.authors).toEqual(["An Author"]);
+      const bytes = await (await app.request(`/pdf/${key}.pdf`)).bytes();
 
-    late.release();
-    const { outcome } = RetrieveMetadataResponseSchema.parse(await (await ownRequest).json());
-    const next = await capture(app, arxivPdf, "2609.21174v1", arxiv, "View PDF");
+      late.release();
+      const { outcome } = RetrieveMetadataResponseSchema.parse(await (await ownRequest).json());
+      const next = await capture(app, arxivPdf, "2609.21174v1", arxiv, "View PDF");
 
-    expect((await app.metadata()).key).toBe(next.key);
-    const listed = await item(app, key);
-    expect(listed.title).toBe("Promotion Notes");
-    expect(listed.authors).toEqual(["An Author"]);
-    expect(listed.provenance).toEqual(edition.provenance);
-    expect(await readerMeta(app, key, "citation_title")).toEqual(["Promotion Notes"]);
-    expect(await (await app.request(`/pdf/${key}.pdf`)).bytes()).toEqual(bytes);
-    expect(outcome.status).toBe(ownOutcome);
-  } finally {
-    late.stop();
-    publisher.stop(true);
-    await app.stop();
-  }
-}, 30_000);
+      expect((await app.metadata()).key).toBe(next.key);
+      const listed = await item(app, key);
+      expect(listed.title).toBe("Promotion Notes");
+      expect(listed.authors).toEqual(["An Author"]);
+      expect(listed.provenance).toEqual(edition.provenance);
+      expect(await readerMeta(app, key, "citation_title")).toEqual(["Promotion Notes"]);
+      expect(await (await app.request(`/pdf/${key}.pdf`)).bytes()).toEqual(bytes);
+      expect(outcome.status).toBe(ownOutcome);
+    } finally {
+      late.stop();
+      publisher.stop(true);
+      await app.stop();
+    }
+  },
+  30_000,
+);
 
 test("a Zotero reply after an annotation save enriches the same edition and keeps the annotation", async () => {
   const late = heldZotero(resolvedArxiv);
