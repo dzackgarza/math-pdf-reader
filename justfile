@@ -174,10 +174,12 @@ test-commit:
     @just test-prepare web
     @git diff --exit-code -- src/pdfbucket/wire.py
 
-[doc("Check changed-file syntax before pushing; CI owns suites, typechecks and builds.")]
+[doc("Check changed-file syntax and the TypeScript types before pushing; CI owns suites and release builds.")]
 [private]
 test-push:
     @ai-review-ci local-check --scope push
+    @just test-prepare web
+    @bun run typecheck
 
 [doc("Run CI acceptance QC through the central bun-python and Rust implementations, and the desktop workflow through the release app. CI runs it on every pull request and every push to main.")]
 [private]

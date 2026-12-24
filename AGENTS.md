@@ -106,7 +106,7 @@ What `scripts/provision.sh` must keep:
 Every start of the app goes through `scripts/launch`, which provisions first when the build input's hash differs from the stamp of the last provision, so an old build cannot open. `just provision` is a private recipe: the owner runs it to bring a change to the running app without a restart.
 
 An agent does not provision. It edits, runs one focused test, commits and pushes.
-The commit hook checks staged syntax and prepares the incremental server build. The push hook checks changed-file syntax. CI runs the acceptance gates.
+The commit hook checks staged syntax and prepares the incremental server build. The push hook checks changed-file syntax and the TypeScript types. CI runs the acceptance gates.
 A change reaches the installed app at its next launch, or when the owner runs
 `just provision`.
 
