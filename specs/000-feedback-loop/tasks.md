@@ -8,7 +8,7 @@ Acceptance: just test-push
 ### Unit 1: T001
 Paths: AGENTS.md
 Budget: 1h
-- [ ] T001 id = "T001"
+- [x] T001 id = "T001"
     order = 0
     prerequisites = []
     requirements = []

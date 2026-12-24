@@ -11,7 +11,7 @@ The Git setting `speckit.nativeGit` is `true` in this clone. The shared hooks an
 ## Technical Context
 
 - **Changed files**: `AGENTS.md`, `README.md`.
-- **Unchanged**: the recipes of the `justfile`, the shared hooks, CI, tests and app code. The public recipes are focused checks and app commands; `test-commit`, `test-push` and `test-ci` are private.
+- **Unchanged**: the recipes of the `justfile`, the shared hooks, CI, tests and app code. The public recipes are focused checks; `test-commit`, `test-push` and `test-ci` are private.
 - **Owner of the procedure**: the runbook section [Native Git checkpoints](https://github.com/dzackgarza/ai/blob/main/spec-kit/workflows/README.md#native-git-checkpoints).
 
 ## Constitution Check
@@ -25,6 +25,7 @@ PASS. The constitution says in "Development Workflow" that the agent runs one fo
 | `AGENTS.md` | new section "Workflow-owned Git checkpoints" | The name is the one that the refusal of the hook gives. The section says that the workflow commits and pushes, what the agent does at a checkpoint (stage its paths, write `commit-paths.txt` and `commit-message.txt` in the run directory, advance the run), the two exceptions of FR-008, the setting of each clone, and that a unit lands from the checkout on `main`. It links the runbook. |
 | `AGENTS.md` | "Provisioning", the paragraph that starts "An agent does not provision" | The agent edits, runs one focused test and advances its run. The statements about the hooks stay. |
 | `AGENTS.md` | "Focused test feedback" | It adds `prepare_focused` as the way to prepare changed build inputs before the commit: a planned unit runs the recipe of its line `Focused preparation:`, and a route with no task list runs `just _prepare-test`. The two sentences that FR-003 quotes stay word for word. |
+| `README.md` | "Commands", row `just test-commit` | It adds the comparison of `src/pdfbucket/wire.py` with the staged file. |
 | `README.md` | "Commands", row `just test-push` | The row lists the preparation of the web assets, the syntax check, the changed test files and the TypeScript types, as the recipe has them. |
 | `README.md` | "Focused development checks", the paragraph that starts "Each commit prepares" | It replaces the instruction to commit first with `prepare_focused` in a run, and links the section "Workflow-owned Git checkpoints" of `AGENTS.md` for the two cases. |
 

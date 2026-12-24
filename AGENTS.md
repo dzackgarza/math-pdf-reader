@@ -105,13 +105,31 @@ What `scripts/provision.sh` must keep:
 
 Every start of the app goes through `scripts/launch`, which provisions first when the build input's hash differs from the stamp of the last provision, so an old build cannot open. `just provision` is a private recipe: the owner runs it to bring a change to the running app without a restart.
 
-An agent does not provision. It edits, runs one focused test, commits and pushes.
+An agent does not provision. It edits, runs one focused test, stages its paths and advances its
+run ([Workflow-owned Git checkpoints](#workflow-owned-git-checkpoints)).
 The commit hook checks staged syntax and prepares the incremental server build. The push hook checks changed-file syntax and the TypeScript types. CI runs the acceptance gates.
 A change reaches the installed app at its next launch, or when the owner runs
 `just provision`.
 
 A completion report states the behaviour of the checkout. The installed app has that
 behaviour after its next provision.
+
+## Workflow-owned Git checkpoints
+
+The Spec Kit workflow makes the commits and the pushes of assigned work. Each unit of the task
+list is one commit, and the push follows the last unit of a milestone. At a checkpoint the agent
+stages its own paths with `git add`, lists them in `commit-paths.txt` and writes the message in
+`commit-message.txt` in the run directory, then advances the run with `speckit-flow advance`. When
+a commit or push step fails, the agent corrects the unit, stages the correction and runs
+`speckit-flow resume RUN_ID`. The runbook section
+[Native Git checkpoints](https://github.com/dzackgarza/ai/blob/main/spec-kit/workflows/README.md#native-git-checkpoints)
+owns the procedure.
+
+The hooks refuse a commit or a push made by hand, also while a run is open. They admit a trivial
+task with `SPECKIT_TRIVIAL=1` on its commit and on its push, and a change of Markdown files only.
+The Git setting `speckit.nativeGit` puts this in force. Set it once in each clone with
+`git config speckit.nativeGit true`; the worktrees of the clone share it. A unit lands only from
+the checkout whose `HEAD` is `main`.
 
 ## Focused test feedback
 
@@ -120,6 +138,9 @@ related file. Names are complete literal names, not regexes. The process budget 
 60 seconds and the shared runner saves complete output; a missing match fails.
 Each commit prepares the server and web assets used by focused tests. Desktop
 scenarios also need the release desktop build. Preparation reuses unchanged assets.
+After a change of a build input, choose `prepare_focused` at the execute stage of the run: it
+prepares the assets before the unit has a commit. A planned unit runs the recipe of its line
+`Focused preparation:`; a route with no task list runs `just _prepare-test`.
 Tests reject stale inputs or outputs. No test preload installs or builds. Pure extension
 predicates need neither Python packages nor Cargo.
 
