@@ -84,6 +84,14 @@ Behaviour of the tools the suites use that makes a test pass or fail for the wro
 
 - **Chromium brings an unpacked extension back after `chrome.runtime.reload()` only when the profile has developer mode on.** Puppeteer's temporary profile has it off: after the reload no `service_worker` target exists and `chrome-extension://<id>/popup.html` fails with `net::ERR_BLOCKED_BY_CLIENT`. The capture suite gives Puppeteer a `userDataDir` whose `Default/Preferences` sets `extensions.ui.developer_mode`; there the extension comes back with the files that its directory then holds. The reload closes the extension's own tabs, so a test opens the page that reloads in a tab of its own and waits for the new `service_worker` target.
 
+- **Puppeteer keeps the `service_worker` targets of replaced extension workers after `chrome.runtime.reload()`.** `browser.waitForTarget` and the first match of `browser.targets()` then return a worker that no longer answers, and a CDP command to it has no effect.
+  Take the last `service_worker` target of `browser.targets()`, which is the newest.
+
+- **Firefox reads a temporarily installed extension from its directory for as long as it is loaded.** After the directory is removed, the extension's pages open with no content. Remove a build only after the browser closes.
+
+- **In Firefox a tab that leaves the reader through an extension page keeps the reader's `iframe` in Puppeteer's list.** WebDriver BiDi does not report that the frame is gone, and the next `page.goto` waits for it to detach until the case times out. The reader adds the `iframe` after it loads, so the hang is intermittent.
+  Leave the reader with `page.goto("about:blank")` before you open an extension page in that tab.
+
 - **In Chromium 156 an extension service worker that CDP `ServiceWorker.stopAllWorkers` stopped does not start again under Puppeteer.** An event that wakes it, such as `chrome.runtime.sendMessage` from the popup, moves it to `starting`, where it stays; no new `service_worker` target is created and the message gets no answer. So the suite cannot stop a worker in the middle of a delivery, and the "lost" download failure has no test.
 
 - **Chrome stops a service worker whose `fetch()` response takes more than 30 s.** A slow store can hold the server's answer past that; the emptied downloads folder shows that a later worker delivered the capture. A page load or a followed PDF link starts a worker.

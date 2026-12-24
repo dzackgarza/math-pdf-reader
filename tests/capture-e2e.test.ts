@@ -265,6 +265,7 @@ describe.each<Engine>(["chrome", "firefox"])("capture in %s", (engine) => {
   let downloads: string;
   let profile: string;
   let extension: string | null = null;
+  const otherBuilds: string[] = [];
   let page: Page;
   const workerConsole: string[] = [];
   const pageConsole: string[] = [];
@@ -582,6 +583,9 @@ describe.each<Engine>(["chrome", "firefox"])("capture in %s", (engine) => {
     rmSync(downloads, { recursive: true, force: true });
     rmSync(profile, { recursive: true, force: true });
     rmSync(bucket.extensions, { recursive: true, force: true });
+    for (const build of otherBuilds) {
+      rmSync(dirname(build), { recursive: true, force: true });
+    }
     if (extension !== null) {
       rmSync(dirname(extension), { recursive: true, force: true });
     }
@@ -682,6 +686,7 @@ describe.each<Engine>(["chrome", "firefox"])("capture in %s", (engine) => {
     const provisioned = manifestVersion(extension ?? "");
     const provisionedBuild = buildWithVersion(extension ?? "", provisioned);
     const other = buildWithVersion(provisionedBuild, "0.0.1");
+    otherBuilds.push(provisionedBuild, other);
     await replaceLoadedBuild(other);
     bucket.provision(provisioned);
     if (engine === "chrome") {
@@ -718,10 +723,9 @@ describe.each<Engine>(["chrome", "firefox"])("capture in %s", (engine) => {
       );
       await page.goto(readerUrl);
       await page.waitForSelector("embedpdf-container");
+      await page.goto("about:blank");
     } finally {
       bucket.unprovision();
-      rmSync(dirname(other), { recursive: true, force: true });
-      rmSync(dirname(provisionedBuild), { recursive: true, force: true });
     }
   });
 
@@ -1030,8 +1034,13 @@ describe.each<Engine>(["chrome", "firefox"])("capture in %s", (engine) => {
     "a download whose worker stops before the bucket answers is captured by the next worker",
     async () => {
       await page.goto(`${site.origin}/held.html`);
+      const newestWorker = () =>
+        browser
+          .targets()
+          .filter((candidate) => candidate.type() === "service_worker")
+          .at(-1);
       const target = await browser.waitForTarget(
-        (candidate) => candidate.type() === "service_worker",
+        (candidate) => candidate === newestWorker(),
       );
       const worker = await target.worker();
       if (worker === null) {
