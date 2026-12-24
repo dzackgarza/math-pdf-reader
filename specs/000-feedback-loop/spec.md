@@ -13,9 +13,9 @@
 | `just check-reader-tabs CONFIG [EXPECTED]` | TLC on `specs/008-reader-workspace-architecture/ReaderTabs.tla` with one configuration; fails when the exit code is not the expected one | 60 s |
 | `just check-zotero-send CONFIG [EXPECTED]` | the same on `specs/006-zotero-transfer/ZoteroSend.tla` | 60 s |
 | `just machine [CONFIG] [EXPECTED]` | the same on `specs/010-transactional-store/Publication.tla`; the configuration is `Publication` when none is named | 60 s |
-| `just test-commit` (pre-commit) | `ai-review-ci local-check --scope staged`, then `just test-prepare web` (prepares the generated Python models, the server and the web assets, reusing unchanged outputs), then a comparison of `src/pdfbucket/wire.py` with the staged file | none stated |
-| `just _prepare-test` (private; the workflow gate `prepare_focused`) | `just test-prepare web` | none stated |
-| `just test-push` (pre-push) | `just test-prepare web`, then `ai-review-ci local-check --scope push` (syntax, and the changed test files under the 60 s bound), then `bun run typecheck` (all five TypeScript projects) | none stated |
+| `just test-commit` (pre-commit hook; the commit step of the workflow starts it) | `ai-review-ci local-check --scope staged`, then `just test-prepare web` (prepares the generated Python models, the server and the web assets, reusing unchanged outputs), then a comparison of `src/pdfbucket/wire.py` with the staged file | none stated |
+| `just _prepare-test` (private; the workflow choice `prepare_focused` on a route with no task list; a planned unit runs the recipe of its committed line `Focused preparation:`) | `just test-prepare web` | none stated |
+| `just test-push` (pre-push hook; the push step of the workflow starts it) | `just test-prepare web`, then `ai-review-ci local-check --scope push` (syntax, and the changed test files under the 60 s bound), then `bun run typecheck` (all five TypeScript projects) | none stated |
 | `just test-ci` | web and desktop preparation, the comparison of `src/pdfbucket/wire.py` with the checked-out file, `tests/contract_propagation.py`, two runtime-freshness cases, `bun run typecheck`, prior-name check, `just machine`, the six `check-reader-tabs` and the three `check-zotero-send` configurations, shared `bun-python.just test-ci`, Rust fmt/clippy/test, two connector cases, the desktop workflow, `test-assistant-live` (240 s, needs the configured provider) | none stated |
 | CI (`.github/workflows/qc-push.yml`) | shared `_qc.yml` with `tier: test-ci` and `enforcement: correctness` on every push to main: the run fails when a check of the class `correctness` fails, and records a failed `debt` check in its artifact | GitHub job limits |
 | `just test-zotero-live` (private) | `bun run test:zotero-live` (`tests/server-send-live.ts`) against the real local Zotero write API | 180 s per test; not run by CI |
@@ -36,17 +36,29 @@
 
 1. **Given** a push to main, **When** CI runs, **Then** `just test-ci` runs on the pushed revision and owns acceptance of user-visible behaviour (constitution, "Development Workflow").
 
+### User Story 3 - The workflow commits and pushes (Priority: P1)
+
+The agent hands over a finished unit and does not run `git commit` or `git push`. The change lands through the open Spec Kit run.
+
+**Acceptance Scenarios**:
+
+1. **Given** a run whose task list has two units, **When** the agent finishes each unit and advances the run, **Then** the workflow makes one commit for each unit, and pushes to main when the milestone is complete.
+2. **Given** a staged change of a file that is not Markdown, **When** an agent runs `git commit` by hand without `SPECKIT_TRIVIAL=1`, **Then** the commit hook refuses the commit and names the section "Workflow-owned Git checkpoints" of `AGENTS.md`, also while a run is open.
+3. **Given** a trivial task, **When** the agent sets `SPECKIT_TRIVIAL=1` for its commit and for its push, **Then** the hooks admit both and run their checks.
+4. **Given** a unit that changes a build input, **When** the agent chooses `prepare_focused`, **Then** the workflow prepares the assets, and the focused test runs before the unit has a commit.
+
 ## Requirements
 
 ### Functional Requirements
 
 - **FR-001**: The focused command MUST be `just test-file FILE [TEST_NAME]`, bounded at 60 s. *Current state: met.*
-- **FR-002**: Focused tests MUST NOT install or build, and MUST reject stale inputs and outputs. *Current state: met as stated in `AGENTS.md`; preparation runs in the commit hook instead.*
+- **FR-002**: Focused tests MUST NOT install or build, and MUST reject stale inputs and outputs. *Current state: met as stated in `AGENTS.md`; preparation runs in the commit hook, and through `prepare_focused` before the commit.*
 - **FR-003**: The commit hook prepares the server and web assets (`AGENTS.md`: "Each commit prepares the server and web assets used by focused tests"; "Checkpoint commits build the server"). *Current state: met. This is a deliberate repository rule that departs from the shared default that checkpoint hooks build nothing; the repository rule governs here.*
 - **FR-004**: CI MUST run `just test-ci` on every push to main. *Current state: met.*
 - **FR-005**: Each test run MUST record its timing durably (shared default; the constitution has no timing article). *Current state: `ai-test-focus` keeps command, budget, exit and elapsed seconds under `<git-common-dir>/ai-review-ci/test-focus/`, outside Git; the hooks and `test-ci` keep no repository record. Where records are kept is open ([ai#84](https://github.com/dzackgarza/ai/issues/84)).*
 - **FR-006**: A slow loop is triaged from recorded timings before it is optimised (shared default).
 - **FR-007**: The bucket server that `tests/bucket.ts` starts MUST NOT get a provider key of the test process (`MISTRAL_API_KEY`, `MINERU_API_KEY`, `MINERU_API_TOKEN`, `GEMINI_API_KEY`), because the server gives its environment to each plugin, and a capture can start plugins. A test that runs a provider plugin against a local server gives that plugin a fixture key through the `env` option of `serveBucket`. The names leave the inherited environment before that option applies, the order of tox's [`disallow_pass_env` and `set_env`](https://github.com/tox-dev/tox/blob/main/docs/reference/config.rst). CI gives a provider key only to a job that is a live check. *Current state: no job gets one.*
+- **FR-008**: The Spec Kit workflow MUST make the commits and pushes of assigned work, and the hooks MUST refuse a commit or a push made by hand. The exceptions are a trivial task with `SPECKIT_TRIVIAL=1` and a change of Markdown files only. The Git setting `speckit.nativeGit` puts this in force; each clone sets it once with `git config speckit.nativeGit true`, and the worktrees of a clone share it. The owner of the procedure is the runbook section [Native Git checkpoints](https://github.com/dzackgarza/ai/blob/main/spec-kit/workflows/README.md#native-git-checkpoints); `AGENTS.md` states what the agent does at a checkpoint and links it. *Rationale: a separate step that lands accepted work is the pattern of a [merge queue](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/configuring-pull-request-merges/managing-a-merge-queue), and a [`pre-commit` hook](https://git-scm.com/docs/githooks#_pre_commit) that fails aborts the commit. A copy of the procedure in this repository would drift from its owner.*
 
 ## Success Criteria
 
