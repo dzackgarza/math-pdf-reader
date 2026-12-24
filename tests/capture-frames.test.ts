@@ -175,9 +175,8 @@ describe.each<Engine>(["chrome", "firefox"])("capture in %s", (engine) => {
   });
 });
 
-const rounds = Array.from({ length: Number(process.env.CI === undefined ? 1 : 40) }, (_, round) => round);
-describe.each(rounds)("round %d", (_round) => {
-  const engine: Engine = "chrome";
+const rounds = Array.from({ length: process.env.CI === undefined ? 1 : 40 }, (): Engine => "chrome");
+describe.each<Engine>(rounds)("round in %s", (engine) => {
   captureBrowser(engine);
 
   test("a sub-frame large enough to read in is captured", async () => {
