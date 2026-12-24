@@ -705,7 +705,12 @@ export default function InspectorPanel(props: InspectorPanelProps) {
   const [tab, setTab] = useState("details");
   const [editing, setEditing] = useState(false);
   const sending = send.attempt?.kind === "sending";
-  const inZotero = item.zotero.status === "sent" && item.zotero.pending.length === 0;
+  const sent = item.zotero.status === "sent" ? item.zotero : null;
+  const unfinished =
+    sent !== null && (sent.pending.length > 0 || sent.record.pendingCollectionKey !== undefined);
+  const inZotero = sent !== null && !unfinished;
+  const finishesPdfOnly = unfinished && sent.record.method === "standalone_attachment";
+  const sendLabel = finishesPdfOnly ? "Finish Send PDF Only" : "Send to Zotero";
   return (
     <aside
       aria-label="Item details"
@@ -815,7 +820,7 @@ export default function InspectorPanel(props: InspectorPanelProps) {
           <div className="inline-flex rounded-md border border-line">
             <button
               type="button"
-              onClick={() => send.onSend("item")}
+              onClick={() => send.onSend(finishesPdfOnly ? "pdf_only" : "item")}
               disabled={sending || inZotero}
               className="inline-flex items-center gap-2 rounded-l-md px-3 py-1.5 text-sm font-medium hover:bg-surface disabled:opacity-60"
             >
@@ -824,12 +829,12 @@ export default function InspectorPanel(props: InspectorPanelProps) {
               ) : (
                 <Send className="h-4 w-4" />
               )}
-              {inZotero ? "In Zotero" : "Send to Zotero"}
+              {inZotero ? "In Zotero" : sendLabel}
             </button>
             <DropdownMenu.Root>
               <DropdownMenu.Trigger
                 aria-label="Other sends"
-                disabled={sending || inZotero}
+                disabled={sending || inZotero || finishesPdfOnly}
                 className="inline-flex items-center rounded-r-md border-l border-line px-1.5 hover:bg-surface disabled:opacity-60"
               >
                 <ChevronDown aria-hidden className="h-4 w-4" />

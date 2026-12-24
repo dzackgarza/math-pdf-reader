@@ -72,6 +72,9 @@ send".
   URL), Send to Zotero and Extract (the same, then the configured chain of extraction
   plugins, whose first successful extraction it attaches), and Send PDF Only (the PDF alone, as a standalone
   attachment, for a PDF whose URL names no paper).
+- When a Send PDF Only is not finished (`pendingCollectionKey`, or a step in `pending`), the
+  inspector's button is Finish Send PDF Only and its menu of other sends is disabled. When
+  nothing is owed, the button is In Zotero, and both are disabled.
 - After Send to Zotero and Extract, the message names the target and which extraction went to Zotero. When no plugin extracted the PDF, the message is an alert, and the
   PDF is in Zotero all the same.
 
