@@ -78,7 +78,7 @@ send".
 - After Send to Zotero and Extract, the message names the target and which extraction went to Zotero. When no plugin extracted the PDF, the message is an alert, and the
   PDF is in Zotero all the same.
 
-## Proof notes for `tests/server-send.test.ts`
+## Proof notes for `tests/server-send*.test.ts`
 
 - Zotero is a closed port, a replay of Zotero without the write API, or the loopback stub
   `tests/zotero-stub.ts`. No test writes to a real library.

@@ -54,9 +54,10 @@ PDF failures produce distinct session errors.
 
 `tests/server-ai.test.ts` checks that an arXiv replacement routes page reports
 to the current edition's chat and leaves the previous chat unchanged.
-`tests/server-sources.test.ts` checks failed downloads, successful replacement and
-repeat selection of the same version. `tests/server-ai-live.ts` checks that a
-failed replacement keeps the original chat session URL. A successful replacement
+`tests/server-promotion-failures.test.ts` checks failed downloads.
+`tests/server-replacement.test.ts` checks successful replacement and repeat
+selection of the same version. `tests/server-ai-live.ts` checks that a failed
+replacement keeps the original chat session URL. A successful replacement
 gives the current PDF a new session URL; the assistant reads that PDF and answers
 with its new catalog number. Repeating the replacement keeps the new session URL.
 The failed response has `no_pdf_at_url` and reports the publisher's HTTP 404.
