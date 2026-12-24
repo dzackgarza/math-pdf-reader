@@ -1,0 +1,76 @@
+[
+  {
+    "status": "read",
+    "record": {
+      "provenance": {
+        "pdf_url": "https://Example.ORG/papers/Lattice%20Notes.pdf",
+        "captured_at": "2026-09-25T10:00:00.123Z",
+        "original_sha256": "493f3bdfce20301a240010c6d0c8775f1a2c9e734ccd5668102bb270f7d5cef4",
+        "title_hint": "Lattice notes"
+      },
+      "title": {
+        "text": "Lectures on Integral Lattices",
+        "source": "resolver"
+      },
+      "authors": [
+        "Maryna Viazovska",
+        "Henry Cohn"
+      ],
+      "year": 2017,
+      "abstract": "No packing of unit balls is denser than $E_8$.",
+      "source_lineage": null,
+      "pages": 2
+    }
+  },
+  {
+    "status": "read",
+    "record": {
+      "provenance": {
+        "pdf_url": "https://example.org/notes.pdf",
+        "captured_at": "2026-09-25T12:00:00+02:00",
+        "original_sha256": "493f3bdfce20301a240010c6d0c8775f1a2c9e734ccd5668102bb270f7d5cef4",
+        "title_hint": "Notes"
+      },
+      "title": {
+        "text": "Notes",
+        "source": "capture-hint"
+      },
+      "authors": [],
+      "year": null,
+      "abstract": null,
+      "source_lineage": null,
+      "pages": 2
+    }
+  },
+  {
+    "status": "read",
+    "record": {
+      "provenance": {
+        "pdf_url": "https://arxiv.org/pdf/2609.21174v1",
+        "captured_at": "2026-09-26T08:30:00Z",
+        "original_sha256": "493f3bdfce20301a240010c6d0c8775f1a2c9e734ccd5668102bb270f7d5cef4",
+        "title_hint": "Preferred"
+      },
+      "title": {
+        "text": "Preferred",
+        "source": "capture-hint"
+      },
+      "authors": [],
+      "year": null,
+      "abstract": null,
+      "source_lineage": {
+        "originalKey": "captured",
+        "originalProvenance": {
+          "pdf_url": "https://example.org/captured.pdf",
+          "captured_at": "2026-09-25T10:00:00Z",
+          "original_sha256": "493f3bdfce20301a240010c6d0c8775f1a2c9e734ccd5668102bb270f7d5cef4",
+          "title_hint": "Captured"
+        },
+        "preferredKey": "preferred",
+        "discoveredSourceUrl": "https://arxiv.org/abs/2609.21174v1",
+        "promotedAt": "2026-09-26T08:30:00.5+02:00"
+      },
+      "pages": 2
+    }
+  }
+]

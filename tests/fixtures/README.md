@@ -29,3 +29,9 @@ a MinerU precise run (MinerU 3.4.4, backend `hybrid`) on 2026-12-04: the entries
 renumbered to 0 and 1, and the part of that run's `full.md` that holds their body
 blocks. MinerU merged the paragraph that crosses from page 14 to page 15 into the last
 block of page 14, so the first block of page 15 carries `lines_deleted`.
+
+`stored-by-cli/` holds PDFs that the `pdfbucket` commands of commit e96cce8 made from
+`image-only.pdf`. `records.json` is the answer of `pdfbucket read` of that commit for
+`canonical.pdf`, `colon-offset.pdf` and `https-lineage.pdf`. `basic-offset.pdf` holds a capture
+time with the offset `+0000` and `ftp-lineage.pdf` holds an FTP lineage URL; the wire schemas
+accept neither.
