@@ -4,6 +4,7 @@ import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { request as httpRequest } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { CaptureResponseSchema, MetadataEventSchema } from "../src/contract/capture";
 import { CONFIG_PATH, loadAppConfig } from "../src/contract/config";
 import {
@@ -22,7 +23,7 @@ import {
   subscribeEvents,
 } from "./bucket";
 import { captureBytes, recordZotero } from "./store";
-import { refusal, type ZoteroStub, zoteroStub } from "./zotero-stub";
+import { refusal, type ZoteroRequest, type ZoteroStub, zoteroStub } from "./zotero-stub";
 
 const lectureNotes = join(import.meta.dir, "fixtures/lecture-notes.pdf");
 const problemSet = join(import.meta.dir, "fixtures/problem-set.pdf");
@@ -1005,6 +1006,113 @@ test("highlights added after a refused trash reach Zotero with the next send", a
   const bytes = String(zotero.requests.filter(attachesPdf).at(-1)?.body?.file_bytes_base64);
   expect(sha256(Buffer.from(bytes, "base64"))).toBe(served);
   expect(await item(bucket, "k3-surfaces")).toBeUndefined();
+}, 30_000);
+
+async function zoteroFile(zotero: ZoteroStub, attachmentKey: string): Promise<string> {
+  const answer = await fetch(`${zotero.url}/api/users/0/items/${attachmentKey}/file/view/url`);
+  return sha256(readFileSync(fileURLToPath(await answer.text())));
+}
+
+const LATER_STEPS = {
+  markdown: {
+    prepare: async (bucket: Bucket) => {
+      writeFileSync(join(bucket.root, "k3-surfaces", "k3-surfaces.md"), "# K3 surfaces\n");
+    },
+    isWrite: ({ path, body }: ZoteroRequest) =>
+      path === "/attach" && String(body?.file_name).endsWith("_extracted.md"),
+  },
+  source: {
+    prepare: async (bucket: Bucket) => {
+      const directory = join(bucket.root, "k3-surfaces", "k3-surfaces.extraction");
+      mkdirSync(directory, { recursive: true });
+      writeFileSync(join(directory, "source.eprint"), Bun.gzipSync(Buffer.from("Native TeX source")));
+      writeFileSync(
+        join(directory, "metadata.json"),
+        JSON.stringify({ sourceKind: "arxiv_latex", authoritative: true }),
+      );
+    },
+    isWrite: ({ path, body }: ZoteroRequest) =>
+      path === "/attach" && body?.file_name === "source.eprint",
+  },
+  notes: {
+    prepare: async (bucket: Bucket) => {
+      const added = await json(bucket, "POST", "/api/items/k3-surfaces/notes", {
+        note: "Section 3 proves the bound.",
+      });
+      expect(added.status).toBe(200);
+    },
+    isWrite: ({ body }: ZoteroRequest) => body?.operation === "attach_note",
+  },
+};
+
+async function sendRefusedAfterPdf(step: keyof typeof LATER_STEPS) {
+  const { prepare, isWrite } = LATER_STEPS[step];
+  const { bucket, zotero } = await stubbedBucket({ quota: "fail" });
+  await capture(bucket, "k3-surfaces", paper);
+  await prepare(bucket);
+  zotero.refuse = (request) =>
+    isWrite(request) ? refusal(500, "write", "Library is read-only", request.body) : null;
+  expect(await errorKind(await send(bucket, "k3-surfaces"))).toBe("zotero_failed");
+  const [itemKey = ""] = zotero.items.keys();
+  expect(heldPdfs(zotero, itemKey)).toHaveLength(1);
+  expect((await item(bucket, "k3-surfaces"))?.zotero).toMatchObject({ pending: [step] });
+  zotero.refuse = null;
+  const accepted = zotero.requests.length;
+  const doneOnce = () => zotero.requests.slice(accepted).filter(isWrite).length === 1;
+  return { bucket, zotero, itemKey, doneOnce };
+}
+
+test.each(["markdown", "source", "notes"] as const)(
+  "highlights added after Zotero refused the %s step reach Zotero with the send that removes the paper",
+  async (step) => {
+    const { bucket, zotero, itemKey, doneOnce } = await sendRefusedAfterPdf(step);
+    await addHighlight(bucket, "k3-surfaces");
+    const { served } = await localPaper(bucket, "k3-surfaces");
+
+    const retried = await send(bucket, "k3-surfaces");
+
+    expect(retried.status).toBe(200);
+    expect(await item(bucket, "k3-surfaces")).toBeUndefined();
+    const held = heldPdfs(zotero, itemKey);
+    expect(held).toHaveLength(1);
+    expect(await zoteroFile(zotero, held[0] ?? "")).toBe(served);
+    expect(SendResponseSchema.parse(await retried.json()).performed).toEqual(["pdf", step]);
+    expect(doneOnce()).toBe(true);
+    expect(zotero.items.size).toBe(1);
+    expect(zotero.writes().filter((write) => write === "import_from_url")).toHaveLength(1);
+  },
+  30_000,
+);
+
+test("a send that finishes a refused step of a paper without new highlights attaches no second PDF", async () => {
+  const { bucket, zotero, itemKey, doneOnce } = await sendRefusedAfterPdf("notes");
+  const held = heldPdfs(zotero, itemKey);
+
+  const retried = await send(bucket, "k3-surfaces");
+
+  expect(SendResponseSchema.parse(await retried.json()).performed).toEqual(["notes"]);
+  expect(heldPdfs(zotero, itemKey)).toEqual(held);
+  expect(zotero.requests.filter(attachesPdf)).toHaveLength(1);
+  expect(doneOnce()).toBe(true);
+  expect(await item(bucket, "k3-surfaces")).toBeUndefined();
+}, 30_000);
+
+test("highlights added before Send PDF Only names its collection reach Zotero with the send that removes the paper", async () => {
+  const { bucket, zotero } = await stubbedBucket({ quota: "fail" });
+  zotero.selection = { kind: "collection", key: "LATT2345", name: "Lattices" };
+  await capture(bucket, "k3-surfaces", paper);
+  zotero.refuse = refusesCollectionName;
+  expect(await errorKind(await sendPdfOnly(bucket, "k3-surfaces"))).toBe("zotero_failed");
+  await addHighlight(bucket, "k3-surfaces");
+  const { served } = await localPaper(bucket, "k3-surfaces");
+  zotero.refuse = null;
+
+  const retried = await sendPdfOnly(bucket, "k3-surfaces");
+
+  expect(retried.status).toBe(200);
+  expect(await item(bucket, "k3-surfaces")).toBeUndefined();
+  expect(zotero.standalone).toHaveLength(1);
+  expect(await zoteroFile(zotero, zotero.standalone[0]?.key ?? "")).toBe(served);
 }, 30_000);
 
 test("the next send after a refused trash keeps the old Zotero PDF when it has more annotations", async () => {
