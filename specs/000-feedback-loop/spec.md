@@ -12,10 +12,11 @@
 | `just test-file FILE [TEST_NAME]` | `ai-test-focus` with `--runner bun`, or `--runner pytest` for a `.py` file after `scripts/test-runtime.py check python`; `tests/connector_workflow.py` and `tests/desktop_workflow.py` run in a private network namespace | 60 s (ai-test-focus default) |
 | `just check-reader-tabs CONFIG [EXPECTED]` | TLC on `specs/008-reader-workspace-architecture/ReaderTabs.tla` with one configuration; fails when the exit code is not the expected one | 60 s |
 | `just check-zotero-send CONFIG [EXPECTED]` | the same on `specs/006-zotero-transfer/ZoteroSend.tla` | 60 s |
+| `just machine [CONFIG] [EXPECTED]` | the same on `specs/010-transactional-store/Publication.tla`; the configuration is `Publication` when none is named | 60 s |
 | `just test-commit` (pre-commit) | `ai-review-ci local-check --scope staged`, then `just test-prepare web` (prepares the generated Python models, the server and the web assets, reusing unchanged outputs), then a comparison of `src/pdfbucket/wire.py` with the staged file | none stated |
 | `just _prepare-test` (private; the workflow gate `prepare_focused`) | `just test-prepare web` | none stated |
 | `just test-push` (pre-push) | `ai-review-ci local-check --scope push` | none stated |
-| `just test-ci` | web and desktop preparation, the comparison of `src/pdfbucket/wire.py` with the checked-out file, `tests/contract_propagation.py`, two runtime-freshness cases, `bun run typecheck`, prior-name check, the six `check-reader-tabs` and the two `check-zotero-send` configurations, shared `bun-python.just test-ci`, Rust fmt/clippy/test, two connector cases, the desktop workflow, `test-assistant-live` (240 s, needs the configured provider) | none stated |
+| `just test-ci` | web and desktop preparation, the comparison of `src/pdfbucket/wire.py` with the checked-out file, `tests/contract_propagation.py`, two runtime-freshness cases, `bun run typecheck`, prior-name check, `just machine`, the six `check-reader-tabs` and the three `check-zotero-send` configurations, shared `bun-python.just test-ci`, Rust fmt/clippy/test, two connector cases, the desktop workflow, `test-assistant-live` (240 s, needs the configured provider) | none stated |
 | CI (`.github/workflows/qc-push.yml`) | shared `_qc.yml` with `tier: test-ci` on every push to main | GitHub job limits |
 | `just test-zotero-live` (private) | `ZOTERO_LIVE=1 bun test tests/server-send-live.ts --timeout 180000` against the real local Zotero write API | 180 s per test; not run by CI |
 

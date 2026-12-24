@@ -158,9 +158,9 @@ _check-machine directory module config expected:
     echo {{quote(config)}}": exit $code, expected "{{quote(expected)}}
     [[ "$code" == {{quote(expected)}} ]]
 
-[doc("Model-check the paper removal, replacement and extraction with their recovery (specs/010-transactional-store/Publication.tla) with TLC, with a 60-second bound.")]
-machine:
-    @just _check-machine specs/010-transactional-store Publication Publication 0
+[doc("Model-check one configuration of the paper removal, replacement and extraction with their recovery (specs/010-transactional-store/Publication.tla) as check-reader-tabs does.")]
+machine config="Publication" expected="0":
+    @just _check-machine specs/010-transactional-store Publication {{quote(config)}} {{quote(expected)}}
 
 [doc("Fail when code under src, server, desktop, plugins or scripts names a prior repo (mathread, zotero-gui, zotero-library, zotero-library-tools).")]
 [private]
