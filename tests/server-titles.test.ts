@@ -194,6 +194,7 @@ test("Retrieve metadata resolves an item captured while Zotero was down", async 
   const offline = await bucket(root, zoteroDown);
   await capture(offline, arxivPdf, "2609.21174v1", arxiv, "View PDF");
   await offline.metadata();
+  await offline.stop();
   const online = await bucket(root, zotero.url.origin);
 
   const retrieved = await retrieve(online, "2609.21174v1");
