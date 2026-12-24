@@ -17,6 +17,7 @@ import puppeteer, {
   type Page,
   ProtocolError,
   type Target,
+  TargetCloseError,
 } from "puppeteer-core";
 import { build } from "wxt";
 import { z } from "zod";
@@ -229,6 +230,36 @@ export async function subscribeToCaptures(bucketOrigin: string) {
 
 export async function captureState(frame: Frame | Page, state: "stored" | "failed"): Promise<void> {
   await frame.waitForSelector(`main#capture[data-state="${state}"]`);
+}
+
+function lostItsSession(error: unknown): boolean {
+  if (!(error instanceof Error)) {
+    return false;
+  }
+  return error instanceof TargetCloseError || lostItsSession(error.cause);
+}
+
+/**
+ * The capture page inside the page's frame, once it shows `state`. Chrome moves the frame to the
+ * extension's process while it opens; a wait that began before the move loses its session, and
+ * begins again in the frame as it is now.
+ */
+export async function framedCaptureState(state: "stored" | "failed"): Promise<Frame> {
+  while (true) {
+    const frame = await page.waitForFrame(
+      (candidate) =>
+        candidate.parentFrame() === page.mainFrame() &&
+        (engine === "firefox" || candidate.url().startsWith(extensionOrigin)),
+    );
+    try {
+      await captureState(frame, state);
+      return frame;
+    } catch (error) {
+      if (!lostItsSession(error)) {
+        throw error;
+      }
+    }
+  }
 }
 
 export async function urlBecomes(page: Page, url: string): Promise<void> {

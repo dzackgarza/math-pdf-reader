@@ -3,10 +3,10 @@ import { readdirSync } from "node:fs";
 import {
   bucket,
   captureBrowser,
-  captureState,
   downloads,
   type Engine,
   extensionOrigin,
+  framedCaptureState,
   page,
   provenance,
   SETTLE_MS,
@@ -23,12 +23,7 @@ describe.each<Engine>(["chrome", "firefox"])("capture in %s", (engine) => {
 
   test("a sub-frame large enough to read in is captured", async () => {
     await page.goto(`${site.origin}/frame-large.html`);
-    const frame = await page.waitForFrame(
-      (candidate) =>
-        candidate.parentFrame() === page.mainFrame() &&
-        (engine === "firefox" || candidate.url().startsWith(extensionOrigin)),
-    );
-    await captureState(frame, "stored");
+    await framedCaptureState("stored");
     await shot("large-frame");
 
     const stored = await provenance("chapter");
@@ -39,12 +34,7 @@ describe.each<Engine>(["chrome", "firefox"])("capture in %s", (engine) => {
   test("a single-use PDF in a sub-frame is captured from the browser's one request", async () => {
     const pdfPath = "/once/framed-ticket.pdf";
     await page.goto(`${site.origin}/frame-ticket.html`);
-    const frame = await page.waitForFrame(
-      (candidate) =>
-        candidate.parentFrame() === page.mainFrame() &&
-        (engine === "firefox" || candidate.url().startsWith(extensionOrigin)),
-    );
-    await captureState(frame, "stored");
+    await framedCaptureState("stored");
 
     const stored = await provenance("framed-ticket");
     expect(stored.pdf_url).toBe(`${site.origin}${pdfPath}`);
@@ -65,12 +55,7 @@ describe.each<Engine>(["chrome", "firefox"])("capture in %s", (engine) => {
       frame.style = "width: 1000px; height: 700px";
       document.body.append(frame);
     }`);
-    const frame = await page.waitForFrame(
-      (candidate) =>
-        candidate.parentFrame() === page.mainFrame() &&
-        (engine === "firefox" || candidate.url().startsWith(extensionOrigin)),
-    );
-    await captureState(frame, "failed");
+    await framedCaptureState("failed");
 
     expect(served()).not.toContain(`GET ${pdfPath}`);
     expect(bucket.files()).toEqual(before);
