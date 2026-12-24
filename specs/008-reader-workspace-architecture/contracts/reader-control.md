@@ -8,9 +8,10 @@ Under FR-003 they display what the reader reports and hold no document lifecycle
 | Member | Meaning |
 | --- | --- |
 | `openReader(key, at?)` | Open the PDF in a tab, or show its tab |
-| `closeReader(key)` | Close the PDF's tab |
-| `libraryShown` | True while the Library tab is shown |
-| `setItemMenu`, `setExtractionView` | Menu and extraction hooks; no reader state |
+| `closeReader(key)` | Settle the PDF's pending saves and close its tab. Resolves at once when no tab holds the PDF; rejects and keeps the tab when a save fails |
+| `libraryShown` | True while the Library tab is shown; the library's shortcuts are off while it is false |
+| `setItemMenu(menu)` | The library gives its item menu while it is mounted, and null when it unmounts. A PDF's tab shows that menu below its own entries; the menu is null for a PDF that the library does not hold |
+| `setExtractionView(view)` | The library gives its extraction view when its items, plugins or runs change; the view is null for a PDF that the library does not hold |
 
 ## `ReaderControl` (`src/web/reader/readerHost.ts`), used by `tabs.tsx`
 

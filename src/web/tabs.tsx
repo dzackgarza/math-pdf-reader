@@ -361,34 +361,34 @@ export function ReaderTabs({ children }: { children: ReactNode }) {
         </Tabs.List>
         <div className="flex min-h-0 flex-1">
           <div className="relative min-h-0 min-w-0 flex-1">
-          <Tabs.Content
-            value={LIBRARY_TAB}
-            forceMount
-            className="absolute inset-0 data-[state=inactive]:invisible"
-          >
-            {children}
-          </Tabs.Content>
-          <div
-            data-state={shown === LIBRARY_TAB ? "inactive" : "active"}
-            className="absolute inset-0 data-[state=inactive]:invisible"
-          >
-            {readerMounted && (
-              <Reader
-                shown={shown !== LIBRARY_TAB}
-                inTab
-                onControl={onControl}
-                onProjection={setProjection}
-                onPage={onPage}
-              />
-            )}
-            {focusFailure !== null && (
-              <Toast
-                toast={{ kind: "error", message: focusFailure }}
-                besideInspector={false}
-                onDismiss={() => setFocusFailure(null)}
-              />
-            )}
-          </div>
+            <Tabs.Content
+              value={LIBRARY_TAB}
+              forceMount
+              className="absolute inset-0 data-[state=inactive]:invisible"
+            >
+              {children}
+            </Tabs.Content>
+            <div
+              data-state={shown === LIBRARY_TAB ? "inactive" : "active"}
+              className="absolute inset-0 data-[state=inactive]:invisible"
+            >
+              {readerMounted && (
+                <Reader
+                  shown={shown !== LIBRARY_TAB}
+                  inTab
+                  onControl={onControl}
+                  onProjection={setProjection}
+                  onPage={onPage}
+                />
+              )}
+              {focusFailure !== null && (
+                <Toast
+                  toast={{ kind: "error", message: focusFailure }}
+                  besideInspector={false}
+                  onDismiss={() => setFocusFailure(null)}
+                />
+              )}
+            </div>
           </div>
           {shown !== LIBRARY_TAB && (
             <AiPane

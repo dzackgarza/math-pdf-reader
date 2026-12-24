@@ -61,7 +61,10 @@ function scratchCheckout(): Scratch {
     ["git", "ls-files", "-co", "--exclude-standard", "-z", "--", ...CHECKOUT_FILES],
     { cwd: REPO_ROOT, env: process.env },
   );
-  for (const file of listed.stdout.toString().split("\0").filter((name) => name !== "")) {
+  for (const file of listed.stdout
+    .toString()
+    .split("\0")
+    .filter((name) => name !== "")) {
     if (!existsSync(join(REPO_ROOT, file))) continue;
     mkdirSync(dirname(join(repo, file)), { recursive: true });
     copyFileSync(join(REPO_ROOT, file), join(repo, file));
@@ -271,11 +274,16 @@ describe("provisioning for a launch", () => {
     expect(scratch.stamp()).toBe(before);
     expect(scratch.fingerprint()).not.toBe(before);
     expect(existsSync(join(scratch.home, ".local/bin/pdf-bucket-desktop"))).toBe(true);
-    const entry = readFileSync(join(scratch.data, "applications/pdf-bucket-desktop.desktop"), "utf8");
+    const entry = readFileSync(
+      join(scratch.data, "applications/pdf-bucket-desktop.desktop"),
+      "utf8",
+    );
     expect(entry).toContain("\nName=Math PDF Reader\n");
     expect(entry).toContain(`\nExec=${join(scratch.home, ".local/bin/pdf-bucket")}\n`);
     expect(scratch.recorded("bunx").filter((call) => call.includes("wxt"))).toEqual([]);
-    expect(scratch.recorded("systemctl").filter((call) => call.startsWith("--user start"))).toEqual([]);
+    expect(scratch.recorded("systemctl").filter((call) => call.startsWith("--user start"))).toEqual(
+      [],
+    );
   });
 
   test("builds under the PATH of the user's interactive login shell, which a launch at login does not inherit", () => {
@@ -303,7 +311,18 @@ describe("extension provisioning", () => {
   const committed = (scratch: Scratch) => {
     for (const command of [
       ["git", "add", "-A"],
-      ["git", "-c", "user.name=test", "-c", "user.email=test@localhost", "-c", "core.hooksPath=/dev/null", "commit", "-qm", "build input"],
+      [
+        "git",
+        "-c",
+        "user.name=test",
+        "-c",
+        "user.email=test@localhost",
+        "-c",
+        "core.hooksPath=/dev/null",
+        "commit",
+        "-qm",
+        "build input",
+      ],
     ]) {
       const run = Bun.spawnSync(command, { cwd: scratch.repo, env: scratch.env });
       if (run.exitCode !== 0) throw new Error(`${command.join(" ")} failed: ${run.stderr}`);
@@ -317,13 +336,18 @@ describe("extension provisioning", () => {
     writeFileSync(join(profile, "Preferences"), JSON.stringify({}));
     writeFileSync(
       join(profile, "Secure Preferences"),
-      JSON.stringify({ extensions: { settings: { capture: { path: join(extensions(scratch), "chrome-mv3") } } } }),
+      JSON.stringify({
+        extensions: { settings: { capture: { path: join(extensions(scratch), "chrome-mv3") } } },
+      }),
     );
   };
   const firefoxPolicy = (scratch: Scratch, present: boolean) => {
     const policies = mkdtempSync(join(tmpdir(), "pdf-bucket-policies-"));
     if (present) {
-      const policy = Bun.spawnSync([join(scratch.repo, "scripts/firefox-policy.sh")], { cwd: scratch.repo, env: scratch.env });
+      const policy = Bun.spawnSync([join(scratch.repo, "scripts/firefox-policy.sh")], {
+        cwd: scratch.repo,
+        env: scratch.env,
+      });
       writeFileSync(join(policies, "policies.json"), policy.stdout);
     }
     return policies;

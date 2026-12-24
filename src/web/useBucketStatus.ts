@@ -3,7 +3,11 @@ import { type ServerStatus, ServerStatusSchema } from "../contract/capture";
 import { type AppBuild, AppBuildSchema, type Settings, SettingsSchema } from "../contract/library";
 import { request } from "./useLibraryApi";
 
-export type BucketStatus = ServerStatus & { settings: Settings; appBuild: AppBuild; checkedAt: Date };
+export type BucketStatus = ServerStatus & {
+  settings: Settings;
+  appBuild: AppBuild;
+  checkedAt: Date;
+};
 
 export type StatusRead =
   | { kind: "checking" }

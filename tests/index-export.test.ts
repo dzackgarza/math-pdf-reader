@@ -6,39 +6,24 @@ import {
   mkdirSync,
   mkdtempSync,
   readFileSync,
-  symlinkSync,
   rmSync,
+  symlinkSync,
   unlinkSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import {
-  type IndexExportState,
-  ServerStatusSchema,
-} from "../src/contract/capture";
-import {
-  type IndexExport,
-  RemovedKeysSchema,
-  SessionsSchema,
-} from "../src/contract/files";
-import {
-  LibraryPayloadSchema,
-  RebuildOutcomeSchema,
-} from "../src/contract/library";
-import {
-  type Bucket,
-  closedPortUrl,
-  EXTRACTIONS_MANIFEST,
-  serveBucket,
-} from "./bucket";
+import { type IndexExportState, ServerStatusSchema } from "../src/contract/capture";
+import { type IndexExport, RemovedKeysSchema, SessionsSchema } from "../src/contract/files";
+import { LibraryPayloadSchema, RebuildOutcomeSchema } from "../src/contract/library";
+import { type Bucket, closedPortUrl, EXTRACTIONS_MANIFEST, serveBucket } from "./bucket";
 import {
   bucketCommand,
   captureBytes,
-  listItems,
-  readIndexExport,
   legacyStore,
+  listItems,
   onRecords,
+  readIndexExport,
   readOrganization,
   unfiled,
 } from "./store";
@@ -133,19 +118,9 @@ async function rebuildCache(home: string, exportFile: string) {
 test("rebuilding re-downloads each missing PDF into its key and reports dead and changed URLs by key", async () => {
   const { home, root } = dataHome();
   const exportFile = join(temporaryDirectory("export"), "index.json");
-  await capture(
-    root,
-    lectureNotes,
-    "lecture-notes.pdf",
-    at("/notes/lecture-notes.pdf"),
-  );
+  await capture(root, lectureNotes, "lecture-notes.pdf", at("/notes/lecture-notes.pdf"));
   await capture(root, problemSet, "2401.00001", at("/pdf/2401.00001"));
-  await capture(
-    root,
-    tenPageNotes,
-    "ten-page-notes.pdf",
-    at("/teaching/ten-page-notes.pdf"),
-  );
+  await capture(root, tenPageNotes, "ten-page-notes.pdf", at("/teaching/ten-page-notes.pdf"));
   await capture(root, longNotes, "long-notes.pdf", at("/gone/long-notes.pdf"));
   await capture(root, outlinedNotes, "revised.pdf", at("/revised/notes.pdf"));
   await exportIndex(home, exportFile);
@@ -160,36 +135,26 @@ test("rebuilding re-downloads each missing PDF into its key and reports dead and
   const { exitCode, outcomes } = await rebuildCache(home, exportFile);
 
   expect(exitCode).toBe(1);
-  const restored = await listItems(root, [
-    "2401.00001",
-    "lecture-notes",
-    "ten-page-notes",
-  ]);
+  const restored = await listItems(root, ["2401.00001", "lecture-notes", "ten-page-notes"]);
   expect(outcomes).toEqual([
     {
       key: "2401.00001",
       status: "restored",
       from: at("/pdf/2401.00001"),
-      stored_sha256: sha256(
-        readFileSync(join(root, "2401.00001", "2401.00001.pdf")),
-      ),
+      stored_sha256: sha256(readFileSync(join(root, "2401.00001", "2401.00001.pdf"))),
       metadata: { status: "from_pdf" },
     },
     {
       key: "lecture-notes",
       status: "restored",
       from: at("/notes/lecture-notes.pdf"),
-      stored_sha256: sha256(
-        readFileSync(join(root, "lecture-notes", "lecture-notes.pdf")),
-      ),
+      stored_sha256: sha256(readFileSync(join(root, "lecture-notes", "lecture-notes.pdf"))),
       metadata: { status: "from_pdf" },
     },
     {
       key: "long-notes",
       status: "unrestored",
-      attempts: [
-        { url: at("/gone/long-notes.pdf"), status: "dead", detail: "HTTP 404" },
-      ],
+      attempts: [{ url: at("/gone/long-notes.pdf"), status: "dead", detail: "HTTP 404" }],
     },
     {
       key: "revised",
@@ -206,9 +171,7 @@ test("rebuilding re-downloads each missing PDF into its key and reports dead and
   ]);
   expect(restored.map(({ key, provenance }) => ({ key, provenance }))).toEqual(
     exported.items
-      .filter((item) =>
-        ["2401.00001", "lecture-notes", "ten-page-notes"].includes(item.key),
-      )
+      .filter((item) => ["2401.00001", "lecture-notes", "ten-page-notes"].includes(item.key))
       .map(({ key, provenance }) => ({ key, provenance })),
   );
   expect(restored.map((item) => item.provenance.original_sha256)).toEqual([
@@ -229,12 +192,7 @@ test("an export imported into an empty store and rebuilt there exports byte for 
     "lattices.pdf",
     at("/notes/lecture-notes.pdf"),
   );
-  const packing = await capture(
-    original.root,
-    problemSet,
-    "2401.00001",
-    at("/pdf/2401.00001"),
-  );
+  const packing = await capture(original.root, problemSet, "2401.00001", at("/pdf/2401.00001"));
   await capture(
     original.root,
     tenPageNotes,
@@ -306,14 +264,9 @@ test("an export imported into an empty store and rebuilt there exports byte for 
   await exportIndex(original.home, exportFile);
 
   const restored = dataHome();
-  const imported = await bucketCommand(restored.home, [
-    "import-index",
-    exportFile,
-  ]);
+  const imported = await bucketCommand(restored.home, ["import-index", exportFile]);
   expect(imported.exitCode).toBe(0);
-  expect(readOrganization(restored.root)).toEqual(
-    readOrganization(original.root),
-  );
+  expect(readOrganization(restored.root)).toEqual(readOrganization(original.root));
   const { exitCode, outcomes } = await rebuildCache(restored.home, exportFile);
   expect(exitCode).toBe(0);
   expect(outcomes.map((outcome) => [outcome.key, outcome.status])).toEqual([
@@ -324,26 +277,14 @@ test("an export imported into an empty store and rebuilt there exports byte for 
   const reexportFile = join(temporaryDirectory("reexport"), "index.json");
   await exportIndex(restored.home, reexportFile);
 
-  expect(readFileSync(reexportFile, "utf8")).toBe(
-    readFileSync(exportFile, "utf8"),
-  );
+  expect(readFileSync(reexportFile, "utf8")).toBe(readFileSync(exportFile, "utf8"));
 });
 
 test("an export never drops an item whose PDF is missing, and import never overwrites filing", async () => {
   const { home, root } = dataHome();
   const exportFile = join(temporaryDirectory("export"), "index.json");
-  await capture(
-    root,
-    lectureNotes,
-    "lecture-notes.pdf",
-    at("/notes/lecture-notes.pdf"),
-  );
-  const packing = await capture(
-    root,
-    problemSet,
-    "2401.00001",
-    at("/pdf/2401.00001"),
-  );
+  await capture(root, lectureNotes, "lecture-notes.pdf", at("/notes/lecture-notes.pdf"));
+  const packing = await capture(root, problemSet, "2401.00001", at("/pdf/2401.00001"));
   const filing = {
     version: 2 as const,
     collections: [],
@@ -396,10 +337,7 @@ test("the running server rewrites the index export after a capture, a filing cha
   };
 
   const form = new FormData();
-  form.set(
-    "pdf",
-    new File([lectureNotes], "lecture-notes.pdf", { type: "application/pdf" }),
-  );
+  form.set("pdf", new File([lectureNotes], "lecture-notes.pdf", { type: "application/pdf" }));
   form.set("pdf_url", at("/notes/lecture-notes.pdf"));
   form.set("title_hint", "Lecture notes on lattices");
   const captured = await app.request("/capture-bytes", {

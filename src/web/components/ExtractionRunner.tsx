@@ -1,7 +1,7 @@
 import { AlertTriangle, CheckCircle2, LoaderCircle, Play } from "lucide-react";
 import prettyBytes from "pretty-bytes";
 import { useState } from "react";
-import { pluginAcceptsUrl, type ExtractionPlugin, type PdfLimit } from "../../contract/extraction";
+import { type ExtractionPlugin, type PdfLimit, pluginAcceptsUrl } from "../../contract/extraction";
 import type { BucketItem } from "../../contract/library";
 import type { ExtractionAttempt } from "../libraryActions";
 import type { PluginsState } from "../useExtractionPlugins";
