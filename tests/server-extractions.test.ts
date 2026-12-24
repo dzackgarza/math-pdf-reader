@@ -329,7 +329,9 @@ test.each([
     const paper = async () =>
       LibraryPayloadSchema.parse(await (await app.request("/api/library")).json()).items.find((item) => item.id === "lattices");
     const deadline = Date.now() + 15_000;
-    while (!(await paper())?.enrichmentFailure && Date.now() < deadline) await Bun.sleep(50);
+    while ((await paper())?.enrichmentFailure === undefined && Date.now() < deadline) {
+      await Bun.sleep(50);
+    }
     expect((await paper())?.enrichmentFailure).toBe("No configured extraction provider accepts this paper.");
   } finally {
     await app.stop();

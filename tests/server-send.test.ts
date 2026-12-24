@@ -98,13 +98,17 @@ const sha256 = (bytes: Uint8Array) =>
 
 function entityTag(response: Response): string {
   const tag = response.headers.get("ETag");
-  if (tag === null) throw new Error("the PDF has no entity tag");
+  if (tag === null) {
+    throw new Error("the PDF has no entity tag");
+  }
   return tag;
 }
 
 function standaloneKey(zotero: ZoteroStub): string {
   const [child] = zotero.standalone;
-  if (child === undefined) throw new Error("Zotero holds no standalone PDF");
+  if (child === undefined) {
+    throw new Error("Zotero holds no standalone PDF");
+  }
   return child.key;
 }
 
@@ -894,7 +898,9 @@ const heldPdfs = (zotero: ZoteroStub, itemKey: string): string[] =>
 
 function newestPdf(zotero: ZoteroStub, itemKey: string): string {
   const key = heldPdfs(zotero, itemKey).at(-1);
-  if (key === undefined) throw new Error(`Zotero item ${itemKey} holds no PDF`);
+  if (key === undefined) {
+    throw new Error(`Zotero item ${itemKey} holds no PDF`);
+  }
   return key;
 }
 
