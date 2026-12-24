@@ -12,8 +12,8 @@ import { join } from "node:path";
 import { parseHTML } from "linkedom";
 import { CaptureResponseSchema } from "../src/contract/capture";
 import { ApiErrorSchema, LibraryPayloadSchema } from "../src/contract/library";
-import { closedPortUrl, serveBucket } from "./bucket";
-import { documentsIn, NO_EXTRACTIONS_MANIFEST } from "./store";
+import { closedPortUrl, EXTRACTIONS_MANIFEST, serveBucket } from "./bucket";
+import { documentsIn } from "./store";
 import { captureForm as makeCaptureForm } from "./capture-helpers";
 
 const fixture = join(import.meta.dir, "fixtures/lecture-notes.pdf");
@@ -24,7 +24,7 @@ async function bucket() {
   const app = await serveBucket({
     root,
     zoteroUrl: closedPortUrl(),
-    extractionsManifest: NO_EXTRACTIONS_MANIFEST,
+    extractionsManifest: EXTRACTIONS_MANIFEST,
   });
   return { root, app };
 }

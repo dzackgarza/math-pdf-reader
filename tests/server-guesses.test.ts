@@ -5,8 +5,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
 import { ApiErrorSchema, GuessMetadataResponseSchema } from "../src/contract/library";
-import { closedPortUrl, serveBucket } from "./bucket";
-import { captureBytes, listItems, NO_EXTRACTIONS_MANIFEST } from "./store";
+import { closedPortUrl, EXTRACTIONS_MANIFEST, serveBucket } from "./bucket";
+import { captureBytes, listItems } from "./store";
 
 const GUESS = { title: "Perfect Lattices", authors: ["Jacques Martinet"], year: 2003 };
 const VALID = JSON.stringify(GUESS);
@@ -30,7 +30,7 @@ async function guessWith(...answers: string[]) {
   const app = await serveBucket({
     root,
     zoteroUrl: closedPortUrl(),
-    extractionsManifest: NO_EXTRACTIONS_MANIFEST,
+    extractionsManifest: EXTRACTIONS_MANIFEST,
     env: { http_proxy: proxy, https_proxy: proxy, no_proxy: "localhost" },
   });
   const response = await app.request(`/api/items/${key}/guess-metadata`, { method: "POST" });

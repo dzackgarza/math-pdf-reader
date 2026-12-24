@@ -22,14 +22,20 @@ import {
   type ReadingSession,
   ReadingSessionSchema,
 } from "../src/contract/library";
-import { type Bucket, closedPortUrl, failedStart, killAtGate, serveBucket } from "./bucket";
+import {
+  type Bucket,
+  closedPortUrl,
+  EXTRACTIONS_MANIFEST,
+  failedStart,
+  killAtGate,
+  serveBucket,
+} from "./bucket";
 import {
   bucketCommand,
   captureBytes,
   embedLineage,
   legacyStore,
   listItems,
-  NO_EXTRACTIONS_MANIFEST,
   onRecords,
   readIndexExport,
   readOrganization,
@@ -61,7 +67,7 @@ function bucketHome() {
     home,
     root,
     zoteroUrl: closedPortUrl(),
-    extractionsManifest: NO_EXTRACTIONS_MANIFEST,
+    extractionsManifest: EXTRACTIONS_MANIFEST,
     indexExport: join(home, "pdf-bucket-export/index.json"),
   };
 }

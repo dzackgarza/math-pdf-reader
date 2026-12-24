@@ -132,6 +132,9 @@ async function captureLibrary() {
     }
   }
   await bucket.stop();
+  for (const [key] of CAPTURES) {
+    rmSync(join(root, key, ".enrichment-error"), { force: true });
+  }
   rmSync(dirname(indexExport), { recursive: true, force: true });
   return root;
 }

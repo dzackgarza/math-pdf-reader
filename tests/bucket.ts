@@ -5,7 +5,8 @@ import type { z } from "zod";
 import { type AppConfig, CONFIG_PATH, REPO_ROOT } from "../src/contract/config";
 
 export const SERVER_BINARY = join(REPO_ROOT, "target/debug/pdf-bucket");
-export const EXTRACTIONS_MANIFEST = join(REPO_ROOT, "plugins/manifests/extractions.json");
+export const SHIPPED_EXTRACTIONS_MANIFEST = join(REPO_ROOT, "plugins/manifests/extractions.json");
+export const EXTRACTIONS_MANIFEST = join(import.meta.dir, "fixtures/plugins/no-extractions.json");
 const WITHOUT_PROVIDER_KEYS = {
   MISTRAL_API_KEY: undefined,
   MINERU_API_KEY: undefined,

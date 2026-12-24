@@ -21,7 +21,7 @@ import {
   ArxivSearchResponseSchema,
   LibraryPayloadSchema,
 } from "../src/contract/library";
-import { closedPortUrl, EXTRACTIONS_MANIFEST, serveBucket } from "./bucket";
+import { closedPortUrl, EXTRACTIONS_MANIFEST, serveBucket, SHIPPED_EXTRACTIONS_MANIFEST } from "./bucket";
 import { recordMetadata } from "./store";
 
 const longNotes = join(import.meta.dir, "fixtures/long-notes.pdf");
@@ -706,7 +706,7 @@ test("arXiv replacement routes each reader page to the current edition's chat", 
     e_print_url: at("/e-print/"),
     request_interval_seconds: 0,
   };
-  const manifest = ExtractionManifestSchema.parse(JSON.parse(readFileSync(EXTRACTIONS_MANIFEST, "utf8")));
+  const manifest = ExtractionManifestSchema.parse(JSON.parse(readFileSync(SHIPPED_EXTRACTIONS_MANIFEST, "utf8")));
   const arxivSource = manifest.plugins.find((plugin) => plugin.id === "arxiv-source");
   if (arxivSource === undefined) {
     throw new Error("the arXiv source plugin is missing");

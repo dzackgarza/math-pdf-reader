@@ -1,14 +1,12 @@
-// The shipped extraction manifest, read with the schema the server reads it with: it lists its
-// plugins, and each plugin's command runs where the server runs it.
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { REPO_ROOT } from "../src/contract/config";
 import { ExtractionManifestSchema } from "../src/contract/extraction";
-import { EXTRACTIONS_MANIFEST } from "./bucket";
+import { SHIPPED_EXTRACTIONS_MANIFEST } from "./bucket";
 
 const extractions = ExtractionManifestSchema.parse(
-  JSON.parse(readFileSync(EXTRACTIONS_MANIFEST, "utf8")),
+  JSON.parse(readFileSync(SHIPPED_EXTRACTIONS_MANIFEST, "utf8")),
 );
 
 test("the shipped manifest lists the shipped extraction plugins", () => {
@@ -21,7 +19,6 @@ test("the shipped manifest lists the shipped extraction plugins", () => {
 });
 
 test("every extraction command is on the PATH the server gives plugins and takes the PDF and its output", () => {
-  // The server puts the Python environment's bin directory first on the plugins' PATH.
   const path = `${join(REPO_ROOT, ".venv/bin")}:${process.env.PATH}`;
   for (const plugin of extractions.plugins) {
     const [program, ...rest] = plugin.command;

@@ -27,7 +27,7 @@ import {
   ExtractionPluginsResponseSchema,
 } from "../src/contract/extraction";
 import { ApiErrorSchema, ArxivSearchResponseSchema, LibraryPayloadSchema } from "../src/contract/library";
-import { closedPortUrl, EXTRACTIONS_MANIFEST, serveBucket } from "./bucket";
+import { closedPortUrl, EXTRACTIONS_MANIFEST, serveBucket, SHIPPED_EXTRACTIONS_MANIFEST } from "./bucket";
 import { captureBytes, documentsIn } from "./store";
 import { SCRATCH_DATA_HOME } from "./preload";
 
@@ -280,7 +280,7 @@ test("the shipped extraction plugins are listed with their accepted inputs", asy
   const app = await serveBucket({
     root,
     zoteroUrl: closedPortUrl(),
-    extractionsManifest: EXTRACTIONS_MANIFEST,
+    extractionsManifest: SHIPPED_EXTRACTIONS_MANIFEST,
   });
 
   const response = await app.request(`/api/plugins/extractions`);
@@ -1265,7 +1265,7 @@ test("the server extracts long PDFs in chunks with the shipped providers", async
       return new Response("unexpected", { status: 404 });
     },
   });
-  const manifest = ExtractionManifestSchema.parse(JSON.parse(readFileSync(EXTRACTIONS_MANIFEST, "utf8")));
+  const manifest = ExtractionManifestSchema.parse(JSON.parse(readFileSync(SHIPPED_EXTRACTIONS_MANIFEST, "utf8")));
   const local = new Map([
     ["https://mineru.net/api/v4", `${service.url.origin}/api/v4`],
     ["https://api.mistral.ai", service.url.origin],

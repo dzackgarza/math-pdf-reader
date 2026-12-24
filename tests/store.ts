@@ -26,7 +26,13 @@ import type {
   ZoteroRecord,
 } from "../src/contract/library";
 import { ReadOutcomeListSchema, type StoredItem } from "../src/contract/store";
-import { closedPortUrl, requireTestRuntime, SERVER_BINARY, serveBucket } from "./bucket";
+import {
+  closedPortUrl,
+  EXTRACTIONS_MANIFEST,
+  requireTestRuntime,
+  SERVER_BINARY,
+  serveBucket,
+} from "./bucket";
 
 async function runStore(args: string[]): Promise<Uint8Array> {
   requireTestRuntime("python");
@@ -47,11 +53,6 @@ async function runStore(args: string[]): Promise<Uint8Array> {
   return stdout;
 }
 
-export const NO_EXTRACTIONS_MANIFEST = join(
-  import.meta.dir,
-  "fixtures/plugins/no-extractions.json",
-);
-
 export type Upload = {
   bytes: Uint8Array<ArrayBuffer>;
   filename: string;
@@ -63,7 +64,7 @@ export async function captureBytes(root: string, upload: Upload): Promise<string
   const server = await serveBucket({
     root,
     zoteroUrl: closedPortUrl(),
-    extractionsManifest: NO_EXTRACTIONS_MANIFEST,
+    extractionsManifest: EXTRACTIONS_MANIFEST,
   });
   const form = new FormData();
   form.set("pdf", new File([upload.bytes], upload.filename, { type: "application/pdf" }));
