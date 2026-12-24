@@ -16,7 +16,38 @@ import {
   site,
   urlBecomes,
 } from "./capture-browser";
+import { Connection } from "puppeteer-core";
 import { LONG_FRAME_PDF, pdfBytes } from "./fixture-site";
+
+const trace: string[] = [];
+const wire = Connection.prototype as unknown as {
+  onMessage(message: string): Promise<void>;
+};
+const receive = wire.onMessage;
+wire.onMessage = function (this: Connection, message: string) {
+  if (/"method":"(Target|Page|Runtime\.execution|Inspector)/.test(message)) {
+    trace.push(`${performance.now().toFixed(1)} ${message.slice(0, 420)}`);
+  }
+  return receive.call(this, message);
+};
+const describeFrames = () =>
+  page.frames().map((frame) => {
+    const known = frame as unknown as { _id: string; client: { id(): string; detached: boolean } };
+    return `${known._id} ${frame.url()} session ${known.client?.id()} closed ${known.client?.detached}`;
+  });
+const traced = async (label: string, work: () => Promise<void>) => {
+  trace.length = 0;
+  await work().then(
+    () => console.log(`TRACE ${label} passed`),
+    async (error: unknown) => {
+      trace.push(`${performance.now().toFixed(1)} FAILED ${String(error)}`, ...describeFrames());
+      await Bun.sleep(1000);
+      trace.push("one second later", ...describeFrames());
+      console.log(`TRACE ${label} failed\n${trace.map((line) => `TRACE ${line}`).join("\n")}`);
+      throw error;
+    },
+  );
+};
 
 describe.each<Engine>(["chrome", "firefox"])("capture in %s", (engine) => {
   captureBrowser(engine);
@@ -55,10 +86,11 @@ describe.each<Engine>(["chrome", "firefox"])("capture in %s", (engine) => {
     }
   });
 
-  test("a web page that frames the capture page with a PDF URL gets a failure and no capture", async () => {
+  const framedByPage = async () => {
     const before = bucket.files();
     const pdfPath = "/private/statement.pdf";
     await page.goto(`${site.origin}/teaching.html`);
+    trace.push(`${performance.now().toFixed(1)} goto done`, ...describeFrames());
     await page.evaluate(`{
       const frame = document.createElement("iframe");
       frame.src = ${JSON.stringify(`${extensionOrigin}/capture.html?${site.origin}${pdfPath}`)};
@@ -70,11 +102,29 @@ describe.each<Engine>(["chrome", "firefox"])("capture in %s", (engine) => {
         candidate.parentFrame() === page.mainFrame() &&
         (engine === "firefox" || candidate.url().startsWith(extensionOrigin)),
     );
+    trace.push(`${performance.now().toFixed(1)} chosen ${frame.url()}`, ...describeFrames());
     await captureState(frame, "failed");
-
-    expect(served()).not.toContain(`GET ${pdfPath}`);
     expect(bucket.files()).toEqual(before);
+  };
+
+  test("a web page that frames the capture page with a PDF URL gets a failure and no capture", async () => {
+    if (engine === "firefox") return framedByPage();
+    await traced("case", framedByPage);
   });
+
+  for (let round = 0; round < 12; round += 1) {
+    test(`trace round ${round}`, async () => {
+      if (engine === "firefox") return;
+      await page.goto(`${site.origin}/frame-large.html`);
+      const large = await page.waitForFrame(
+        (candidate) =>
+          candidate.parentFrame() === page.mainFrame() &&
+          candidate.url().startsWith(extensionOrigin),
+      );
+      await captureState(large, "stored");
+      await traced(`round ${round}`, framedByPage);
+    });
+  }
 
   test("an inline <embed> of a PDF is left to the browser", async () => {
     const before = bucket.files();

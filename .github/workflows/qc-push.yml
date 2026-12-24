@@ -1,8 +1,8 @@
 name: Push QC
-on:
+'on':
   push:
     branches:
-      - main
+      - claude/nice-edison-pkgvu2
 jobs:
   qc-ci:
     uses: dzackgarza/ai-review-ci/.github/workflows/_qc.yml@main
@@ -18,7 +18,4 @@ jobs:
       setup_cache_key_files: .github/ci-apt-packages.txt
       setup_cache_period: iso-week
       enforcement: correctness
-      # The justfile recipe test-ci gives each part its share of the checks.
-      parts: >-
-        ["checks", "server", "rust", "desktop-1-of-2", "desktop-2-of-2",
-        "tests-1-of-6", "tests-2-of-6", "tests-3-of-6", "tests-4-of-6", "tests-5-of-6", "tests-6-of-6"]
+      parts: '["tests-3-of-6"]'
