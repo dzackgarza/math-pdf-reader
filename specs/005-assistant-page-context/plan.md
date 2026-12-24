@@ -74,7 +74,7 @@ worker to a different thread, and the first thread ends after 10 idle seconds. T
 therefore creates the process from a thread of its own, which waits until the app
 releases the process (FR-023). [go-runc](https://github.com/containerd/go-runc/blob/main/monitor.go)
 does the same for its children, and
-[Go's documentation](https://github.com/golang/go/issues/27505) has the same warning.
+[Go issue 27505](https://github.com/golang/go/issues/27505) reports the same behaviour.
 
 Rejected alternatives:
 
