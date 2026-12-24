@@ -11,7 +11,7 @@ Chrome and Firefox hand PDFs to the local reading bucket, which embeds provenanc
 | Path | What it is |
 | --- | --- |
 | `server/` | Rust (axum) bucket server: capture endpoint, PDF and reader URLs, library API, index export, the store's file layout and every write to it, the plugin runners; `pdf-bucket` CLI (`serve`, `export-index`, `import-index`, `rebuild-cache`, `rebuild-catalog`, `forget`) |
-| `src/contract` | zod contracts for the API, the store's answers, the config and the documents; the server's Rust types are generated from them |
+| `src/contract` | zod contracts for the API, the store's answers, the config and the documents; the server's Rust types and the Python models of `pdfbucket` are generated from them |
 | `src/web` | React library UI served by the server |
 | `src/extension` | WXT WebExtension, built for Chrome and Firefox |
 | `desktop/` | Tauri app: the window, the tray, and the bucket server in the same process |

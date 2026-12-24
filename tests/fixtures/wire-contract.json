@@ -1,0 +1,1264 @@
+[
+  {
+    "name": "a UTC timestamp and an https URL",
+    "schema": "Provenance",
+    "value": {
+      "pdf_url": "https://example.org/notes.pdf",
+      "captured_at": "2026-09-25T10:00:00.123Z",
+      "original_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "title_hint": "Notes"
+    },
+    "accepted_by": [
+      "zod",
+      "python",
+      "rust"
+    ]
+  },
+  {
+    "name": "a URL with an uppercase host, an escape and a trailing dot",
+    "schema": "Provenance",
+    "value": {
+      "pdf_url": "HTTPS://Example.ORG:443/a/../Lattice%20Notes.pdf.",
+      "captured_at": "2026-09-25T10:00:00.123Z",
+      "original_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "title_hint": "Notes"
+    },
+    "accepted_by": [
+      "zod",
+      "python",
+      "rust"
+    ]
+  },
+  {
+    "name": "a file URL",
+    "schema": "Provenance",
+    "value": {
+      "pdf_url": "file:///home/reader/notes.pdf",
+      "captured_at": "2026-09-25T10:00:00.123Z",
+      "original_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "title_hint": "Notes"
+    },
+    "accepted_by": [
+      "zod",
+      "python",
+      "rust"
+    ]
+  },
+  {
+    "name": "an FTP URL of the captured PDF",
+    "schema": "Provenance",
+    "value": {
+      "pdf_url": "ftp://example.org/notes.pdf",
+      "captured_at": "2026-09-25T10:00:00.123Z",
+      "original_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "title_hint": "Notes"
+    },
+    "accepted_by": [
+      "zod",
+      "python",
+      "rust"
+    ]
+  },
+  {
+    "name": "text that is not a URL",
+    "schema": "Provenance",
+    "value": {
+      "pdf_url": "notes.pdf",
+      "captured_at": "2026-09-25T10:00:00.123Z",
+      "original_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "title_hint": "Notes"
+    },
+    "accepted_by": [
+      "rust"
+    ],
+    "reason": "The Rust type of a URL is a string, because typify types no URL format."
+  },
+  {
+    "name": "a URL with a space before it",
+    "schema": "Provenance",
+    "value": {
+      "pdf_url": " https://example.org/notes.pdf",
+      "captured_at": "2026-09-25T10:00:00.123Z",
+      "original_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "title_hint": "Notes"
+    },
+    "accepted_by": [
+      "zod",
+      "python",
+      "rust"
+    ],
+    "reason": "Zod removes the space from its result. Python and Rust keep the text.",
+    "zod_output": {
+      "pdf_url": "https://example.org/notes.pdf",
+      "captured_at": "2026-09-25T10:00:00.123Z",
+      "original_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "title_hint": "Notes"
+    }
+  },
+  {
+    "name": "a colon offset",
+    "schema": "Provenance",
+    "value": {
+      "pdf_url": "https://example.org/notes.pdf",
+      "captured_at": "2026-09-25T15:30:00+05:30",
+      "original_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "title_hint": "Notes"
+    },
+    "accepted_by": [
+      "zod",
+      "python",
+      "rust"
+    ]
+  },
+  {
+    "name": "the offset -00:00 and six decimals",
+    "schema": "Provenance",
+    "value": {
+      "pdf_url": "https://example.org/notes.pdf",
+      "captured_at": "2026-09-25T10:00:00.123456-00:00",
+      "original_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "title_hint": "Notes"
+    },
+    "accepted_by": [
+      "zod",
+      "python",
+      "rust"
+    ]
+  },
+  {
+    "name": "a basic offset",
+    "schema": "Provenance",
+    "value": {
+      "pdf_url": "https://example.org/notes.pdf",
+      "captured_at": "2026-09-25T10:00:00+0000",
+      "original_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "title_hint": "Notes"
+    },
+    "accepted_by": []
+  },
+  {
+    "name": "a timestamp with no offset",
+    "schema": "Provenance",
+    "value": {
+      "pdf_url": "https://example.org/notes.pdf",
+      "captured_at": "2026-09-25T10:00:00",
+      "original_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "title_hint": "Notes"
+    },
+    "accepted_by": []
+  },
+  {
+    "name": "a timestamp with no seconds",
+    "schema": "Provenance",
+    "value": {
+      "pdf_url": "https://example.org/notes.pdf",
+      "captured_at": "2026-09-25T10:00Z",
+      "original_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "title_hint": "Notes"
+    },
+    "accepted_by": []
+  },
+  {
+    "name": "a date",
+    "schema": "Provenance",
+    "value": {
+      "pdf_url": "https://example.org/notes.pdf",
+      "captured_at": "2026-09-25",
+      "original_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "title_hint": "Notes"
+    },
+    "accepted_by": []
+  },
+  {
+    "name": "a leap day of a year that has none",
+    "schema": "Provenance",
+    "value": {
+      "pdf_url": "https://example.org/notes.pdf",
+      "captured_at": "2026-02-29T10:00:00Z",
+      "original_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "title_hint": "Notes"
+    },
+    "accepted_by": []
+  },
+  {
+    "name": "a space between the date and the time",
+    "schema": "Provenance",
+    "value": {
+      "pdf_url": "https://example.org/notes.pdf",
+      "captured_at": "2026-09-25 10:00:00Z",
+      "original_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "title_hint": "Notes"
+    },
+    "accepted_by": [
+      "rust"
+    ],
+    "reason": "The Rust Timestamp accepts each form that RFC 3339 permits."
+  },
+  {
+    "name": "a lowercase z",
+    "schema": "Provenance",
+    "value": {
+      "pdf_url": "https://example.org/notes.pdf",
+      "captured_at": "2026-09-25T10:00:00z",
+      "original_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "title_hint": "Notes"
+    },
+    "accepted_by": [
+      "rust"
+    ],
+    "reason": "The Rust Timestamp accepts each form that RFC 3339 permits."
+  },
+  {
+    "name": "digits that are not ASCII",
+    "schema": "Provenance",
+    "value": {
+      "pdf_url": "https://example.org/notes.pdf",
+      "captured_at": "٢٠٢٦-09-25T10:00:00Z",
+      "original_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "title_hint": "Notes"
+    },
+    "accepted_by": []
+  },
+  {
+    "name": "an uppercase SHA-256",
+    "schema": "Provenance",
+    "value": {
+      "pdf_url": "https://example.org/notes.pdf",
+      "captured_at": "2026-09-25T10:00:00.123Z",
+      "original_sha256": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+      "title_hint": "Notes"
+    },
+    "accepted_by": []
+  },
+  {
+    "name": "a SHA-256 of 63 characters",
+    "schema": "Provenance",
+    "value": {
+      "pdf_url": "https://example.org/notes.pdf",
+      "captured_at": "2026-09-25T10:00:00.123Z",
+      "original_sha256": "000000000000000000000000000000000000000000000000000000000000000",
+      "title_hint": "Notes"
+    },
+    "accepted_by": []
+  },
+  {
+    "name": "a SHA-256 with a newline after it",
+    "schema": "Provenance",
+    "value": {
+      "pdf_url": "https://example.org/notes.pdf",
+      "captured_at": "2026-09-25T10:00:00.123Z",
+      "original_sha256": "0000000000000000000000000000000000000000000000000000000000000000\n",
+      "title_hint": "Notes"
+    },
+    "accepted_by": []
+  },
+  {
+    "name": "an empty title hint",
+    "schema": "Provenance",
+    "value": {
+      "pdf_url": "https://example.org/notes.pdf",
+      "captured_at": "2026-09-25T10:00:00.123Z",
+      "original_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "title_hint": ""
+    },
+    "accepted_by": []
+  },
+  {
+    "name": "a title hint of one space",
+    "schema": "Provenance",
+    "value": {
+      "pdf_url": "https://example.org/notes.pdf",
+      "captured_at": "2026-09-25T10:00:00.123Z",
+      "original_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "title_hint": " "
+    },
+    "accepted_by": [
+      "zod",
+      "python",
+      "rust"
+    ]
+  },
+  {
+    "name": "an unknown field",
+    "schema": "Provenance",
+    "value": {
+      "pdf_url": "https://example.org/notes.pdf",
+      "captured_at": "2026-09-25T10:00:00.123Z",
+      "original_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "title_hint": "Notes",
+      "note": "x"
+    },
+    "accepted_by": []
+  },
+  {
+    "name": "a missing field",
+    "schema": "Provenance",
+    "value": {
+      "pdf_url": "https://example.org/notes.pdf",
+      "captured_at": "2026-09-25T10:00:00.123Z",
+      "original_sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+    },
+    "accepted_by": []
+  },
+  {
+    "name": "a lineage",
+    "schema": "SourceLineage",
+    "value": {
+      "originalKey": "captured",
+      "originalProvenance": {
+        "pdf_url": "https://example.org/notes.pdf",
+        "captured_at": "2026-09-25T10:00:00.123Z",
+        "original_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+        "title_hint": "Notes"
+      },
+      "preferredKey": "preferred",
+      "discoveredSourceUrl": "https://arxiv.org/e-print/math/0211159",
+      "promotedAt": "2026-09-26T08:30:00Z"
+    },
+    "accepted_by": [
+      "zod",
+      "python",
+      "rust"
+    ]
+  },
+  {
+    "name": "an http lineage URL with a colon offset",
+    "schema": "SourceLineage",
+    "value": {
+      "originalKey": "captured",
+      "originalProvenance": {
+        "pdf_url": "https://example.org/notes.pdf",
+        "captured_at": "2026-09-25T10:00:00.123Z",
+        "original_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+        "title_hint": "Notes"
+      },
+      "preferredKey": "preferred",
+      "discoveredSourceUrl": "HTTP://Example.org/Source%20File",
+      "promotedAt": "2026-09-26T08:30:00+02:00"
+    },
+    "accepted_by": [
+      "zod",
+      "python",
+      "rust"
+    ]
+  },
+  {
+    "name": "an FTP lineage URL",
+    "schema": "SourceLineage",
+    "value": {
+      "originalKey": "captured",
+      "originalProvenance": {
+        "pdf_url": "https://example.org/notes.pdf",
+        "captured_at": "2026-09-25T10:00:00.123Z",
+        "original_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+        "title_hint": "Notes"
+      },
+      "preferredKey": "preferred",
+      "discoveredSourceUrl": "ftp://example.org/source.pdf",
+      "promotedAt": "2026-09-26T08:30:00Z"
+    },
+    "accepted_by": [
+      "rust"
+    ],
+    "reason": "The Rust type of a URL is a string, because typify types no URL format."
+  },
+  {
+    "name": "an https lineage URL with no slashes",
+    "schema": "SourceLineage",
+    "value": {
+      "originalKey": "captured",
+      "originalProvenance": {
+        "pdf_url": "https://example.org/notes.pdf",
+        "captured_at": "2026-09-25T10:00:00.123Z",
+        "original_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+        "title_hint": "Notes"
+      },
+      "preferredKey": "preferred",
+      "discoveredSourceUrl": "https:example.org",
+      "promotedAt": "2026-09-26T08:30:00Z"
+    },
+    "accepted_by": [
+      "rust"
+    ],
+    "reason": "The Rust type of a URL is a string, because typify types no URL format."
+  },
+  {
+    "name": "a lineage URL with a space before it",
+    "schema": "SourceLineage",
+    "value": {
+      "originalKey": "captured",
+      "originalProvenance": {
+        "pdf_url": "https://example.org/notes.pdf",
+        "captured_at": "2026-09-25T10:00:00.123Z",
+        "original_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+        "title_hint": "Notes"
+      },
+      "preferredKey": "preferred",
+      "discoveredSourceUrl": " https://example.org/a",
+      "promotedAt": "2026-09-26T08:30:00Z"
+    },
+    "accepted_by": [
+      "zod",
+      "rust"
+    ],
+    "reason": "Zod removes the space before its check. Python checks the exact text, and Rust types a URL as a string.",
+    "zod_output": {
+      "originalKey": "captured",
+      "originalProvenance": {
+        "pdf_url": "https://example.org/notes.pdf",
+        "captured_at": "2026-09-25T10:00:00.123Z",
+        "original_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+        "title_hint": "Notes"
+      },
+      "preferredKey": "preferred",
+      "discoveredSourceUrl": "https://example.org/a",
+      "promotedAt": "2026-09-26T08:30:00Z"
+    }
+  },
+  {
+    "name": "a lineage with the basic offset",
+    "schema": "SourceLineage",
+    "value": {
+      "originalKey": "captured",
+      "originalProvenance": {
+        "pdf_url": "https://example.org/notes.pdf",
+        "captured_at": "2026-09-25T10:00:00.123Z",
+        "original_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+        "title_hint": "Notes"
+      },
+      "preferredKey": "preferred",
+      "discoveredSourceUrl": "https://arxiv.org/e-print/math/0211159",
+      "promotedAt": "2026-09-26T08:30:00+0000"
+    },
+    "accepted_by": []
+  },
+  {
+    "name": "an unknown field in the nested provenance",
+    "schema": "SourceLineage",
+    "value": {
+      "originalKey": "captured",
+      "originalProvenance": {
+        "pdf_url": "https://example.org/notes.pdf",
+        "captured_at": "2026-09-25T10:00:00.123Z",
+        "original_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+        "title_hint": "Notes",
+        "note": "x"
+      },
+      "preferredKey": "preferred",
+      "discoveredSourceUrl": "https://arxiv.org/e-print/math/0211159",
+      "promotedAt": "2026-09-26T08:30:00Z"
+    },
+    "accepted_by": []
+  },
+  {
+    "name": "a complete record",
+    "schema": "PdfRecord",
+    "value": {
+      "provenance": {
+        "pdf_url": "https://example.org/notes.pdf",
+        "captured_at": "2026-09-25T10:00:00.123Z",
+        "original_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+        "title_hint": "Notes"
+      },
+      "title": {
+        "text": "Notes",
+        "source": "capture-hint"
+      },
+      "authors": [
+        "Maryna Viazovska"
+      ],
+      "year": 2017,
+      "abstract": "An abstract.",
+      "source_lineage": {
+        "originalKey": "captured",
+        "originalProvenance": {
+          "pdf_url": "https://example.org/notes.pdf",
+          "captured_at": "2026-09-25T10:00:00.123Z",
+          "original_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "title_hint": "Notes"
+        },
+        "preferredKey": "preferred",
+        "discoveredSourceUrl": "https://arxiv.org/e-print/math/0211159",
+        "promotedAt": "2026-09-26T08:30:00Z"
+      },
+      "pages": 9
+    },
+    "accepted_by": [
+      "zod",
+      "python",
+      "rust"
+    ]
+  },
+  {
+    "name": "a record with each nullable field null",
+    "schema": "PdfRecord",
+    "value": {
+      "provenance": {
+        "pdf_url": "https://example.org/notes.pdf",
+        "captured_at": "2026-09-25T10:00:00.123Z",
+        "original_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+        "title_hint": "Notes"
+      },
+      "title": {
+        "text": "Notes",
+        "source": "capture-hint"
+      },
+      "authors": [],
+      "year": null,
+      "abstract": null,
+      "source_lineage": null,
+      "pages": 9
+    },
+    "accepted_by": [
+      "zod",
+      "python",
+      "rust"
+    ]
+  },
+  {
+    "name": "a record without year",
+    "schema": "PdfRecord",
+    "value": {
+      "provenance": {
+        "pdf_url": "https://example.org/notes.pdf",
+        "captured_at": "2026-09-25T10:00:00.123Z",
+        "original_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+        "title_hint": "Notes"
+      },
+      "title": {
+        "text": "Notes",
+        "source": "capture-hint"
+      },
+      "authors": [
+        "Maryna Viazovska"
+      ],
+      "abstract": "An abstract.",
+      "source_lineage": {
+        "originalKey": "captured",
+        "originalProvenance": {
+          "pdf_url": "https://example.org/notes.pdf",
+          "captured_at": "2026-09-25T10:00:00.123Z",
+          "original_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "title_hint": "Notes"
+        },
+        "preferredKey": "preferred",
+        "discoveredSourceUrl": "https://arxiv.org/e-print/math/0211159",
+        "promotedAt": "2026-09-26T08:30:00Z"
+      },
+      "pages": 9
+    },
+    "accepted_by": []
+  },
+  {
+    "name": "a record without abstract",
+    "schema": "PdfRecord",
+    "value": {
+      "provenance": {
+        "pdf_url": "https://example.org/notes.pdf",
+        "captured_at": "2026-09-25T10:00:00.123Z",
+        "original_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+        "title_hint": "Notes"
+      },
+      "title": {
+        "text": "Notes",
+        "source": "capture-hint"
+      },
+      "authors": [
+        "Maryna Viazovska"
+      ],
+      "year": 2017,
+      "source_lineage": {
+        "originalKey": "captured",
+        "originalProvenance": {
+          "pdf_url": "https://example.org/notes.pdf",
+          "captured_at": "2026-09-25T10:00:00.123Z",
+          "original_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "title_hint": "Notes"
+        },
+        "preferredKey": "preferred",
+        "discoveredSourceUrl": "https://arxiv.org/e-print/math/0211159",
+        "promotedAt": "2026-09-26T08:30:00Z"
+      },
+      "pages": 9
+    },
+    "accepted_by": []
+  },
+  {
+    "name": "a record without source_lineage",
+    "schema": "PdfRecord",
+    "value": {
+      "provenance": {
+        "pdf_url": "https://example.org/notes.pdf",
+        "captured_at": "2026-09-25T10:00:00.123Z",
+        "original_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+        "title_hint": "Notes"
+      },
+      "title": {
+        "text": "Notes",
+        "source": "capture-hint"
+      },
+      "authors": [
+        "Maryna Viazovska"
+      ],
+      "year": 2017,
+      "abstract": "An abstract.",
+      "pages": 9
+    },
+    "accepted_by": []
+  },
+  {
+    "name": "a record with an unknown title source",
+    "schema": "PdfRecord",
+    "value": {
+      "provenance": {
+        "pdf_url": "https://example.org/notes.pdf",
+        "captured_at": "2026-09-25T10:00:00.123Z",
+        "original_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+        "title_hint": "Notes"
+      },
+      "title": {
+        "text": "Notes",
+        "source": "zotero"
+      },
+      "authors": [
+        "Maryna Viazovska"
+      ],
+      "year": 2017,
+      "abstract": "An abstract.",
+      "source_lineage": {
+        "originalKey": "captured",
+        "originalProvenance": {
+          "pdf_url": "https://example.org/notes.pdf",
+          "captured_at": "2026-09-25T10:00:00.123Z",
+          "original_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "title_hint": "Notes"
+        },
+        "preferredKey": "preferred",
+        "discoveredSourceUrl": "https://arxiv.org/e-print/math/0211159",
+        "promotedAt": "2026-09-26T08:30:00Z"
+      },
+      "pages": 9
+    },
+    "accepted_by": []
+  },
+  {
+    "name": "the title source manual",
+    "schema": "PdfRecord",
+    "value": {
+      "provenance": {
+        "pdf_url": "https://example.org/notes.pdf",
+        "captured_at": "2026-09-25T10:00:00.123Z",
+        "original_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+        "title_hint": "Notes"
+      },
+      "title": {
+        "text": "Notes",
+        "source": "manual"
+      },
+      "authors": [
+        "Maryna Viazovska"
+      ],
+      "year": 2017,
+      "abstract": "An abstract.",
+      "source_lineage": {
+        "originalKey": "captured",
+        "originalProvenance": {
+          "pdf_url": "https://example.org/notes.pdf",
+          "captured_at": "2026-09-25T10:00:00.123Z",
+          "original_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "title_hint": "Notes"
+        },
+        "preferredKey": "preferred",
+        "discoveredSourceUrl": "https://arxiv.org/e-print/math/0211159",
+        "promotedAt": "2026-09-26T08:30:00Z"
+      },
+      "pages": 9
+    },
+    "accepted_by": [
+      "zod",
+      "python",
+      "rust"
+    ]
+  },
+  {
+    "name": "the title source resolver",
+    "schema": "PdfRecord",
+    "value": {
+      "provenance": {
+        "pdf_url": "https://example.org/notes.pdf",
+        "captured_at": "2026-09-25T10:00:00.123Z",
+        "original_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+        "title_hint": "Notes"
+      },
+      "title": {
+        "text": "Notes",
+        "source": "resolver"
+      },
+      "authors": [
+        "Maryna Viazovska"
+      ],
+      "year": 2017,
+      "abstract": "An abstract.",
+      "source_lineage": {
+        "originalKey": "captured",
+        "originalProvenance": {
+          "pdf_url": "https://example.org/notes.pdf",
+          "captured_at": "2026-09-25T10:00:00.123Z",
+          "original_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "title_hint": "Notes"
+        },
+        "preferredKey": "preferred",
+        "discoveredSourceUrl": "https://arxiv.org/e-print/math/0211159",
+        "promotedAt": "2026-09-26T08:30:00Z"
+      },
+      "pages": 9
+    },
+    "accepted_by": [
+      "zod",
+      "python",
+      "rust"
+    ]
+  },
+  {
+    "name": "the title source guess",
+    "schema": "PdfRecord",
+    "value": {
+      "provenance": {
+        "pdf_url": "https://example.org/notes.pdf",
+        "captured_at": "2026-09-25T10:00:00.123Z",
+        "original_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+        "title_hint": "Notes"
+      },
+      "title": {
+        "text": "Notes",
+        "source": "guess"
+      },
+      "authors": [
+        "Maryna Viazovska"
+      ],
+      "year": 2017,
+      "abstract": "An abstract.",
+      "source_lineage": {
+        "originalKey": "captured",
+        "originalProvenance": {
+          "pdf_url": "https://example.org/notes.pdf",
+          "captured_at": "2026-09-25T10:00:00.123Z",
+          "original_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "title_hint": "Notes"
+        },
+        "preferredKey": "preferred",
+        "discoveredSourceUrl": "https://arxiv.org/e-print/math/0211159",
+        "promotedAt": "2026-09-26T08:30:00Z"
+      },
+      "pages": 9
+    },
+    "accepted_by": [
+      "zod",
+      "python",
+      "rust"
+    ]
+  },
+  {
+    "name": "the title source pdf-metadata",
+    "schema": "PdfRecord",
+    "value": {
+      "provenance": {
+        "pdf_url": "https://example.org/notes.pdf",
+        "captured_at": "2026-09-25T10:00:00.123Z",
+        "original_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+        "title_hint": "Notes"
+      },
+      "title": {
+        "text": "Notes",
+        "source": "pdf-metadata"
+      },
+      "authors": [
+        "Maryna Viazovska"
+      ],
+      "year": 2017,
+      "abstract": "An abstract.",
+      "source_lineage": {
+        "originalKey": "captured",
+        "originalProvenance": {
+          "pdf_url": "https://example.org/notes.pdf",
+          "captured_at": "2026-09-25T10:00:00.123Z",
+          "original_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "title_hint": "Notes"
+        },
+        "preferredKey": "preferred",
+        "discoveredSourceUrl": "https://arxiv.org/e-print/math/0211159",
+        "promotedAt": "2026-09-26T08:30:00Z"
+      },
+      "pages": 9
+    },
+    "accepted_by": [
+      "zod",
+      "python",
+      "rust"
+    ]
+  },
+  {
+    "name": "the title source filename",
+    "schema": "PdfRecord",
+    "value": {
+      "provenance": {
+        "pdf_url": "https://example.org/notes.pdf",
+        "captured_at": "2026-09-25T10:00:00.123Z",
+        "original_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+        "title_hint": "Notes"
+      },
+      "title": {
+        "text": "Notes",
+        "source": "filename"
+      },
+      "authors": [
+        "Maryna Viazovska"
+      ],
+      "year": 2017,
+      "abstract": "An abstract.",
+      "source_lineage": {
+        "originalKey": "captured",
+        "originalProvenance": {
+          "pdf_url": "https://example.org/notes.pdf",
+          "captured_at": "2026-09-25T10:00:00.123Z",
+          "original_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "title_hint": "Notes"
+        },
+        "preferredKey": "preferred",
+        "discoveredSourceUrl": "https://arxiv.org/e-print/math/0211159",
+        "promotedAt": "2026-09-26T08:30:00Z"
+      },
+      "pages": 9
+    },
+    "accepted_by": [
+      "zod",
+      "python",
+      "rust"
+    ]
+  },
+  {
+    "name": "an empty author",
+    "schema": "PdfRecord",
+    "value": {
+      "provenance": {
+        "pdf_url": "https://example.org/notes.pdf",
+        "captured_at": "2026-09-25T10:00:00.123Z",
+        "original_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+        "title_hint": "Notes"
+      },
+      "title": {
+        "text": "Notes",
+        "source": "capture-hint"
+      },
+      "authors": [
+        ""
+      ],
+      "year": 2017,
+      "abstract": "An abstract.",
+      "source_lineage": {
+        "originalKey": "captured",
+        "originalProvenance": {
+          "pdf_url": "https://example.org/notes.pdf",
+          "captured_at": "2026-09-25T10:00:00.123Z",
+          "original_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "title_hint": "Notes"
+        },
+        "preferredKey": "preferred",
+        "discoveredSourceUrl": "https://arxiv.org/e-print/math/0211159",
+        "promotedAt": "2026-09-26T08:30:00Z"
+      },
+      "pages": 9
+    },
+    "accepted_by": []
+  },
+  {
+    "name": "an empty abstract",
+    "schema": "PdfRecord",
+    "value": {
+      "provenance": {
+        "pdf_url": "https://example.org/notes.pdf",
+        "captured_at": "2026-09-25T10:00:00.123Z",
+        "original_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+        "title_hint": "Notes"
+      },
+      "title": {
+        "text": "Notes",
+        "source": "capture-hint"
+      },
+      "authors": [
+        "Maryna Viazovska"
+      ],
+      "year": 2017,
+      "abstract": "",
+      "source_lineage": {
+        "originalKey": "captured",
+        "originalProvenance": {
+          "pdf_url": "https://example.org/notes.pdf",
+          "captured_at": "2026-09-25T10:00:00.123Z",
+          "original_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "title_hint": "Notes"
+        },
+        "preferredKey": "preferred",
+        "discoveredSourceUrl": "https://arxiv.org/e-print/math/0211159",
+        "promotedAt": "2026-09-26T08:30:00Z"
+      },
+      "pages": 9
+    },
+    "accepted_by": []
+  },
+  {
+    "name": "a year in text",
+    "schema": "PdfRecord",
+    "value": {
+      "provenance": {
+        "pdf_url": "https://example.org/notes.pdf",
+        "captured_at": "2026-09-25T10:00:00.123Z",
+        "original_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+        "title_hint": "Notes"
+      },
+      "title": {
+        "text": "Notes",
+        "source": "capture-hint"
+      },
+      "authors": [
+        "Maryna Viazovska"
+      ],
+      "year": "2017",
+      "abstract": "An abstract.",
+      "source_lineage": {
+        "originalKey": "captured",
+        "originalProvenance": {
+          "pdf_url": "https://example.org/notes.pdf",
+          "captured_at": "2026-09-25T10:00:00.123Z",
+          "original_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "title_hint": "Notes"
+        },
+        "preferredKey": "preferred",
+        "discoveredSourceUrl": "https://arxiv.org/e-print/math/0211159",
+        "promotedAt": "2026-09-26T08:30:00Z"
+      },
+      "pages": 9
+    },
+    "accepted_by": []
+  },
+  {
+    "name": "no pages",
+    "schema": "PdfRecord",
+    "value": {
+      "provenance": {
+        "pdf_url": "https://example.org/notes.pdf",
+        "captured_at": "2026-09-25T10:00:00.123Z",
+        "original_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+        "title_hint": "Notes"
+      },
+      "title": {
+        "text": "Notes",
+        "source": "capture-hint"
+      },
+      "authors": [
+        "Maryna Viazovska"
+      ],
+      "year": 2017,
+      "abstract": "An abstract.",
+      "source_lineage": {
+        "originalKey": "captured",
+        "originalProvenance": {
+          "pdf_url": "https://example.org/notes.pdf",
+          "captured_at": "2026-09-25T10:00:00.123Z",
+          "original_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "title_hint": "Notes"
+        },
+        "preferredKey": "preferred",
+        "discoveredSourceUrl": "https://arxiv.org/e-print/math/0211159",
+        "promotedAt": "2026-09-26T08:30:00Z"
+      },
+      "pages": 0
+    },
+    "accepted_by": []
+  },
+  {
+    "name": "a page count of 2.0",
+    "schema": "PdfRecord",
+    "value": {
+      "provenance": {
+        "pdf_url": "https://example.org/notes.pdf",
+        "captured_at": "2026-09-25T10:00:00.123Z",
+        "original_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+        "title_hint": "Notes"
+      },
+      "title": {
+        "text": "Notes",
+        "source": "capture-hint"
+      },
+      "authors": [
+        "Maryna Viazovska"
+      ],
+      "year": 2017,
+      "abstract": "An abstract.",
+      "source_lineage": {
+        "originalKey": "captured",
+        "originalProvenance": {
+          "pdf_url": "https://example.org/notes.pdf",
+          "captured_at": "2026-09-25T10:00:00.123Z",
+          "original_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "title_hint": "Notes"
+        },
+        "preferredKey": "preferred",
+        "discoveredSourceUrl": "https://arxiv.org/e-print/math/0211159",
+        "promotedAt": "2026-09-26T08:30:00Z"
+      },
+      "pages": 2.0
+    },
+    "accepted_by": [
+      "zod"
+    ],
+    "reason": "JavaScript has one number type, so Zod cannot see the decimal point."
+  },
+  {
+    "name": "read and unreadable outcomes in order",
+    "schema": "ReadOutcomeList",
+    "value": [
+      {
+        "status": "unreadable",
+        "message": "torn"
+      },
+      {
+        "status": "read",
+        "record": {
+          "provenance": {
+            "pdf_url": "https://example.org/notes.pdf",
+            "captured_at": "2026-09-25T10:00:00.123Z",
+            "original_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+            "title_hint": "Notes"
+          },
+          "title": {
+            "text": "Notes",
+            "source": "capture-hint"
+          },
+          "authors": [
+            "Maryna Viazovska"
+          ],
+          "year": 2017,
+          "abstract": "An abstract.",
+          "source_lineage": {
+            "originalKey": "captured",
+            "originalProvenance": {
+              "pdf_url": "https://example.org/notes.pdf",
+              "captured_at": "2026-09-25T10:00:00.123Z",
+              "original_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+              "title_hint": "Notes"
+            },
+            "preferredKey": "preferred",
+            "discoveredSourceUrl": "https://arxiv.org/e-print/math/0211159",
+            "promotedAt": "2026-09-26T08:30:00Z"
+          },
+          "pages": 9
+        }
+      },
+      {
+        "status": "unreadable",
+        "message": "foreign"
+      }
+    ],
+    "accepted_by": [
+      "zod",
+      "python",
+      "rust"
+    ]
+  },
+  {
+    "name": "no outcomes",
+    "schema": "ReadOutcomeList",
+    "value": [],
+    "accepted_by": [
+      "zod",
+      "python",
+      "rust"
+    ]
+  },
+  {
+    "name": "an unknown status",
+    "schema": "ReadOutcomeList",
+    "value": [
+      {
+        "status": "skipped",
+        "message": "x"
+      }
+    ],
+    "accepted_by": []
+  },
+  {
+    "name": "an unreadable outcome with a record",
+    "schema": "ReadOutcomeList",
+    "value": [
+      {
+        "status": "unreadable",
+        "message": "x",
+        "record": {
+          "provenance": {
+            "pdf_url": "https://example.org/notes.pdf",
+            "captured_at": "2026-09-25T10:00:00.123Z",
+            "original_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+            "title_hint": "Notes"
+          },
+          "title": {
+            "text": "Notes",
+            "source": "capture-hint"
+          },
+          "authors": [
+            "Maryna Viazovska"
+          ],
+          "year": 2017,
+          "abstract": "An abstract.",
+          "source_lineage": {
+            "originalKey": "captured",
+            "originalProvenance": {
+              "pdf_url": "https://example.org/notes.pdf",
+              "captured_at": "2026-09-25T10:00:00.123Z",
+              "original_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+              "title_hint": "Notes"
+            },
+            "preferredKey": "preferred",
+            "discoveredSourceUrl": "https://arxiv.org/e-print/math/0211159",
+            "promotedAt": "2026-09-26T08:30:00Z"
+          },
+          "pages": 9
+        }
+      }
+    ],
+    "accepted_by": []
+  },
+  {
+    "name": "a read outcome with a message",
+    "schema": "ReadOutcomeList",
+    "value": [
+      {
+        "status": "read",
+        "message": "x"
+      }
+    ],
+    "accepted_by": []
+  },
+  {
+    "name": "the failure unreadable_pdf",
+    "schema": "StoreFailure",
+    "value": {
+      "kind": "unreadable_pdf",
+      "message": "x"
+    },
+    "accepted_by": [
+      "zod",
+      "python",
+      "rust"
+    ]
+  },
+  {
+    "name": "the failure missing_provenance",
+    "schema": "StoreFailure",
+    "value": {
+      "kind": "missing_provenance",
+      "message": "x"
+    },
+    "accepted_by": [
+      "zod",
+      "python",
+      "rust"
+    ]
+  },
+  {
+    "name": "the failure invalid_metadata",
+    "schema": "StoreFailure",
+    "value": {
+      "kind": "invalid_metadata",
+      "message": "x"
+    },
+    "accepted_by": [
+      "zod",
+      "python",
+      "rust"
+    ]
+  },
+  {
+    "name": "an unknown failure",
+    "schema": "StoreFailure",
+    "value": {
+      "kind": "timeout",
+      "message": "x"
+    },
+    "accepted_by": []
+  },
+  {
+    "name": "a failure with an empty message",
+    "schema": "StoreFailure",
+    "value": {
+      "kind": "invalid_metadata",
+      "message": ""
+    },
+    "accepted_by": []
+  },
+  {
+    "name": "a guess",
+    "schema": "GuessMetadataResult",
+    "value": {
+      "provider": "gemini",
+      "model": "gemini-3.5-flash-lite",
+      "metadata": {
+        "title": "Lattices",
+        "authors": [
+          "J. Martinet"
+        ],
+        "year": 2003
+      }
+    },
+    "accepted_by": [
+      "zod",
+      "python",
+      "rust"
+    ]
+  },
+  {
+    "name": "a guess of an unknown provider",
+    "schema": "GuessMetadataResult",
+    "value": {
+      "provider": "mistral",
+      "model": "gemini-3.5-flash-lite",
+      "metadata": {
+        "title": "Lattices",
+        "authors": [
+          "J. Martinet"
+        ],
+        "year": 2003
+      }
+    },
+    "accepted_by": []
+  },
+  {
+    "name": "a guess with no year",
+    "schema": "GuessMetadataResult",
+    "value": {
+      "provider": "gemini",
+      "model": "gemini-3.5-flash-lite",
+      "metadata": {
+        "title": "Lattices",
+        "authors": [
+          "J. Martinet"
+        ]
+      }
+    },
+    "accepted_by": []
+  },
+  {
+    "name": "a guess with no authors",
+    "schema": "GuessMetadataResult",
+    "value": {
+      "provider": "gemini",
+      "model": "gemini-3.5-flash-lite",
+      "metadata": {
+        "title": "Lattices",
+        "authors": [],
+        "year": 2003
+      }
+    },
+    "accepted_by": []
+  }
+]

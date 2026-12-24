@@ -1,6 +1,7 @@
 """The pikepdf commands the server runs (`pdfbucket <command>`), through their command line:
 provenance embedded exactly as given, what a PDF says about itself, and recorded metadata."""
 
+import json
 import subprocess
 import sys
 from hashlib import sha256
@@ -9,7 +10,7 @@ from pathlib import Path
 import pikepdf
 from pydantic import TypeAdapter
 
-from pdfbucket.models import PdfRecord, Read, ReadOutcome, StoreFailure
+from pdfbucket.wire import PdfRecord, Read, ReadOutcome, StoreFailure, Unreadable
 
 FIXTURES = Path(__file__).resolve().parent / "fixtures"
 ARXIV_PDF = FIXTURES / "arxiv-2609.21174v1.pdf"
@@ -61,7 +62,6 @@ def record(path: Path) -> PdfRecord:
 def test_provenance_is_embedded_and_read_back_as_the_exact_text_given(
     tmp_path: Path,
 ) -> None:
-    # Host case, an escaped space and a trailing dot survive: nothing normalizes the URL.
     pdf_url = "https://Example.ORG/papers/Lattice%20Notes.pdf"
     stored = embed(
         tmp_path,
@@ -141,7 +141,6 @@ def test_recorded_resolver_metadata_is_written_into_the_pdf_and_leaves_the_prove
     assert after.authors == ["Maryna Viazovska", "Henry Cohn"]
     assert (after.year, after.abstract) == (2017, ABSTRACT)
     assert after.provenance == before.provenance
-    # Independent read: any PDF tool sees the title, and the bucket's source key says where it came from.
     with pikepdf.open(stored) as pdf:
         docinfo = {str(k): str(v) for k, v in pdf.docinfo.items()}
         with pdf.open_metadata(set_pikepdf_as_editor=False) as xmp:
@@ -211,3 +210,77 @@ def test_a_command_on_a_pdf_it_cannot_read_exits_3_with_a_typed_failure(
         refused.returncode,
         StoreFailure.model_validate_json(refused.stdout).kind,
     ) == (3, "unreadable_pdf")
+
+
+LINEAGE = (
+    "--original-key=captured",
+    "--preferred-key=preferred",
+    "--discovered-source-url=HTTPS://Example.org/Source%20File",
+    "--promoted-at=2026-09-26T08:30:00+02:00",
+)
+
+
+def with_lineage(tmp_path: Path, stored: Path) -> Path:
+    preferred = tmp_path / "preferred.pdf"
+    original = record(stored).provenance.model_dump_json()
+    embedded = run("embed-lineage", *LINEAGE, f"--original-provenance={original}", "--", stored, preferred)
+    assert embedded.returncode == 0, embedded.stderr
+    return preferred
+
+
+def test_the_lineage_of_a_preferred_source_is_embedded_and_read_back_as_the_exact_text_given(tmp_path: Path) -> None:
+    stored = embed(tmp_path, LECTURE_NOTES, "notes", "Lattices")
+    preferred = with_lineage(tmp_path, stored)
+
+    lineage = record(preferred).source_lineage
+
+    assert lineage is not None
+    assert (lineage.original_key, lineage.preferred_key) == ("captured", "preferred")
+    assert lineage.discovered_source_url == "HTTPS://Example.org/Source%20File"
+    assert lineage.promoted_at == "2026-09-26T08:30:00+02:00"
+    assert lineage.original_provenance == record(stored).provenance
+    with pikepdf.open(preferred) as pdf:
+        embedded = json.loads(str(pdf.docinfo["/PDFBucketSourceLineage"]))
+        xmp = json.loads(str(pdf.open_metadata()[f"{XMP_PROVENANCE}source-lineage"]))
+    assert embedded == xmp
+    assert set(embedded) == {"originalKey", "originalProvenance", "preferredKey", "discoveredSourceUrl", "promotedAt"}
+
+
+def test_a_captured_pdf_of_another_bucket_keeps_nothing_that_bucket_recorded(tmp_path: Path) -> None:
+    foreign = with_lineage(tmp_path, embed(tmp_path, LECTURE_NOTES, "notes", "Lattices"))
+    recorded = run("embed-metadata", "--author=Maryna Viazovska", "--year=2017", "--abstract=Old.", "--", foreign, "Old title", "manual")
+    foreign.write_bytes(recorded.stdout)
+
+    captured = record(embed(tmp_path, foreign, "captured", "New hint"))
+
+    assert captured.provenance.pdf_url == f"{HOMEPAGE}captured.pdf"
+    assert captured.provenance.title_hint == "New hint"
+    assert (captured.title.text, captured.title.source) == ("Old title", "pdf-metadata")
+    assert (captured.year, captured.abstract, captured.source_lineage) == (None, None, None)
+
+
+def test_a_later_edit_changes_or_removes_the_recorded_year_and_abstract(tmp_path: Path) -> None:
+    stored = embed(tmp_path, LECTURE_NOTES, "notes", "Lattices")
+    values = []
+    for options in (("--year=2017", "--abstract=First."), ("--year=2018", "--abstract=Second."), ()):
+        edited = run("embed-metadata", *options, "--", stored, "Lattices", "manual")
+        assert edited.returncode == 0, edited.stderr
+        stored.write_bytes(edited.stdout)
+        item = record(stored)
+        values.append((item.year, item.abstract))
+
+    assert values == [(2017, "First."), (2018, "Second."), (None, None)]
+
+
+def test_a_pdf_without_provenance_is_reported_with_the_missing_fields(tmp_path: Path) -> None:
+    [outcome] = read(PROBLEM_SET)
+
+    assert isinstance(outcome, Unreadable)
+    assert outcome.message == "problem-set.pdf carries no embedded provenance for pdf_url, captured_at, original_sha256, title_hint"
+
+
+def test_metadata_the_schema_refuses_exits_3_and_prints_no_pdf(tmp_path: Path) -> None:
+    refused = run("embed-metadata", "--", embed(tmp_path, LECTURE_NOTES, "notes", "Lattices"), "", "manual")
+
+    assert refused.returncode == 3
+    assert StoreFailure.model_validate_json(refused.stdout).kind == "invalid_metadata"

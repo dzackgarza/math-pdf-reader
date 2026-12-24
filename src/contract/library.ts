@@ -179,7 +179,10 @@ export const SourceCheckSchema = z.discriminatedUnion("status", [
   "Whether a URL still serves the captured PDF: never checked; the same bytes (accessible); other bytes (changed); or no PDF at all (dead), with the HTTP status or network error.",
 );
 
-const HttpUrlSchema = z.url({ protocol: /^https?$/ });
+const HttpUrlSchema = z.url({
+  protocol: /^https?$/,
+  pattern: /^[Hh][Tt][Tt][Pp][Ss]?:\/\//,
+});
 
 export const MirrorSchema = z.strictObject({
   url: HttpUrlSchema,

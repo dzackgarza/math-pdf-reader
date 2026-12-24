@@ -10,10 +10,11 @@ if [[ -z "$login_path" ]]; then
     exit 1
 fi
 export PATH="$login_path"
-fingerprint="$(scripts/source-fingerprint)"
 direnv exec "$repo" true
 bun update @embedpdf/core @embedpdf/plugin-viewport @embedpdf/snippet
 uv sync --locked
+scripts/generate-wire.sh
+fingerprint="$(scripts/source-fingerprint)"
 bunx vite build --config src/web/vite.config.ts
 (cd desktop && bunx @tauri-apps/cli build --no-bundle)
 just -f "$HOME/ai-review-ci/justfiles/rust.just" -d . _rust-sweep

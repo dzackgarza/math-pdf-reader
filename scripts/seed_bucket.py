@@ -19,8 +19,8 @@ from pathlib import Path
 
 import pikepdf
 
-from pdfbucket.models import Provenance
 from pdfbucket.provenance import embed_provenance
+from pdfbucket.wire import Provenance
 
 SUBJECTS = [
     "flips",
@@ -61,7 +61,6 @@ PDF_URLS = [
 ]
 NEWEST_CAPTURE = datetime(2026, 9, 20, 14, 30, tzinfo=UTC)
 FIXTURES = Path(__file__).resolve().parents[1] / "tests" / "fixtures"
-# Committed PDFs the seeded items are copies of; nothing is downloaded.
 FIXTURE_PDFS = [
     "lecture-notes.pdf",
     "ten-page-notes.pdf",

@@ -20,13 +20,27 @@ Embedded in the PDF and read back during indexing.
 
 | Field | Constraints |
 |---|---|
-| `pdf_url` | Original fetched URL; valid URL |
-| `captured_at` | Offset-aware timestamp |
+| `pdf_url` | Original fetched URL; valid URL of any scheme; exact text |
+| `captured_at` | `YYYY-MM-DDThh:mm:ss`, an optional fraction, then `Z` or an offset with a colon; exact text |
 | `original_sha256` | SHA-256 of the bytes at capture time |
 | `title_hint` | Non-empty capture title hint |
 
 The original URL and original hash are immutable capture identity. Later metadata
 or mirror checks must not rewrite them.
+
+## Source Lineage
+
+Embedded in a preferred PDF that replaced a captured one.
+
+| Field | Constraints |
+|---|---|
+| `originalKey`, `preferredKey` | Non-empty store keys |
+| `originalProvenance` | The `Provenance` of the replaced PDF |
+| `discoveredSourceUrl` | `http` or `https` URL; exact text |
+| `promotedAt` | The same form as `captured_at` |
+
+The [Python subprocess contract](contracts/python-wire.md) states the source of these
+constraints and the treatment of a value that they refuse.
 
 ## Source Location
 

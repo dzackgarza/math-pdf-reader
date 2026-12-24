@@ -26,6 +26,7 @@ pdfbucket-mistral-ocr = "pdfbucket_extractors.mistral_ocr:app"
 [dependency-groups]
 dev = [
     "bibtexparser>=2.0.1",
+    "datamodel-code-generator>=0.116.0",
     "playwright>=1.55",
     "pytest>=8",
     "selenium>=4.25",
@@ -43,3 +44,23 @@ mineru-open-sdk = { git = "https://github.com/dzackgarza/MinerU-Ecosystem", subd
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+
+[tool.datamodel-codegen]
+input-file-type = "jsonschema"
+output-model-type = "pydantic_v2.BaseModel"
+target-python-version = "3.14"
+formatters = ["builtin"]
+disable-timestamp = true
+class-name = "WireDocument"
+extra-fields = "forbid"
+enable-faux-immutability = true
+snake-case-field = true
+allow-population-by-field-name = true
+use-annotated = true
+enum-field-as-literal = "all"
+use-type-alias = true
+type-mappings = ["uri=string", "date-time=string"]
+strict-types = ["int"]
+infer-union-discriminators = true
+use-schema-description = true
+custom-file-header = '"""The JSON documents that pdfbucket prints, generated from src/contract."""'

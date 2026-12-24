@@ -11,8 +11,8 @@ from pathlib import Path
 
 import pytest
 
-from pdfbucket.models import Provenance
 from pdfbucket.provenance import embed_provenance
+from pdfbucket.wire import Provenance
 
 FIXTURES = Path(__file__).resolve().parent / "fixtures"
 PLUGIN = Path(sys.executable).with_name("pdfbucket-arxiv-source")

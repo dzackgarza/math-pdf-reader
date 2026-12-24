@@ -172,6 +172,7 @@ check-prior-repo-names:
 test-commit:
     @ai-review-ci local-check --scope staged
     @just test-prepare web
+    @git diff --exit-code -- src/pdfbucket/wire.py
 
 [doc("Check changed-file syntax before pushing; CI owns suites, typechecks and builds.")]
 [private]
@@ -182,6 +183,8 @@ test-push:
 [private]
 test-ci:
     @just test-prepare web
+    @git diff --exit-code -- src/pdfbucket/wire.py
+    @just test-file tests/contract_propagation.py
     @just test-file tests/runtime_freshness.py 'test_embedded_configuration_invalidates_prepared_runtime[server]'
     @bun run typecheck
     @just check-prior-repo-names

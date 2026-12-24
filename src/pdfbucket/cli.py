@@ -15,16 +15,6 @@ import pikepdf
 from cyclopts import App
 from pydantic import TypeAdapter, ValidationError
 
-from pdfbucket.models import (
-    ItemTitle,
-    Provenance,
-    Read,
-    ReadOutcome,
-    SourceLineage,
-    StoreFailure,
-    TitleSource,
-    Unreadable,
-)
 from pdfbucket.provenance import (
     MissingProvenanceError,
     embed_metadata,
@@ -33,12 +23,22 @@ from pdfbucket.provenance import (
     read_record,
 )
 from pdfbucket.thumbnails import render_first_page
+from pdfbucket.wire import (
+    ItemTitle,
+    Provenance,
+    Read,
+    ReadOutcome,
+    ReadOutcomeList,
+    SourceLineage,
+    StoreFailure,
+    TitleSource,
+    Unreadable,
+)
 
 app = App(help="Math PDF Reader's pikepdf and MuPDF commands")
 
-READ_OUTCOMES: TypeAdapter[list[ReadOutcome]] = TypeAdapter(list[ReadOutcome])
+READ_OUTCOMES: TypeAdapter[ReadOutcomeList] = TypeAdapter(ReadOutcomeList)
 
-# Exit status of a command whose PDF could not be read; stdout then holds a StoreFailure.
 FAILED = 3
 
 
@@ -104,11 +104,10 @@ def embed_lineage_command(
 
 
 def read_one(path: Path) -> ReadOutcome:
-    # A torn or foreign file is one file's outcome, not a failure of the whole read.
     try:
-        return Read(record=read_record(path))
+        return Read(status="read", record=read_record(path))
     except (pikepdf.PdfError, MissingProvenanceError, ValidationError) as error:
-        return Unreadable(message=str(error))
+        return Unreadable(status="unreadable", message=str(error))
 
 
 @app.command
@@ -117,8 +116,6 @@ def read(*paths: Path) -> None:
     print(READ_OUTCOMES.dump_json([read_one(path) for path in paths], by_alias=True).decode())
 
 
-# Annotations that hold no reader's mark: a link, a form field, and the pop-up window a markup
-# annotation opens (ISO 32000-1, 12.5.6).
 NOT_MARKS = frozenset({"/Link", "/Widget", "/Popup"})
 
 

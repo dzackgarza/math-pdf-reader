@@ -212,7 +212,7 @@
           "scripts/contract-schema.ts",
           "server/build.rs",
           "server/src/contract.rs",
-          "src/pdfbucket/models.py"
+          "src/pdfbucket/wire.py"
         ],
         "ownership": "Repository-maintained implementation in inspected tree"
       },
@@ -235,7 +235,7 @@
         "owned"
       ],
       "description": {
-        "txt": "Zod capture/library/config/extraction/store/text/AI schemas define validated transport and persistence documents. The schema exporter normalizes JSON Schema constructs; Cargo build uses typify to generate Rust types and the runtime also validates bounds/patterns before deserialization. Python Pydantic records cover PDF subprocess output."
+        "txt": "Zod capture/library/config/extraction/store/text/AI schemas define validated transport and persistence documents. The schema exporter normalizes JSON Schema constructs; Cargo build uses typify to generate Rust types and the runtime also validates bounds/patterns before deserialization. datamodel-code-generator writes the Pydantic models of the PDF subprocess output from the same schemas."
       },
       "title": "Cross-language contracts",
       "kind": "library",
@@ -3380,7 +3380,7 @@
             "size": "md"
           },
           "description": {
-            "txt": "Zod capture/library/config/extraction/store/text/AI schemas define validated transport and persistence documents. The schema exporter normalizes JSON Schema constructs; Cargo build uses typify to generate Rust types and the runtime also validates bounds/patterns before deserialization. Python Pydantic records cover PDF subprocess output."
+            "txt": "Zod capture/library/config/extraction/store/text/AI schemas define validated transport and persistence documents. The schema exporter normalizes JSON Schema constructs; Cargo build uses typify to generate Rust types and the runtime also validates bounds/patterns before deserialization. datamodel-code-generator writes the Pydantic models of the PDF subprocess output from the same schemas."
           },
           "tags": [
             "owned"
@@ -3391,7 +3391,7 @@
               "scripts/contract-schema.ts",
               "server/build.rs",
               "server/src/contract.rs",
-              "src/pdfbucket/models.py"
+              "src/pdfbucket/wire.py"
             ],
             "ownership": "Repository-maintained implementation in inspected tree"
           },

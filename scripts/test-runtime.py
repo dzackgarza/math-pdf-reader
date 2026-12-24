@@ -24,6 +24,7 @@ class Target:
 RUST_SOURCES = (
     "server",
     "src/contract",
+    "scripts/contract-export.ts",
     "scripts/contract-schema.ts",
     "pdf-bucket.config.json",
     "Cargo.toml",
@@ -32,10 +33,25 @@ RUST_SOURCES = (
     "bun.lock",
 )
 TARGETS = {
-    "python": Target(
+    "environment": Target(
         ("pyproject.toml", "uv.lock"),
-        (".venv/bin/python", ".venv/bin/pdfbucket"),
+        (".venv/bin/python", ".venv/bin/pdfbucket", ".venv/bin/datamodel-codegen"),
         ("uv", "sync", "--locked"),
+    ),
+    "python": Target(
+        (
+            "src/contract",
+            "scripts/contract-export.ts",
+            "scripts/python-wire-schema.ts",
+            "scripts/generate-wire.sh",
+            "pyproject.toml",
+            "uv.lock",
+            "package.json",
+            "bun.lock",
+        ),
+        ("src/pdfbucket/wire.py",),
+        ("scripts/generate-wire.sh",),
+        dependencies=("environment",),
     ),
     "server": Target(
         RUST_SOURCES,

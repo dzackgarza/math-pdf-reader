@@ -90,3 +90,39 @@ original-before-mirror ordering, and provenance retention.
 **Alternatives considered:** A new test framework or a broad rewrite of existing
 fixtures was rejected as unnecessary and contrary to the repository's wiring-only
 architecture.
+
+## Decision: Generate the Python wire models with datamodel-code-generator from Zod's own export
+
+**Rationale:** The schemas are authored in Zod, and the Rust types are already generated from
+them. [Zod 4](https://zod.dev/json-schema) prints a registry of schemas as linked JSON Schemas,
+so the first half needs no other package. The
+[Pydantic documentation](https://pydantic.dev/docs/validation/latest/integrations/dev-tools/datamodel_code_generator/)
+names datamodel-code-generator for the second half. It writes Pydantic v2 models, reads its
+[settings from `pyproject.toml`](https://datamodel-code-generator.koxudaxi.dev/ci-cd/) and needs
+no custom template for these documents. It is a development dependency: the generated file is
+committed, so `uv sync`, the wheel build and the installed app do not need Bun.
+
+**Alternatives considered:**
+
+- [`zod-to-json-schema`](https://github.com/StefanTerdell/zod-to-json-schema) was rejected: it has
+  no maintenance since November 2025, does not read Zod 4 schemas, and names the native function
+  as its replacement.
+- [quicktype](https://github.com/glideapps/quicktype) was rejected: it reads JSON Schema and writes
+  Python, but its documentation gives no Pydantic output
+  ([quicktype#1474](https://github.com/glideapps/quicktype/issues/1474)).
+- The JSON Schema document of the Rust build was rejected as the input for Python: the typify
+  rewrites remove the date-time pattern, so Python would accept other timestamps than Zod.
+- A generator or a template of our own was rejected: a maintained tool does the work.
+- Generation at the build of the wheel only was rejected: a fresh checkout would have no models,
+  and the build of the wheel would need Bun.
+
+## Decision: Refuse noncanonical values, and do not repair stored ones
+
+**Rationale:** The [contract](contracts/python-wire.md) gives the rule and its reason. The commands
+of commit e96cce8 accepted the offset `+0000` and an FTP lineage URL, and `read` then printed
+values that the Zod schemas refuse. `tests/fixtures/stored-by-cli` holds PDFs that those commands
+wrote.
+
+**Alternatives considered:** Acceptance of the old forms in Zod was rejected because it weakens the
+contract of every consumer for values that the app does not write. A conversion at read time was
+rejected because provenance is the exact text that the capture recorded.

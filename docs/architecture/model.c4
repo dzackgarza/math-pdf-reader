@@ -32,9 +32,9 @@ model {
     link https://github.com/dzackgarza/math-pdf-reader/blob/64851e7c3c2d579b9207734b4d7e274498aae20d/desktop/src-tauri/src/lib.rs "desktop/src-tauri/src/lib.rs"
     contracts = library "Cross-language contracts" {
       #owned
-      description "Zod capture/library/config/extraction/store/text/AI schemas define validated transport and persistence documents. The schema exporter normalizes JSON Schema constructs; Cargo build uses typify to generate Rust types and the runtime also validates bounds/patterns before deserialization. Python Pydantic records cover PDF subprocess output."
+      description "Zod capture/library/config/extraction/store/text/AI schemas define validated transport and persistence documents. The schema exporter normalizes JSON Schema constructs; Cargo build uses typify to generate Rust types and the runtime also validates bounds/patterns before deserialization. datamodel-code-generator writes the Pydantic models of the PDF subprocess output from the same schemas."
       metadata {
-        sourcePaths ["src/contract/library.ts", "scripts/contract-schema.ts", "server/build.rs", "server/src/contract.rs", "src/pdfbucket/models.py"]
+        sourcePaths ["src/contract/library.ts", "scripts/contract-schema.ts", "server/build.rs", "server/src/contract.rs", "src/pdfbucket/wire.py"]
         ownership "Repository-maintained implementation in inspected tree"
       }
       link https://github.com/dzackgarza/math-pdf-reader/blob/64851e7c3c2d579b9207734b4d7e274498aae20d/src/contract/library.ts "src/contract/library.ts"

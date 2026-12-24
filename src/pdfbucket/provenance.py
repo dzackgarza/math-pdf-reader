@@ -16,13 +16,11 @@ from pathlib import Path
 import pikepdf
 from pydantic import TypeAdapter
 
-from pdfbucket.models import ItemTitle, NonEmpty, PdfRecord, Provenance, SourceLineage
+from pdfbucket.wire import ItemTitle, NonEmpty, PdfRecord, Provenance, SourceLineage
 
 XMP_NAMESPACE = "https://github.com/dzackgarza/math-pdf-reader/ns/provenance/1.0/"
-# Every document-information key the bucket writes starts with this prefix.
 BUCKET_KEY_PREFIX = "/PDFBucket"
 
-# Document-information key for each provenance field; every field is required.
 DOCINFO_KEYS = {
     "pdf_url": "/PDFBucketPDFURL",
     "captured_at": "/PDFBucketCapturedAt",
@@ -31,18 +29,13 @@ DOCINFO_KEYS = {
 }
 
 
-# The title the bucket recorded and where it came from, and the authors it recorded (a JSON list).
 TITLE_KEY = "/PDFBucketTitle"
 TITLE_SOURCE_KEY = "/PDFBucketTitleSource"
 AUTHORS_KEY = "/PDFBucketAuthors"
-# The publication year and the abstract Zotero resolved; the abstract also goes into XMP
-# dc:description, the Dublin Core field for an abstract.
 YEAR_KEY = "/PDFBucketYear"
 ABSTRACT_KEY = "/PDFBucketAbstract"
 LINEAGE_KEY = "/PDFBucketSourceLineage"
 
-# `/Author` holds one text string; several names are joined with "; " (the arXiv and
-# ExifTool convention), which the fallback read splits again.
 AUTHOR_SEPARATOR = "; "
 
 AUTHOR_LIST: TypeAdapter[list[NonEmpty]] = TypeAdapter(list[NonEmpty])

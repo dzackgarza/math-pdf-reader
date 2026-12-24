@@ -7,19 +7,20 @@ import os
 import re
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Annotated, Literal
+from typing import Annotated
 
 import pydantic_ai
 import pymupdf
 from google.genai.types import HttpRetryOptions
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_validator
+from pydantic import ConfigDict, Field, field_validator
 from pydantic_ai import Agent, BinaryContent, NativeOutput, PromptedOutput
 from pydantic_ai.models.google import GoogleModel
 from pydantic_ai.models.ollama import OllamaModel
 from pydantic_ai.providers.google import GoogleProvider
 from pydantic_ai.providers.ollama import OllamaProvider
 
-type NonEmpty = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
+from pdfbucket import wire
+from pdfbucket.wire import GuessMetadataResult
 
 GEMINI_MODEL = "gemini-3.5-flash-lite"
 OLLAMA_MODEL = "deepseek-v4-pro:cloud"
@@ -34,13 +35,11 @@ ESCAPED_UNICODE = re.compile(r"\\u[0-9a-fA-F]{4}")
 pydantic_ai.BANNER_ENABLED = False
 
 
-class MetadataGuess(BaseModel):
+class MetadataGuess(wire.MetadataGuess):
     """The required best guess. Each field must contain a concrete answer."""
 
-    model_config = ConfigDict(extra="forbid", frozen=True, strict=True)
+    model_config = ConfigDict(strict=True, str_strip_whitespace=True)
 
-    title: NonEmpty
-    authors: Annotated[list[NonEmpty], Field(min_length=1)]
     year: Annotated[int, Field(ge=1000, le=2100)]
 
     @field_validator("title")
@@ -60,14 +59,6 @@ class MetadataGuess(BaseModel):
             if normalized in PLACEHOLDER_VALUES or normalized.endswith("unknown author"):
                 raise ValueError("each author must be a concrete best guess")
         return values
-
-
-class GuessResult(BaseModel):
-    model_config = ConfigDict(extra="forbid", frozen=True, strict=True)
-
-    provider: Literal["gemini", "ollama"]
-    model: NonEmpty
-    metadata: MetadataGuess
 
 
 class MetadataInferenceError(RuntimeError):
@@ -137,7 +128,7 @@ def _message(error: Exception) -> str:
     return f"{type(error).__name__}: {detail}" if detail else type(error).__name__
 
 
-def _guess_with_gemini(packet: MetadataPacket) -> GuessResult:
+def _guess_with_gemini(packet: MetadataPacket) -> GuessMetadataResult:
     key = os.environ.get("GEMINI_API_KEY")
     if key is None or not key.strip():
         raise MetadataInferenceError("GEMINI_API_KEY is not set")
@@ -162,14 +153,14 @@ def _guess_with_gemini(packet: MetadataPacket) -> GuessResult:
                 BinaryContent(data=packet.first_page_png, media_type="image/png"),
             ]
         )
-        return GuessResult(provider="gemini", model=GEMINI_MODEL, metadata=result.output)
+        return GuessMetadataResult(provider="gemini", model=GEMINI_MODEL, metadata=result.output)
     except MetadataInferenceError:
         raise
     except Exception as error:
         raise MetadataInferenceError(_message(error)) from error
 
 
-def _guess_with_ollama(packet: MetadataPacket) -> GuessResult:
+def _guess_with_ollama(packet: MetadataPacket) -> GuessMetadataResult:
     try:
         model = OllamaModel(
             OLLAMA_MODEL,
@@ -182,12 +173,12 @@ def _guess_with_ollama(packet: MetadataPacket) -> GuessResult:
             retries={"output": STRUCTURED_OUTPUT_RETRIES, "tools": 0},
         )
         result = agent.run_sync(packet.prompt())
-        return GuessResult(provider="ollama", model=OLLAMA_MODEL, metadata=result.output)
+        return GuessMetadataResult(provider="ollama", model=OLLAMA_MODEL, metadata=result.output)
     except Exception as error:
         raise MetadataInferenceError(_message(error)) from error
 
 
-def guess_metadata(packet: MetadataPacket) -> GuessResult:
+def guess_metadata(packet: MetadataPacket) -> GuessMetadataResult:
     try:
         return _guess_with_gemini(packet)
     except MetadataInferenceError as gemini_error:

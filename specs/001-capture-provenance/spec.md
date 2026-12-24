@@ -104,6 +104,18 @@ fixtures.
   or raise the window, the desktop runtime MUST report an actionable focus failure
   without treating the capture itself as failed. Other desktop sessions are out of
   scope for reader-window focus behavior.
+- **FR-010**: The Zod schemas in `src/contract` MUST be the only authored definition of the
+  JSON documents that the `pdfbucket` commands print. The Rust and Python types of these
+  documents MUST be generated from them, and a stale generated file MUST fail the commit
+  and CI. See [the Python subprocess contract](contracts/python-wire.md).
+- **FR-011**: A command MUST refuse a value that its argument parser accepts and these
+  schemas refuse, with exit status 3 and the kind `invalid_metadata`, and MUST NOT write an
+  output file. A stored PDF that
+  holds such a value MUST be reported as unreadable with its reason, MUST NOT prevent the
+  reading of other PDFs, and MUST NOT be changed.
+- **FR-012**: The Python commands and the Rust server MUST keep the exact text of each URL and
+  timestamp of the provenance and the source lineage. The document-information keys, the XMP namespace, the command
+  signatures and the error kinds stay as they are.
 
 ### Key Entities
 - **Captured PDF**: Local paper with embedded provenance and file identity.
@@ -123,6 +135,11 @@ fixtures.
   trying mirrors in stored order.
 - **SC-006**: 100% of Wayland capture tests either focus the reader window or report
   an actionable focus failure; non-Wayland sessions are excluded from this metric.
+- **SC-007**: A field or an enum value that is added to a schema of a printed document
+  reaches the Rust types and the Python models with no edit of a Rust or Python file.
+- **SC-008**: Each case of `tests/fixtures/wire-contract.json` has its stated verdict in
+  Zod, Python and Rust, and a PDF that an earlier version stored reads back as the same
+  record, except for the values that FR-011 refuses.
 
 ## Assumptions
 - The supported browser integrations are Chrome and Firefox.

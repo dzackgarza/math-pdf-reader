@@ -2,7 +2,8 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 git ls-files -co --exclude-standard -z -- \
-    src server desktop plugins scripts/provision.sh scripts/launch \
+    src server desktop plugins scripts/provision.sh scripts/launch scripts/generate-wire.sh \
+    scripts/contract-export.ts scripts/contract-schema.ts scripts/python-wire-schema.ts \
     pdf-bucket.config.json pyproject.toml uv.lock package.json bun.lock Cargo.toml Cargo.lock \
     tsconfig.json tsconfig.base.json desktop/pdf-bucket-desktop.desktop \
     ':(exclude)src/extension/**' ':(exclude)wxt.config.ts' |

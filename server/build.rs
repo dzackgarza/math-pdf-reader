@@ -1,14 +1,3 @@
-// Generates the contract types from the zod contracts in src/contract: scripts/contract-schema.ts
-// prints their JSON Schema, and typify turns each definition into a Rust type in
-// $OUT_DIR/contract.rs, which src/contract.rs includes. Every `format: date-time` string maps
-// to `crate::contract::Timestamp`, which keeps the text it was given; records are BTreeMaps, so
-// a document is written in key order.
-//
-// typify types what JSON Schema can type and drops the rest (array `minItems`, number bounds;
-// typify-impl's convert_array and convert_number, oxidecomputer/typify#169), so the schema
-// itself is written to $OUT_DIR/contract-schema.json, and src/contract.rs checks every document
-// against it before typing it. Constants the server needs from the contract are read out of the
-// same schema here.
 use std::path::Path;
 use std::process::Command;
 
@@ -16,13 +5,14 @@ use schemars::schema::{InstanceType, RootSchema, SchemaObject, SingleOrVec};
 use typify::{TypeSpace, TypeSpaceImpl, TypeSpaceSettings};
 
 fn main() {
-    // The checkout this crate lies in, as config::CHECKOUT names it at run time.
-    let repo = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("..")
-        .canonicalize()
-        .expect("the crate lies in a checkout");
+    let repo =
+        Path::new(&std::env::var("CARGO_MANIFEST_DIR").expect("cargo sets CARGO_MANIFEST_DIR"))
+            .join("..")
+            .canonicalize()
+            .expect("the crate lies in a checkout");
     println!("cargo:rustc-env=PDF_BUCKET_CHECKOUT={}", repo.display());
     println!("cargo:rerun-if-changed=../src/contract");
+    println!("cargo:rerun-if-changed=../scripts/contract-export.ts");
     println!("cargo:rerun-if-changed=../scripts/contract-schema.ts");
     let output = Command::new("bun")
         .arg(repo.join("scripts/contract-schema.ts"))
@@ -63,7 +53,6 @@ fn main() {
         .add_root_schema(schema)
         .expect("typify accepts the contract schema");
     let mut file = syn::parse2::<syn::File>(space.to_stream()).expect("typify emits Rust items");
-    // The successful read contains a large PDF record; keep errors small without changing JSON.
     let reads = file
         .items
         .iter_mut()
@@ -85,8 +74,6 @@ fn main() {
     record.ty = syn::parse_quote!(Box<PdfRecord>);
     let mut types = prettyplease::unparse(&file);
 
-    // The seconds a page must be read to count in a reading session: the `minimum` of a reported
-    // page's seconds (MIN_PAGE_SECONDS in src/contract/library.ts).
     let min_page_seconds = document
         .pointer("/$defs/ReadingSessionReport/properties/pages/items/properties/seconds/minimum")
         .and_then(serde_json::Value::as_f64)
