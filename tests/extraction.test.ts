@@ -35,5 +35,5 @@ test("plugin availability is constrained by accepted input source", () => {
     throw new Error("test plugin is missing");
   }
   expect(pluginAcceptsUrl(arxiv, "https://arxiv.org/pdf/2301.01234")).toBe(true);
-  expect(pluginAcceptsUrl(arxiv, "https://example.org/paper.pdf")).toBe(true);
+  expect(pluginAcceptsUrl(arxiv, "https://example.org/paper.pdf")).toBe(false);
 });
