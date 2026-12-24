@@ -38,7 +38,7 @@ const describeFrames = () =>
 const traced = async (label: string, work: () => Promise<void>) => {
   trace.length = 0;
   await work().then(
-    () => console.log(`TRACE ${label} passed`),
+    () => console.log(`TRACE ${label} passed\n${trace.map((line) => `PASSED ${line}`).join("\n")}`),
     async (error: unknown) => {
       trace.push(`${performance.now().toFixed(1)} FAILED ${String(error)}`, ...describeFrames());
       await Bun.sleep(1000);
@@ -112,20 +112,6 @@ describe.each<Engine>(["chrome", "firefox"])("capture in %s", (engine) => {
     await traced("case", framedByPage);
   });
 
-  for (let round = 0; round < 12; round += 1) {
-    test(`trace round ${round}`, async () => {
-      if (engine === "firefox") return;
-      await page.goto(`${site.origin}/frame-large.html`);
-      const large = await page.waitForFrame(
-        (candidate) =>
-          candidate.parentFrame() === page.mainFrame() &&
-          candidate.url().startsWith(extensionOrigin),
-      );
-      await captureState(large, "stored");
-      await traced(`round ${round}`, framedByPage);
-    });
-  }
-
   test("an inline <embed> of a PDF is left to the browser", async () => {
     const before = bucket.files();
     await page.goto(`${site.origin}/embed.html`);
@@ -188,3 +174,71 @@ describe.each<Engine>(["chrome", "firefox"])("capture in %s", (engine) => {
     expect(bucket.files()).toEqual(before);
   });
 });
+
+const rounds = Array.from({ length: Number(process.env.CI === undefined ? 1 : 40) }, (_, round) => round);
+describe.each(rounds)("round %d", (_round) => {
+  const engine: Engine = "chrome";
+  captureBrowser(engine);
+
+  test("a sub-frame large enough to read in is captured", async () => {
+    await page.goto(`${site.origin}/frame-large.html`);
+    const frame = await page.waitForFrame(
+      (candidate) =>
+        candidate.parentFrame() === page.mainFrame() &&
+        (engine === "firefox" || candidate.url().startsWith(extensionOrigin)),
+    );
+    await captureState(frame, "stored");
+    await shot("large-frame");
+
+    const stored = await provenance("chapter");
+    expect(stored.pdf_url).toBe(`${site.origin}/frames/chapter.pdf`);
+    expect(stored.original_sha256).toBe(sha256(pdfBytes("/frames/chapter.pdf")));
+  });
+
+  test("a single-use PDF in a sub-frame is captured from the browser's one request", async () => {
+    const pdfPath = "/once/framed-ticket.pdf";
+    await page.goto(`${site.origin}/frame-ticket.html`);
+    const frame = await page.waitForFrame(
+      (candidate) =>
+        candidate.parentFrame() === page.mainFrame() &&
+        (engine === "firefox" || candidate.url().startsWith(extensionOrigin)),
+    );
+    await captureState(frame, "stored");
+
+    const stored = await provenance("framed-ticket");
+    expect(stored.pdf_url).toBe(`${site.origin}${pdfPath}`);
+    expect(stored.original_sha256).toBe(sha256(pdfBytes(pdfPath)));
+    expect(site.requests.filter((request) => request.path === pdfPath).length).toBe(1);
+    while (readdirSync(downloads).length > 0) {
+      await Bun.sleep(50);
+    }
+  });
+
+  const framedByPage = async () => {
+    const before = bucket.files();
+    const pdfPath = "/private/statement.pdf";
+    await page.goto(`${site.origin}/teaching.html`);
+    trace.push(`${performance.now().toFixed(1)} goto done`, ...describeFrames());
+    await page.evaluate(`{
+      const frame = document.createElement("iframe");
+      frame.src = ${JSON.stringify(`${extensionOrigin}/capture.html?${site.origin}${pdfPath}`)};
+      frame.style = "width: 1000px; height: 700px";
+      document.body.append(frame);
+    }`);
+    const frame = await page.waitForFrame(
+      (candidate) =>
+        candidate.parentFrame() === page.mainFrame() &&
+        (engine === "firefox" || candidate.url().startsWith(extensionOrigin)),
+    );
+    trace.push(`${performance.now().toFixed(1)} chosen ${frame.url()}`, ...describeFrames());
+    await captureState(frame, "failed");
+    expect(bucket.files()).toEqual(before);
+  };
+
+  test("a web page that frames the capture page with a PDF URL gets a failure and no capture", async () => {
+    if (engine === "firefox") return framedByPage();
+    await traced("case", framedByPage);
+  });
+
+});
+
