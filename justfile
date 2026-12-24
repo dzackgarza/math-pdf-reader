@@ -188,10 +188,11 @@ test-ci:
     #!/usr/bin/env bash
     set -euo pipefail
     case "${QC_PART:-all}" in
-        all) just _ci-checks test-prepare web _ci-central _ci-rust _ci-desktop ;;
+        all) just _ci-checks test-prepare web _ci-central _ci-server desktop-rust-checks _ci-desktop ;;
         checks) just _ci-checks _ci-central ;;
         tests-*-of-*) just test-prepare web _ci-central ;;
-        rust) just _ci-rust ;;
+        server) just _ci-server ;;
+        rust) just desktop-rust-checks ;;
         desktop-*-of-*)
             shard=${QC_PART#desktop-}
             just _ci-desktop "${shard/-of-//}"
@@ -225,13 +226,12 @@ _ci-checks:
 _ci-central:
     @just -f ~/ai-review-ci/justfiles/bun-python.just -d . test-ci
 
-[doc("The Rust checks, the contract that the server and the generated models share, and the cases that drive the development server through Zotero and the configured assistant.")]
+[doc("The contract that the server and the generated models share, and the cases that drive the development server through Zotero and the configured assistant.")]
 [private]
-_ci-rust:
+_ci-server:
     @just test-prepare web
     @just test-file tests/contract_propagation.py
     @just test-file tests/runtime_freshness.py 'test_embedded_configuration_invalidates_prepared_runtime[server]'
-    @just desktop-rust-checks
     @just test-file tests/connector_workflow.py test_connector_saves_bucket_title_and_pdf
     @just test-file tests/connector_workflow.py test_inspector_sends_pdf_to_selected_zotero_collection
     @just test-assistant-live
