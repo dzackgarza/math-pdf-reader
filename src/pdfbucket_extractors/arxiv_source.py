@@ -13,10 +13,10 @@ from tempfile import TemporaryDirectory
 from urllib.parse import urlsplit
 
 import httpx
+import pikepdf
 from cyclopts import App
 
-from pdfbucket.provenance import read_record
-
+PDF_URL_KEY = "/PDFBucketPDFURL"
 ARXIV_ID = re.compile(r"/(?:pdf|abs|e-print)/((?:(?:[a-z-]+(?:\.[A-Za-z]{2})?/\d{7})|(?:\d{4}\.\d{4,5}))(?:v\d+)?)/?", re.IGNORECASE)
 TEX_COMMENT = re.compile(rb"%[^\r\n]*")
 WEB_PAGE_OR_TEX = re.compile(
@@ -67,7 +67,8 @@ def unpack(package: bytes, into: Path) -> None:
 @app.default
 def extract(pdf: Path, output: Path, arxiv_base: str) -> None:
     """Fetch the arXiv source of PDF and keep its archive and original files."""
-    identifier = arxiv_id(read_record(pdf).provenance.pdf_url)
+    with pikepdf.open(pdf) as document:
+        identifier = arxiv_id(str(document.docinfo[PDF_URL_KEY]))
     try:
         response = httpx.get(f"{arxiv_base}/e-print/{identifier}", follow_redirects=True, timeout=REQUEST_TIMEOUT_SECONDS)
         if response.status_code == 404:
