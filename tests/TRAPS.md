@@ -118,3 +118,5 @@ Behaviour of the tools the suites use that makes a test pass or fail for the wro
   `rsync` and the directory `/etc/firefox/policies`. The session runs as root, so a
   read-only directory stays writable: start the command with
   `setpriv --bounding-set=-dac_override,-dac_read_search --inh-caps=-dac_override,-dac_read_search`.
+
+- **Chrome moves a frame to another process while it opens the extension's page.** A frame that puppeteer returns by its URL can still belong to the web page's process; a wait in it ends with `TargetCloseError … Session closed` when Chrome swaps the process. Wait for the capture page of a frame with `framedCaptureState` (`tests/capture-browser.ts`), which looks the frame up again.
