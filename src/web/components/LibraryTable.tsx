@@ -1,6 +1,15 @@
 import * as ContextMenu from "@radix-ui/react-context-menu";
 import { type Cell, flexRender, type Table } from "@tanstack/react-table";
-import { AlertTriangle, ChevronDown, ChevronUp, Eye, FileText, Inbox, LoaderCircle, RotateCcw } from "lucide-react";
+import {
+  AlertTriangle,
+  ChevronDown,
+  ChevronUp,
+  Eye,
+  FileText,
+  Inbox,
+  LoaderCircle,
+  RotateCcw,
+} from "lucide-react";
 import prettyBytes from "pretty-bytes";
 import { type CSSProperties, type ReactNode, useState } from "react";
 import type { BucketItem } from "../../contract/library";
@@ -90,7 +99,11 @@ function ExtractionBadge({ item, extracting }: { item: BucketItem; extracting: b
   return (
     <span
       data-extraction
-      title={item.extraction.markdown ? `Extracted: ${item.extraction.markdown.name}, ${prettyBytes(item.extraction.markdown.sizeBytes)}` : "Downloaded arXiv source"}
+      title={
+        item.extraction.markdown
+          ? `Extracted: ${item.extraction.markdown.name}, ${prettyBytes(item.extraction.markdown.sizeBytes)}`
+          : "Downloaded arXiv source"
+      }
       className="inline-flex items-center gap-1.5 rounded-full bg-filed-soft px-2 py-0.5 text-xs font-medium text-filed"
     >
       <FileText aria-hidden className="h-3 w-3" />

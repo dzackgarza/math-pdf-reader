@@ -238,7 +238,10 @@ export function zoteroStub(): ZoteroStub {
         return json(
           422,
           JSON.parse(
-            readFileSync(join(import.meta.dir, "fixtures/zotero/resolve-unidentified.json"), "utf8"),
+            readFileSync(
+              join(import.meta.dir, "fixtures/zotero/resolve-unidentified.json"),
+              "utf8",
+            ),
           ),
         );
       default:

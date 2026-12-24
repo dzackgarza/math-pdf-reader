@@ -1,12 +1,13 @@
 from dataclasses import dataclass, field
 from functools import partial
 from pathlib import Path
+from typing import Literal
 
 import pikepdf
 import pymupdf
 import pytest
 
-from pdfbucket_extractors.chunks import Chunk, ExtractionError, Progress, Provider, chunk_results
+from pdfbucket_extractors.chunks import Chunk, ExtractionError, Progress, Provider, SpentJobError, chunk_results
 from pdfbucket_extractors.pages import page_count, page_ranges
 
 FIXTURES = Path(__file__).resolve().parent / "fixtures"
@@ -91,11 +92,11 @@ def test_a_failure_while_the_results_are_used_keeps_them(tmp_path: Path) -> None
     assert service.requests == [FIRST, SECOND]
 
 
-@pytest.mark.parametrize(("stop", "requests"), [(True, [FIRST]), (False, [FIRST, SECOND])], ids=["stop", "continue"])
-def test_the_caller_chooses_whether_a_failed_chunk_stops_the_run(tmp_path: Path, stop: bool, requests: list[str]) -> None:
+@pytest.mark.parametrize(("on_failure", "requests"), [("stop", [FIRST]), ("continue", [FIRST, SECOND])])
+def test_the_caller_chooses_whether_a_failed_chunk_stops_the_run(tmp_path: Path, on_failure: Literal["continue", "stop"], requests: list[str]) -> None:
     service = TextLayer(failures={FIRST: [ExtractionError("the service refused the file")]})
 
-    with pytest.raises(ExtractionError, match="1 of 2 chunks failed"), chunk_results(service.provider(), LONG_NOTES, two_ranges(), tmp_path, stop_at_failure=stop):
+    with pytest.raises(ExtractionError, match="1 of 2 chunks failed"), chunk_results(service.provider(), LONG_NOTES, two_ranges(), tmp_path, on_failure=on_failure):
         pass
 
     assert service.requests == requests
@@ -103,10 +104,10 @@ def test_the_caller_chooses_whether_a_failed_chunk_stops_the_run(tmp_path: Path,
 
 def test_the_caller_chooses_whether_a_job_that_failed_for_a_passing_reason_gets_a_new_job_in_the_same_run(tmp_path: Path) -> None:
     def busy() -> TextLayer:
-        return TextLayer(failures={WHOLE: [ExtractionError("the queue is full", "rate_limit", retry_after=0, spent=True)]})
+        return TextLayer(failures={WHOLE: [SpentJobError("the queue is full", "rate_limit", retry_after=0)]})
 
     waiting, failing = busy(), busy()
-    with chunk_results(waiting.provider(), TEN_PAGE_NOTES, [(0, 10)], tmp_path / "waiting", new_job_after_failure=True) as chunks:
+    with chunk_results(waiting.provider(), TEN_PAGE_NOTES, [(0, 10)], tmp_path / "waiting", after_spent_job="resubmit") as chunks:
         assert len(chunks) == 1
     with pytest.raises(ExtractionError) as failure, chunk_results(failing.provider(), TEN_PAGE_NOTES, [(0, 10)], tmp_path / "failing"):
         pass
@@ -125,7 +126,7 @@ def test_the_caller_chooses_whether_a_result_without_text_is_a_failure(tmp_path:
 
     with chunk_results(service.provider(), blank, [(0, 1)], tmp_path / "store") as chunks:
         assert texts(chunks) == [""]
-    with pytest.raises(ExtractionError) as failure, chunk_results(service.provider(), blank, [(0, 1)], tmp_path / "store", refuse_empty=True):
+    with pytest.raises(ExtractionError) as failure, chunk_results(service.provider(), blank, [(0, 1)], tmp_path / "store", empty="refuse"):
         pass
 
     assert failure.value.kind == "empty"

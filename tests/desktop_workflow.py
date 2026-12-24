@@ -345,7 +345,7 @@ def test_wheel_reading_keeps_position(app: webdriver.WebKitGTK, tmp_path: Path) 
     reader.run("P('zoom').requestZoom('fit-page')")
     time.sleep(1)
     reader.run("P('viewport').scrollTo({x:0,y:100,behavior:'instant'})")
-    time.sleep(0.5)
+    reader.wait("P('viewport').getMetrics().scrollTop === 100")
     reader.run(
         "window.__moves = []; const t0 = performance.now(), at = () => Math.round(performance.now() - t0); window.__at = at;"
         " const named = (e) => e instanceof Element ? `${e.tagName.toLowerCase()}${e.id ? '#' + e.id : ''}.${String(e.className).slice(0, 40)}` : String(e);"
@@ -363,10 +363,12 @@ def test_wheel_reading_keeps_position(app: webdriver.WebKitGTK, tmp_path: Path) 
         actions.scroll_from_origin(
             ScrollOrigin.from_viewport(900, 600), 0, delta
         ).perform()
-        reader.wait(f"P('viewport').getMetrics().scrollTop !== {before}")
+        reader.wait(
+            f"Math.abs(P('viewport').getMetrics().scrollTop - {before + delta}) <= 1"
+        )
         time.sleep(0.3)
         after = reader.number("P('viewport').getMetrics().scrollTop")
-        assert after == pytest.approx(before + delta, abs=1), reader.state()
+        assert after == pytest.approx(before + delta, abs=1), json.dumps(reader.state())
     app.save_screenshot(str(tmp_path / "wheel-reading.png"))
 
 

@@ -35,14 +35,14 @@ import {
   createCollection,
   type ExtractionAttempt,
   extractWith,
-  findArxivMatches,
-  promoteArxivMatch,
   filingActions,
+  findArxivMatches,
   guessMetadata,
   importUrl,
   itemMenuActions,
   metadataShortfall,
   organizationActions,
+  promoteArxivMatch,
   rebuildAllLost,
   rebuildLost,
   run,
@@ -375,7 +375,14 @@ export default function Workspace({
               extractWith(context, key, pluginId, (running) => setExtractionAttempt(key, running)),
           };
     });
-  }, [setExtractionView, payload.items, plugins, extractionAttempts, setExtractionAttempt, context]);
+  }, [
+    setExtractionView,
+    payload.items,
+    plugins,
+    extractionAttempts,
+    setExtractionAttempt,
+    context,
+  ]);
   useEffect(() => () => setExtractionView(null), [setExtractionView]);
 
   const commands = createAppCommands({
@@ -415,7 +422,10 @@ export default function Workspace({
     />
   );
   const extractingKeys = useMemo(
-    () => new Set([...extractionAttempts].filter(([, run]) => run.kind === "running").map(([key]) => key)),
+    () =>
+      new Set(
+        [...extractionAttempts].filter(([, run]) => run.kind === "running").map(([key]) => key),
+      ),
     [extractionAttempts],
   );
   const tableElement = (
@@ -549,7 +559,9 @@ export default function Workspace({
               }}
               onPromoted={(result) => {
                 if (result.missing) {
-                  context.notify("The preferred arXiv PDF is missing; use Needs Re-fetch to rebuild it.");
+                  context.notify(
+                    "The preferred arXiv PDF is missing; use Needs Re-fetch to rebuild it.",
+                  );
                   return;
                 }
                 setSelectedId(result.key);

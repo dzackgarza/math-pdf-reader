@@ -113,12 +113,12 @@ test-capture test_name:
 [doc("Run the mutating Zotero integration suite against the real local Zotero write API.")]
 [private]
 test-zotero-live:
-    @ZOTERO_LIVE=1 bun test ./tests/server-send-live.ts --timeout 180000
+    @bun run test:zotero-live
 
 [doc("Verify the configured assistant can inspect a PDF and read newly added Markdown with its shell, in a private app and assistant server; the configured provider must be reachable.")]
 [private]
 test-assistant-live:
-    @ai-test-focus --runner bun --file tests/server-ai-live.ts --timeout 240
+    @timeout 240 bun run test:assistant-live
 
 [doc("Open the desktop app from source (`tauri dev`); it serves the configured bucket itself.")]
 [private]
