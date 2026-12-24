@@ -119,4 +119,4 @@ Behaviour of the tools the suites use that makes a test pass or fail for the wro
   read-only directory stays writable: start the command with
   `setpriv --bounding-set=-dac_override,-dac_read_search --inh-caps=-dac_override,-dac_read_search`.
 
-- **Chrome moves a frame to another process while it opens the extension's page.** A frame that puppeteer returns by its URL can still belong to the web page's process; a wait in it ends with `TargetCloseError … Session closed` when Chrome swaps the process. Wait for the capture page of a frame with `framedCaptureState` (`tests/capture-browser.ts`), which looks the frame up again.
+- **A script in a new Chrome frame can run before the frame has its layout size.** `window.innerWidth` is then too small, and a decision by size goes the wrong way in some runs only. In the capture page the frame navigated away, and the wait in it ended with `TargetCloseError … Session closed. Most likely the iframe has been closed`. That error means the document is gone: record the protocol events to see what navigated the frame, and do not repeat the wait.
