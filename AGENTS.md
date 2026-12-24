@@ -123,8 +123,8 @@ scenarios also need the release desktop build. Preparation reuses unchanged asse
 Tests reject stale inputs or outputs. No test preload installs or builds. Pure extension
 predicates need neither Python packages nor Cargo.
 
-Checkpoint commits build the server. Required typechecks, release builds, complete suites and
-desktop acceptance stay in `just test-ci`; select relevant real application cases
+Checkpoint commits build the server. The push hook and `just test-ci` both run the typecheck. Release builds,
+complete suites and desktop acceptance stay in `just test-ci`; select relevant real application cases
 for milestone proof. Tests and preparation never replace the installed app.
 The recipes, hooks, CI tier and bounds are listed in `specs/000-feedback-loop/spec.md`.
 
