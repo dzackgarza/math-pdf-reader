@@ -259,11 +259,14 @@ desktop-rust-checks:
     @just -f ~/ai-review-ci/justfiles/rust.just -d . _clippy
     @just -f ~/ai-review-ci/justfiles/rust.just -d . _cargo-test
 
-[doc("Provision the CI runner: Tauri's Linux build inputs, user namespaces for Chromium's sandbox and the desktop workflow's private network, which Ubuntu 24.04's AppArmor blocks (actions/runner-images issue 10443), Weston, WebKitWebDriver and at-spi2-core (the AT-SPI bus a dialog test reads) for the desktop workflow, direnv with the checkout's `.envrc` allowed (the app reads the plugins' environment through it), and a session bus for later steps: without one, Chromium's start retries the bus for seconds and can miss Puppeteer's 30 s launch limit. The qc jobs run this recipe as their setup_recipe.")]
+[doc("Provision the CI runner: Tauri's Linux build inputs, user namespaces for Chromium's sandbox and the desktop workflow's private network, which Ubuntu 24.04's AppArmor blocks (actions/runner-images issue 10443), Weston, WebKitWebDriver and at-spi2-core (the AT-SPI bus a dialog test reads) for the desktop workflow, direnv with the checkout's `.envrc` allowed (the app reads the plugins' environment through it), and a session bus for later steps: without one, Chromium's start retries the bus for seconds and can miss Puppeteer's 30 s launch limit. The packages are the lines of `.github/ci-apt-packages.txt`; their archives stay in ~/.cache/ci-apt, which the workflow caches for a week, because one slow package mirror held a job for 30 minutes. The qc jobs run this recipe as their setup_recipe.")]
 [private]
 ci-setup:
     sudo apt-get update
-    sudo apt-get install -y pandoc texlive-extra-utils texlive-pictures trash-cli desktop-file-utils poppler-utils tesseract-ocr libwebkit2gtk-4.1-dev libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev weston webkitgtk-webdriver at-spi2-core direnv
+    mkdir -p ~/.cache/ci-apt
+    xargs --arg-file .github/ci-apt-packages.txt sudo apt-get -o Dir::Cache::archives="$HOME/.cache/ci-apt" install -y
+    sudo rm -rf ~/.cache/ci-apt/partial ~/.cache/ci-apt/lock
+    sudo chown -R "$USER" ~/.cache/ci-apt
     sudo mkdir -p /etc/firefox/policies
     curl -fsSL https://github.com/anomalyco/opencode/releases/download/v2.4.3/opencode-linux-x64.tar.gz -o "$RUNNER_TEMP/opencode.tar.gz"
     echo "1bf509e8055b00693bf14d1623fd74712a7c6c107565e2acf38044944e7535d7  $RUNNER_TEMP/opencode.tar.gz" | sha256sum -c -
