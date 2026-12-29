@@ -1,0 +1,508 @@
+{
+  "schema_version": "speckit.plan.v1",
+  "feature": "008-reader-workspace-architecture",
+  "title": "Tasks: Reader Workspace Architecture",
+  "issue": null,
+  "workflow": "owner-sdd",
+  "requirements": [],
+  "milestones": [
+    {
+      "id": "v1.0",
+      "title": "Tasks: Reader Workspace Architecture",
+      "deliverable": "Tasks: Reader Workspace Architecture",
+      "inspect": "see plan.md",
+      "acceptance_cmd": "just test",
+      "budget_hours": 27
+    }
+  ],
+  "units": [
+    {
+      "id": "U01",
+      "milestone_id": "v1.0",
+      "paths": [],
+      "budget_hours": 1,
+      "agent_class": "standard",
+      "task_ids": [
+        "T001"
+      ]
+    },
+    {
+      "id": "U02",
+      "milestone_id": "v1.0",
+      "paths": [],
+      "budget_hours": 1,
+      "agent_class": "standard",
+      "task_ids": [
+        "T002"
+      ]
+    },
+    {
+      "id": "U03",
+      "milestone_id": "v1.0",
+      "paths": [],
+      "budget_hours": 1,
+      "agent_class": "standard",
+      "task_ids": [
+        "T003"
+      ]
+    },
+    {
+      "id": "U04",
+      "milestone_id": "v1.0",
+      "paths": [],
+      "budget_hours": 1,
+      "agent_class": "standard",
+      "task_ids": [
+        "T004"
+      ]
+    },
+    {
+      "id": "U05",
+      "milestone_id": "v1.0",
+      "paths": [],
+      "budget_hours": 1,
+      "agent_class": "standard",
+      "task_ids": [
+        "T005"
+      ]
+    },
+    {
+      "id": "U06",
+      "milestone_id": "v1.0",
+      "paths": [],
+      "budget_hours": 1,
+      "agent_class": "standard",
+      "task_ids": [
+        "T006"
+      ]
+    },
+    {
+      "id": "U07",
+      "milestone_id": "v1.0",
+      "paths": [],
+      "budget_hours": 1,
+      "agent_class": "standard",
+      "task_ids": [
+        "T007"
+      ]
+    },
+    {
+      "id": "U08",
+      "milestone_id": "v1.0",
+      "paths": [],
+      "budget_hours": 1,
+      "agent_class": "standard",
+      "task_ids": [
+        "T008"
+      ]
+    },
+    {
+      "id": "U09",
+      "milestone_id": "v1.0",
+      "paths": [],
+      "budget_hours": 1,
+      "agent_class": "standard",
+      "task_ids": [
+        "T010"
+      ]
+    },
+    {
+      "id": "U10",
+      "milestone_id": "v1.0",
+      "paths": [],
+      "budget_hours": 1,
+      "agent_class": "standard",
+      "task_ids": [
+        "T011"
+      ]
+    },
+    {
+      "id": "U11",
+      "milestone_id": "v1.0",
+      "paths": [],
+      "budget_hours": 1,
+      "agent_class": "standard",
+      "task_ids": [
+        "T012"
+      ]
+    },
+    {
+      "id": "U12",
+      "milestone_id": "v1.0",
+      "paths": [],
+      "budget_hours": 1,
+      "agent_class": "standard",
+      "task_ids": [
+        "T013"
+      ]
+    },
+    {
+      "id": "U13",
+      "milestone_id": "v1.0",
+      "paths": [],
+      "budget_hours": 1,
+      "agent_class": "standard",
+      "task_ids": [
+        "T015"
+      ]
+    },
+    {
+      "id": "U14",
+      "milestone_id": "v1.0",
+      "paths": [],
+      "budget_hours": 1,
+      "agent_class": "standard",
+      "task_ids": [
+        "T016"
+      ]
+    },
+    {
+      "id": "U15",
+      "milestone_id": "v1.0",
+      "paths": [],
+      "budget_hours": 1,
+      "agent_class": "standard",
+      "task_ids": [
+        "T017"
+      ]
+    },
+    {
+      "id": "U16",
+      "milestone_id": "v1.0",
+      "paths": [],
+      "budget_hours": 1,
+      "agent_class": "standard",
+      "task_ids": [
+        "T018"
+      ]
+    },
+    {
+      "id": "U17",
+      "milestone_id": "v1.0",
+      "paths": [],
+      "budget_hours": 1,
+      "agent_class": "standard",
+      "task_ids": [
+        "T019"
+      ]
+    },
+    {
+      "id": "U18",
+      "milestone_id": "v1.0",
+      "paths": [],
+      "budget_hours": 1,
+      "agent_class": "standard",
+      "task_ids": [
+        "T021"
+      ]
+    },
+    {
+      "id": "U19",
+      "milestone_id": "v1.0",
+      "paths": [],
+      "budget_hours": 1,
+      "agent_class": "standard",
+      "task_ids": [
+        "T022"
+      ]
+    },
+    {
+      "id": "U20",
+      "milestone_id": "v1.0",
+      "paths": [],
+      "budget_hours": 1,
+      "agent_class": "standard",
+      "task_ids": [
+        "T024"
+      ]
+    },
+    {
+      "id": "U21",
+      "milestone_id": "v1.0",
+      "paths": [],
+      "budget_hours": 1,
+      "agent_class": "standard",
+      "task_ids": [
+        "T025"
+      ]
+    },
+    {
+      "id": "U22",
+      "milestone_id": "v1.0",
+      "paths": [],
+      "budget_hours": 1,
+      "agent_class": "standard",
+      "task_ids": [
+        "T027"
+      ]
+    },
+    {
+      "id": "U23",
+      "milestone_id": "v1.0",
+      "paths": [],
+      "budget_hours": 1,
+      "agent_class": "standard",
+      "task_ids": [
+        "T026"
+      ]
+    },
+    {
+      "id": "U24",
+      "milestone_id": "v1.0",
+      "paths": [],
+      "budget_hours": 1,
+      "agent_class": "standard",
+      "task_ids": [
+        "T028"
+      ]
+    },
+    {
+      "id": "U25",
+      "milestone_id": "v1.0",
+      "paths": [],
+      "budget_hours": 1,
+      "agent_class": "standard",
+      "task_ids": [
+        "T029"
+      ]
+    },
+    {
+      "id": "U26",
+      "milestone_id": "v1.0",
+      "paths": [],
+      "budget_hours": 1,
+      "agent_class": "standard",
+      "task_ids": [
+        "T030"
+      ]
+    },
+    {
+      "id": "U27",
+      "milestone_id": "v1.0",
+      "paths": [],
+      "budget_hours": 1,
+      "agent_class": "standard",
+      "task_ids": [
+        "T031"
+      ]
+    }
+  ],
+  "tasks": [
+    {
+      "id": "T001",
+      "description": "Hold every awake PDF in one EmbedPDF viewer per window, with the built-in tab",
+      "prerequisites": [],
+      "requirements": [],
+      "acceptance": "see spec.md and plan.md",
+      "expected_evidence": "verification output"
+    },
+    {
+      "id": "T002",
+      "description": "Route opening, activation and closing through the document manager in",
+      "prerequisites": [],
+      "requirements": [],
+      "acceptance": "see spec.md and plan.md",
+      "expected_evidence": "verification output"
+    },
+    {
+      "id": "T003",
+      "description": "Keep the Library tab first and available while reader tabs are open in",
+      "prerequisites": [],
+      "requirements": [],
+      "acceptance": "see spec.md and plan.md",
+      "expected_evidence": "verification output"
+    },
+    {
+      "id": "T004",
+      "description": "[US1] Add an end-to-end test in `tests/library-e2e.test.ts` that opens two",
+      "prerequisites": [],
+      "requirements": [],
+      "acceptance": "see spec.md and plan.md",
+      "expected_evidence": "verification output"
+    },
+    {
+      "id": "T005",
+      "description": "[US1] Sleep the tab shown longest ago past five awake tabs and wake it at its",
+      "prerequisites": [],
+      "requirements": [],
+      "acceptance": "see spec.md and plan.md",
+      "expected_evidence": "verification output"
+    },
+    {
+      "id": "T006",
+      "description": "[US1] Offer Sleep Tab in the tab menu in `src/web/tabs.tsx`, per FR-005",
+      "prerequisites": [],
+      "requirements": [],
+      "acceptance": "see spec.md and plan.md",
+      "expected_evidence": "verification output"
+    },
+    {
+      "id": "T007",
+      "description": "[US1] Time each switch in the T004 test and fail above 2 s, per SC-005",
+      "prerequisites": [],
+      "requirements": [],
+      "acceptance": "see spec.md and plan.md",
+      "expected_evidence": "verification output"
+    },
+    {
+      "id": "T008",
+      "description": "[US2] Check in the T004 test that a Library round trip keeps each reader's",
+      "prerequisites": [],
+      "requirements": [],
+      "acceptance": "see spec.md and plan.md",
+      "expected_evidence": "verification output"
+    },
+    {
+      "id": "T010",
+      "description": "[US2] Add an end-to-end test that activates a PDF from the library and from",
+      "prerequisites": [],
+      "requirements": [],
+      "acceptance": "see spec.md and plan.md",
+      "expected_evidence": "verification output"
+    },
+    {
+      "id": "T011",
+      "description": "[US2] Settle the save before a reader closes and keep the reading record",
+      "prerequisites": [],
+      "requirements": [],
+      "acceptance": "see spec.md and plan.md",
+      "expected_evidence": "verification output"
+    },
+    {
+      "id": "T012",
+      "description": "[US2] Write `#page=N` into the standalone reader address and open at it, per",
+      "prerequisites": [],
+      "requirements": [],
+      "acceptance": "see spec.md and plan.md",
+      "expected_evidence": "verification output"
+    },
+    {
+      "id": "T013",
+      "description": "[US2] Make the library window address follow the shown reader and its page in",
+      "prerequisites": [],
+      "requirements": [],
+      "acceptance": "see spec.md and plan.md",
+      "expected_evidence": "verification output"
+    },
+    {
+      "id": "T015",
+      "description": "[US3] Save the exported PDF bytes with `If-Match` and keep exactly the",
+      "prerequisites": [],
+      "requirements": [],
+      "acceptance": "see spec.md and plan.md",
+      "expected_evidence": "verification output"
+    },
+    {
+      "id": "T016",
+      "description": "[US3] Report a 412 save conflict and never overwrite silently, per US3/AC2,",
+      "prerequisites": [],
+      "requirements": [],
+      "acceptance": "see spec.md and plan.md",
+      "expected_evidence": "verification output"
+    },
+    {
+      "id": "T017",
+      "description": "[US3] Restore the saved document and last viewed page at reload of",
+      "prerequisites": [],
+      "requirements": [],
+      "acceptance": "see spec.md and plan.md",
+      "expected_evidence": "verification output"
+    },
+    {
+      "id": "T018",
+      "description": "[US3] Record the last viewed page per item without a filing change, per FR-008",
+      "prerequisites": [],
+      "requirements": [],
+      "acceptance": "see spec.md and plan.md",
+      "expected_evidence": "verification output"
+    },
+    {
+      "id": "T019",
+      "description": "Add an end-to-end test in `tests/library-e2e.test.ts` that opens two awake PDFs, sets page 3 at 150% in one and page 5 at 80% in the other, switches A, B, Library, A, B, and checks each page and zoom with `showsPage` and `zoomOf`, per US1/AC1, US1/AC2, US2/AC1, FR-005, SC-001 (partial). The code relies on EmbedPDF per-document state; no test switches between two awake PDFs.",
+      "prerequisites": [],
+      "requirements": [],
+      "acceptance": "see spec.md and plan.md",
+      "expected_evidence": "verification output"
+    },
+    {
+      "id": "T021",
+      "description": "Add an end-to-end test in `tests/library-e2e.test.ts` that opens a PDF from the library row, then shows a second by its tab, and checks that the selected tab, the shown PDF and its page agree after each step, per US2/AC2, SC-002 (missing).",
+      "prerequisites": [],
+      "requirements": [],
+      "acceptance": "see spec.md and plan.md",
+      "expected_evidence": "verification output"
+    },
+    {
+      "id": "T022",
+      "description": "Pass `onPage` from `src/web/tabs.tsx` to `Reader` and write the shown reader's address and page into the library window with `history.replaceState`, restoring the library route when the Library tab is shown, with a test in `tests/library-e2e.test.ts`, per FR-006 (partial).",
+      "prerequisites": [],
+      "requirements": [],
+      "acceptance": "see spec.md and plan.md",
+      "expected_evidence": "verification output"
+    },
+    {
+      "id": "T024",
+      "description": "Add `zoom` to `ReadingSchema` and `ReadingRequestSchema` in `src/contract/library.ts:138-156`, store it in `server/src/library.rs` `reading`, send it from `src/web/reader/documentStorage.ts:266-282`, and open at it in `src/web/reader/viewer.ts:59`, with an API test in `tests/library-api.test.ts` and a reload test in `tests/library-e2e.test.ts`, per FR-008, FR-009, US3/AC3 and the Key Entity Reading Record \"page, zoom\" (partial).",
+      "prerequisites": [],
+      "requirements": [],
+      "acceptance": "see spec.md and plan.md",
+      "expected_evidence": "verification output"
+    },
+    {
+      "id": "T025",
+      "description": "Record the library window's open tab keys, their order and the shown tab, and reopen them after a window reload in `src/web/tabs.tsx` and `src/web/reader/documents.ts`, with a reload test in `tests/library-e2e.test.ts`, per FR-009 and US3/AC3 (missing). A reload of the library window now shows no reader tabs.",
+      "prerequisites": [],
+      "requirements": [],
+      "acceptance": "see spec.md and plan.md",
+      "expected_evidence": "verification output"
+    },
+    {
+      "id": "T027",
+      "description": "Send a page or zoom change that waits for its 1 s pause when the window leaves (`pagehide`), in `src/web/reader/documentStorage.ts` and `src/web/reader/documents.ts`, with a test in `tests/library-e2e.test.ts`, per FR-008 and FR-009 (missing). A page change made under 1 s before a reload or a navigation is lost: the library shows the old page, and the next open starts there.",
+      "prerequisites": [],
+      "requirements": [],
+      "acceptance": "see spec.md and plan.md",
+      "expected_evidence": "verification output"
+    },
+    {
+      "id": "T026",
+      "description": "Time each switch in the T019 test from the tab selection to `showsPage` and fail above 2 s, writing the times to the test log, per SC-005 (missing).",
+      "prerequisites": [],
+      "requirements": [],
+      "acceptance": "see spec.md and plan.md",
+      "expected_evidence": "verification output"
+    },
+    {
+      "id": "T028",
+      "description": "Reproduce MPR-066-LOAD-IDENTITY-01 in `tests/library-e2e.test.ts` with two regressions, per issue #66",
+      "prerequisites": [],
+      "requirements": [],
+      "acceptance": "see spec.md and plan.md",
+      "expected_evidence": "verification output"
+    },
+    {
+      "id": "T029",
+      "description": "Model the tab machine in `ReaderTabs.tla` with its configurations, and add `just check-reader-tabs` to `justfile`, `test-ci`, `README.md` and `specs/000-feedback-loop/spec.md`, per plan.md \"Give each reader tab one record and one owner\"",
+      "prerequisites": [],
+      "requirements": [],
+      "acceptance": "see spec.md and plan.md",
+      "expected_evidence": "verification output"
+    },
+    {
+      "id": "T030",
+      "description": "Replace the maps `held`, `titles`, `bookmarks`, `recent`, `laidOut` and `parked` by one ordered list of tab records in `src/web/reader/`, with the stale-opening repair, and add the scenarios of the plan's acceptance to `tests/library-e2e.test.ts`, per issue #66 (depends on T028, T029)",
+      "prerequisites": [],
+      "requirements": [],
+      "acceptance": "see spec.md and plan.md",
+      "expected_evidence": "verification output"
+    },
+    {
+      "id": "T031",
+      "description": "Clear the findings that the reader-tab change adds to CI's complexity and Semgrep checks (`leave` over the complexity bound, three `?? null` defaults, one `console.error` in `closeDocument`) in `src/web/reader/` and `tests/library-e2e.test.ts`, with no change of behaviour except that a failed close is an unhandled rejection (depends on T030)",
+      "prerequisites": [],
+      "requirements": [],
+      "acceptance": "see spec.md and plan.md",
+      "expected_evidence": "verification output"
+    }
+  ]
+}

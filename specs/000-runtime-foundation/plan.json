@@ -1,0 +1,364 @@
+{
+  "schema_version": "speckit.plan.v1",
+  "feature": "000-runtime-foundation",
+  "title": "Tasks: Math PDF Reader Runtime Foundation",
+  "issue": null,
+  "workflow": "owner-sdd",
+  "requirements": [],
+  "milestones": [
+    {
+      "id": "v1.0",
+      "title": "Tasks: Math PDF Reader Runtime Foundation",
+      "deliverable": "Tasks: Math PDF Reader Runtime Foundation",
+      "inspect": "see plan.md",
+      "acceptance_cmd": "just test",
+      "budget_hours": 19
+    }
+  ],
+  "units": [
+    {
+      "id": "U01",
+      "milestone_id": "v1.0",
+      "paths": [],
+      "budget_hours": 1,
+      "agent_class": "standard",
+      "task_ids": [
+        "T001"
+      ]
+    },
+    {
+      "id": "U02",
+      "milestone_id": "v1.0",
+      "paths": [],
+      "budget_hours": 1,
+      "agent_class": "standard",
+      "task_ids": [
+        "T002"
+      ]
+    },
+    {
+      "id": "U03",
+      "milestone_id": "v1.0",
+      "paths": [],
+      "budget_hours": 1,
+      "agent_class": "standard",
+      "task_ids": [
+        "T003"
+      ]
+    },
+    {
+      "id": "U04",
+      "milestone_id": "v1.0",
+      "paths": [],
+      "budget_hours": 1,
+      "agent_class": "standard",
+      "task_ids": [
+        "T004"
+      ]
+    },
+    {
+      "id": "U05",
+      "milestone_id": "v1.0",
+      "paths": [],
+      "budget_hours": 1,
+      "agent_class": "standard",
+      "task_ids": [
+        "T005"
+      ]
+    },
+    {
+      "id": "U06",
+      "milestone_id": "v1.0",
+      "paths": [],
+      "budget_hours": 1,
+      "agent_class": "standard",
+      "task_ids": [
+        "T006"
+      ]
+    },
+    {
+      "id": "U07",
+      "milestone_id": "v1.0",
+      "paths": [],
+      "budget_hours": 1,
+      "agent_class": "standard",
+      "task_ids": [
+        "T007"
+      ]
+    },
+    {
+      "id": "U08",
+      "milestone_id": "v1.0",
+      "paths": [],
+      "budget_hours": 1,
+      "agent_class": "standard",
+      "task_ids": [
+        "T008"
+      ]
+    },
+    {
+      "id": "U09",
+      "milestone_id": "v1.0",
+      "paths": [],
+      "budget_hours": 1,
+      "agent_class": "standard",
+      "task_ids": [
+        "T009"
+      ]
+    },
+    {
+      "id": "U10",
+      "milestone_id": "v1.0",
+      "paths": [],
+      "budget_hours": 1,
+      "agent_class": "standard",
+      "task_ids": [
+        "T010"
+      ]
+    },
+    {
+      "id": "U11",
+      "milestone_id": "v1.0",
+      "paths": [],
+      "budget_hours": 1,
+      "agent_class": "standard",
+      "task_ids": [
+        "T011"
+      ]
+    },
+    {
+      "id": "U12",
+      "milestone_id": "v1.0",
+      "paths": [],
+      "budget_hours": 1,
+      "agent_class": "standard",
+      "task_ids": [
+        "T012"
+      ]
+    },
+    {
+      "id": "U13",
+      "milestone_id": "v1.0",
+      "paths": [],
+      "budget_hours": 1,
+      "agent_class": "standard",
+      "task_ids": [
+        "T013"
+      ]
+    },
+    {
+      "id": "U14",
+      "milestone_id": "v1.0",
+      "paths": [],
+      "budget_hours": 1,
+      "agent_class": "standard",
+      "task_ids": [
+        "T014"
+      ]
+    },
+    {
+      "id": "U15",
+      "milestone_id": "v1.0",
+      "paths": [],
+      "budget_hours": 1,
+      "agent_class": "standard",
+      "task_ids": [
+        "T015"
+      ]
+    },
+    {
+      "id": "U16",
+      "milestone_id": "v1.0",
+      "paths": [],
+      "budget_hours": 1,
+      "agent_class": "standard",
+      "task_ids": [
+        "T016"
+      ]
+    },
+    {
+      "id": "U17",
+      "milestone_id": "v1.0",
+      "paths": [],
+      "budget_hours": 1,
+      "agent_class": "standard",
+      "task_ids": [
+        "T017"
+      ]
+    },
+    {
+      "id": "U18",
+      "milestone_id": "v1.0",
+      "paths": [],
+      "budget_hours": 1,
+      "agent_class": "standard",
+      "task_ids": [
+        "T018"
+      ]
+    },
+    {
+      "id": "U19",
+      "milestone_id": "v1.0",
+      "paths": [],
+      "budget_hours": 1,
+      "agent_class": "standard",
+      "task_ids": [
+        "T019"
+      ]
+    }
+  ],
+  "tasks": [
+    {
+      "id": "T001",
+      "description": "Drive the release app through its own window on headless Weston under",
+      "prerequisites": [],
+      "requirements": [],
+      "acceptance": "see spec.md and plan.md",
+      "expected_evidence": "verification output"
+    },
+    {
+      "id": "T002",
+      "description": "Bind the bucket's port in the app's own process before the window loads, in",
+      "prerequisites": [],
+      "requirements": [],
+      "acceptance": "see spec.md and plan.md",
+      "expected_evidence": "verification output"
+    },
+    {
+      "id": "T003",
+      "description": "Derive the PDF and reader addresses from the key alone and route them in",
+      "prerequisites": [],
+      "requirements": [],
+      "acceptance": "see spec.md and plan.md",
+      "expected_evidence": "verification output"
+    },
+    {
+      "id": "T004",
+      "description": "[US1] Open the window on the app's own page, then go to the bucket origin's",
+      "prerequisites": [],
+      "requirements": [],
+      "acceptance": "see spec.md and plan.md",
+      "expected_evidence": "verification output"
+    },
+    {
+      "id": "T005",
+      "description": "[US1] Open a captured PDF's reader in a tab of the window from the",
+      "prerequisites": [],
+      "requirements": [],
+      "acceptance": "see spec.md and plan.md",
+      "expected_evidence": "verification output"
+    },
+    {
+      "id": "T006",
+      "description": "[US1] Open a stored PDF from the library table in a reader tab, in",
+      "prerequisites": [],
+      "requirements": [],
+      "acceptance": "see spec.md and plan.md",
+      "expected_evidence": "verification output"
+    },
+    {
+      "id": "T007",
+      "description": "[US1] Serve every stored PDF's bytes at `/pdf/<key>.pdf` and its reader page",
+      "prerequisites": [],
+      "requirements": [],
+      "acceptance": "see spec.md and plan.md",
+      "expected_evidence": "verification output"
+    },
+    {
+      "id": "T008",
+      "description": "[US1] Show the same paper, at its recorded page, when `/read/<key>` is",
+      "prerequisites": [],
+      "requirements": [],
+      "acceptance": "see spec.md and plan.md",
+      "expected_evidence": "verification output"
+    },
+    {
+      "id": "T009",
+      "description": "[US1] Keep the local reader and PDF addresses apart from the original PDF",
+      "prerequisites": [],
+      "requirements": [],
+      "acceptance": "see spec.md and plan.md",
+      "expected_evidence": "verification output"
+    },
+    {
+      "id": "T010",
+      "description": "[US1] Load the capture's `reader_url` in the desktop window, reload it, and",
+      "prerequisites": [],
+      "requirements": [],
+      "acceptance": "see spec.md and plan.md",
+      "expected_evidence": "verification output"
+    },
+    {
+      "id": "T011",
+      "description": "[US2] Stop the launch when the rebuild fails: message on stderr, critical",
+      "prerequisites": [],
+      "requirements": [],
+      "acceptance": "see spec.md and plan.md",
+      "expected_evidence": "verification output"
+    },
+    {
+      "id": "T012",
+      "description": "[US2] Rebuild before start when the stamp differs from",
+      "prerequisites": [],
+      "requirements": [],
+      "acceptance": "see spec.md and plan.md",
+      "expected_evidence": "verification output"
+    },
+    {
+      "id": "T013",
+      "description": "[US2] Show \"Math PDF Reader is not serving\" and the report on the window's own",
+      "prerequisites": [],
+      "requirements": [],
+      "acceptance": "see spec.md and plan.md",
+      "expected_evidence": "verification output"
+    },
+    {
+      "id": "T014",
+      "description": "[US2] Name, in each `StartFailure` report, the cause and a remedy that",
+      "prerequisites": [],
+      "requirements": [],
+      "acceptance": "see spec.md and plan.md",
+      "expected_evidence": "verification output"
+    },
+    {
+      "id": "T015",
+      "description": "After T016-T019, run `just provision` and do the installed checks in",
+      "prerequisites": [],
+      "requirements": [],
+      "acceptance": "see spec.md and plan.md",
+      "expected_evidence": "verification output"
+    },
+    {
+      "id": "T016",
+      "description": "[US2] Run `scripts/launch` itself with a scratch `HOME` and",
+      "prerequisites": [],
+      "requirements": [],
+      "acceptance": "see spec.md and plan.md",
+      "expected_evidence": "verification output"
+    },
+    {
+      "id": "T017",
+      "description": "[US2] Add start-failure cases to `tests/desktop_workflow.py`, in the",
+      "prerequisites": [],
+      "requirements": [],
+      "acceptance": "see spec.md and plan.md",
+      "expected_evidence": "verification output"
+    },
+    {
+      "id": "T018",
+      "description": "[US2] Change the `NoWebBundle` report in `desktop/src-tauri/src/lib.rs:102-106`",
+      "prerequisites": [],
+      "requirements": [],
+      "acceptance": "see spec.md and plan.md",
+      "expected_evidence": "verification output"
+    },
+    {
+      "id": "T019",
+      "description": "[US1] Make `capture` in `tests/desktop_workflow.py` return the capture",
+      "prerequisites": [],
+      "requirements": [],
+      "acceptance": "see spec.md and plan.md",
+      "expected_evidence": "verification output"
+    }
+  ]
+}
