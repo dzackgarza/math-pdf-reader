@@ -2,9 +2,12 @@ import { expect, test } from "bun:test";
 import { existsSync, mkdtempSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { AiSessionSchema } from "../src/contract/ai";
 import { CaptureResponseSchema } from "../src/contract/capture";
 import { CONFIG_PATH, loadAppConfig } from "../src/contract/config";
 import { LibraryPayloadSchema } from "../src/contract/library";
+import { storedBucket } from "./assistant-bucket";
+import { freePort } from "./assistant-turn";
 import { closedPortUrl, EXTRACTIONS_MANIFEST, serveBucket } from "./bucket";
 import {
   api,
@@ -31,6 +34,39 @@ import {
 import { recordMetadata } from "./store";
 
 libraryWindow();
+
+test("opening the assistant loads the PDF chat without a server sign-in", async () => {
+  const home = mkdtempSync(join(tmpdir(), "pdf-bucket-pairing-"));
+  const binary = loadAppConfig(CONFIG_PATH).ai.binary;
+  const app = await storedBucket(binary, undefined, freePort(), EXTRACTIONS_MANIFEST, {
+    HOME: home,
+    XDG_CONFIG_HOME: join(home, ".config"),
+    XDG_DATA_HOME: join(home, ".local/share"),
+  });
+  try {
+    const key = "long-notes";
+    const opened = await app.request("/api/ai/session", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ key }),
+    });
+    const chat = new URL(AiSessionSchema.parse(await opened.json()).sessionUrl);
+    const messages = `${chat.origin}/api/session/${chat.pathname.split("/").at(-1)}/message`;
+    await page.goto(app.origin);
+    await page.waitForSelector(row(key));
+    await page.click(row(key), { count: 2 });
+    await shownReader(key);
+    const [loaded] = await Promise.all([
+      page.waitForResponse((response) => response.url().split("?")[0] === messages, {
+        timeout: 15_000,
+      }),
+      page.click('button[aria-label="Open the assistant"]'),
+    ]);
+    expect(loaded.status()).toBe(200);
+  } finally {
+    await app.stop();
+  }
+});
 
 test("arXiv replacement keeps the current PDF on failure and shows the new PDF on success", async () => {
   let downloadFails = true;

@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 const systemTmp = tmpdir();
-const run = mkdtempSync(join(systemTmp, `pdf-bucket-test-run-${process.pid}-`));
+const run = mkdtempSync(join(systemTmp, `pb-${process.pid}-`));
 process.env.TMPDIR = run;
 export const SCREENSHOT_ROOT = systemTmp;
 export const SCRATCH_DATA_HOME = mkdtempSync(join(run, "data-"));
