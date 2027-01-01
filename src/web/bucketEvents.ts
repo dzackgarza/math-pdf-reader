@@ -1,13 +1,4 @@
-// The bucket's event stream (`GET /api/events`, server/src/events.rs), one per window, shared by
-// every listener: each stream holds an HTTP/1.1 connection open, and a browser keeps at most six
-// to one origin, so a second stream per window leaves too few connections for the PDFs and API calls.
-// A state event (`index-export`, `zotero`) comes once per connection and then at each change, so
-// a listener that joins the shared stream later is handed the latest one first, as RxJS's
-// BehaviorSubject hands its current value to a new subscriber.
-// A page the browser keeps in its back/forward cache would keep its stream's connection, and a
-// few such pages take all six: the stream closes when the page is hidden and opens again when a
-// cached page is shown, as https://web.dev/articles/bfcache advises for open connections.
-const STATE_EVENTS = ["index-export", "zotero"];
+const STATE_EVENTS = ["index-export", "zotero", "extraction"];
 
 type Listener = (event: MessageEvent<string>) => void;
 
@@ -41,7 +32,6 @@ window.addEventListener("pageshow", (event) => {
   }
 });
 
-// Calls LISTENER with every event of TYPE, a state event's latest one first; the answer stops it.
 export function onBucketEvent(type: string, listener: Listener): () => void {
   const set = listeners.get(type) ?? new Set();
   listeners.set(type, set);

@@ -641,25 +641,30 @@ export function sendToZotero(
 }
 
 export type ExtractionAttempt =
-  | { kind: "running"; pluginId: string }
+  | { kind: "running" }
   | { kind: "finished"; outcome: ExtractionOutcome }
-  | { kind: "error"; message: string };
+  | { kind: "error"; message: string; pluginId: string | null };
 
 export function extractWith(
   context: ActionContext,
   key: string,
-  pluginId: string,
-  onAttempt: (attempt: ExtractionAttempt) => void,
+  pluginId: string | null,
+  onAttempt: (attempt: ExtractionAttempt | null) => void,
 ): void {
-  onAttempt({ kind: "running", pluginId });
+  onAttempt({ kind: "running" });
   runExtraction(key, pluginId).then(
-    (outcome) => {
+    () => {
       context.api.refresh();
-      onAttempt({ kind: "finished", outcome });
+      onAttempt(null);
     },
     (error: Error) => {
-      console.error(`Extract ${key} with ${pluginId}: ${error.message}`);
-      onAttempt({ kind: "error", message: error.message });
+      if (error instanceof BucketRequestError && error.status === 409) {
+        onAttempt(null);
+        context.api.refresh();
+        return;
+      }
+      console.error(`Extract ${key} with ${pluginId ?? "configured providers"}: ${error.message}`);
+      onAttempt({ kind: "error", message: error.message, pluginId });
     },
   );
 }

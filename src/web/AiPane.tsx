@@ -1,6 +1,5 @@
 import {
   AlertTriangle,
-  FileText,
   LoaderCircle,
   MessageSquare,
   PanelRightClose,
@@ -9,7 +8,7 @@ import {
 import { useCallback, useEffect, useRef, useState } from "react";
 import { z } from "zod";
 import { AiSessionRequestSchema, AiSessionSchema } from "../contract/ai";
-import ExtractionRunner from "./components/ExtractionRunner";
+import ExtractionRunner, { extractionStatus } from "./components/ExtractionRunner";
 import type { ReaderExtraction } from "./readerTabs";
 import { request } from "./useLibraryApi";
 
@@ -108,35 +107,7 @@ function Chat({ itemKey }: { itemKey: string }) {
     );
   }
   return (
-    <iframe
-      title="Assistant"
-      src={session.address}
-      className="h-full w-full border-0 bg-panel"
-    />
-  );
-}
-
-function ExtractionStrip({ extraction }: { extraction: NonNullable<PaneProps["extraction"]> }) {
-  const { state, attempt } = extraction;
-  const running = attempt?.kind === "running";
-  return (
-    <section aria-label="Extraction" className="shrink-0 space-y-2 border-b border-line px-3 py-2">
-      <p className="flex items-center gap-2 text-xs text-muted">
-        {running ? (
-          <LoaderCircle aria-hidden className="h-3.5 w-3.5 animate-spin text-accent" />
-        ) : (
-          <FileText aria-hidden className="h-3.5 w-3.5" />
-        )}
-        {running
-          ? "Extracting… the assistant continues to read the raw PDF"
-          : state.status === "extracted"
-            ? "Extracted: the assistant reads the extraction"
-            : state.status === "unlabelled"
-              ? `Unlabelled extraction (${state.reason}): the assistant reads it, but its source kind is unknown; re-run the extraction`
-              : "No extraction: the assistant reads the raw PDF"}
-      </p>
-      <ExtractionRunner {...extraction} />
-    </section>
+    <iframe title="Assistant" src={session.address} className="h-full w-full border-0 bg-panel" />
   );
 }
 
@@ -144,6 +115,8 @@ export function AiPane({ itemKey, pane, onChange, extraction }: PaneProps) {
   const [dragging, setDragging] = useState(false);
   const start = useRef({ x: 0, width: 0 });
 
+  const status = extraction && extractionStatus(extraction.item, extraction.attempt);
+  const showActivity = status === "running" || status === "failed" || status === "unlabelled";
   if (pane.collapsed) {
     return (
       <aside className="flex w-9 shrink-0 flex-col items-center border-l border-line bg-panel pt-2">
@@ -156,27 +129,22 @@ export function AiPane({ itemKey, pane, onChange, extraction }: PaneProps) {
         >
           <MessageSquare aria-hidden className="h-4 w-4" />
         </button>
-        {extraction !== null && (
+        {showActivity && (
           <span
             role="status"
             title={
-              extraction.attempt?.kind === "running"
+              status === "running"
                 ? "Extracting"
-                : extraction.state.status === "extracted"
-                  ? "Extracted"
-                  : extraction.state.status === "unlabelled"
-                    ? "Unlabelled extraction"
-                    : "No extraction"
+                : status === "failed"
+                  ? "Extraction failed"
+                  : "Unlabelled extraction"
             }
             className="mt-2 flex h-6 w-6 items-center justify-center text-muted"
           >
-            {extraction.attempt?.kind === "running" ? (
-              <LoaderCircle aria-hidden className="h-4 w-4 animate-spin text-accent" />
+            {status === "running" ? (
+              <LoaderCircle aria-hidden className="h-4 w-4 animate-spin" />
             ) : (
-              <FileText
-                aria-hidden
-                className={`h-4 w-4 ${extraction.state.status === "extracted" ? "text-filed" : extraction.state.status === "unlabelled" ? "text-warning" : "text-faint"}`}
-              />
+              <AlertTriangle aria-hidden className="h-4 w-4 text-warning" />
             )}
           </span>
         )}
@@ -221,7 +189,14 @@ export function AiPane({ itemKey, pane, onChange, extraction }: PaneProps) {
           <PanelRightClose aria-hidden className="h-4 w-4" />
         </button>
       </header>
-      {extraction !== null && <ExtractionStrip extraction={extraction} />}
+      {extraction && showActivity && (
+        <section
+          aria-label="Extraction"
+          className="max-h-[45%] shrink-0 overflow-y-auto border-b border-line px-3 py-2"
+        >
+          <ExtractionRunner key={itemKey} {...extraction} />
+        </section>
+      )}
       <div className={`min-h-0 flex-1 ${dragging ? "pointer-events-none" : ""}`}>
         <Chat key={itemKey} itemKey={itemKey} />
       </div>

@@ -1,6 +1,6 @@
-import { AlertTriangle, CheckCircle2, LoaderCircle, Play } from "lucide-react";
+import { AlertTriangle, LoaderCircle, Play, RotateCcw } from "lucide-react";
 import prettyBytes from "pretty-bytes";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { type ExtractionPlugin, type PdfLimit, pluginAcceptsUrl } from "../../contract/extraction";
 import type { BucketItem } from "../../contract/library";
 import type { ExtractionAttempt } from "../libraryActions";
@@ -10,7 +10,7 @@ export type ItemExtractionActions = {
   item: BucketItem;
   plugins: PluginsState;
   attempt: ExtractionAttempt | undefined;
-  onRun: (pluginId: string) => void;
+  onRun: (pluginId: string | null) => void;
 };
 
 function pluginName(plugins: ExtractionPlugin[], id: string): string {
@@ -37,14 +37,7 @@ function Outcome({
   attempt: ExtractionAttempt;
   plugins: ExtractionPlugin[];
 }) {
-  if (attempt.kind === "running") {
-    return (
-      <p role="status" className="flex items-center gap-2 text-sm text-muted">
-        <LoaderCircle aria-hidden className="h-4 w-4 animate-spin text-accent" />
-        {pluginName(plugins, attempt.pluginId)}
-      </p>
-    );
-  }
+  if (attempt.kind === "running") return null;
   if (attempt.kind === "error") {
     return (
       <p role="alert" className="rounded-lg bg-danger-soft px-3 py-2 text-sm text-danger">
@@ -54,15 +47,7 @@ function Outcome({
   }
   const { outcome } = attempt;
   const name = pluginName(plugins, outcome.plugin_id);
-  if (outcome.status === "succeeded") {
-    const files = outcome.artifacts.length + 1;
-    return (
-      <p className="flex items-center gap-2 rounded-lg bg-filed-soft px-3 py-2 text-sm text-filed">
-        <CheckCircle2 aria-hidden className="h-4 w-4 shrink-0" />
-        {name} wrote {files} {files === 1 ? "file" : "files"}
-      </p>
-    );
-  }
+  if (outcome.status === "succeeded") return null;
   if (outcome.status === "rejected") {
     return (
       <div role="alert" className="rounded-lg bg-warning-soft px-3 py-2 text-sm text-warning">
@@ -103,17 +88,14 @@ function Outcome({
 function RunControls({
   item,
   plugins,
-  attempt,
   onRun,
 }: {
   item: BucketItem;
   plugins: ExtractionPlugin[];
-  attempt: ExtractionAttempt | undefined;
   onRun: (pluginId: string) => void;
 }) {
   const available = plugins.filter((plugin) => pluginAcceptsUrl(plugin, item.provenance.pdf_url));
   const [chosen, setChosen] = useState(available.length > 0 ? available[0].id : "");
-  const running = attempt?.kind === "running" ? attempt : undefined;
   const selected = available.some((plugin) => plugin.id === chosen)
     ? chosen
     : (available[0]?.id ?? "");
@@ -125,7 +107,6 @@ function RunControls({
       <select
         aria-label="Extraction plugin"
         value={selected}
-        disabled={running !== undefined}
         onChange={(event) => setChosen(event.target.value)}
         title={plugins.find((plugin) => plugin.id === chosen)?.accepted_inputs[0]?.label}
         className="min-w-0 flex-1 rounded-md border border-line bg-panel px-2 py-1.5 text-sm"
@@ -140,49 +121,111 @@ function RunControls({
         type="button"
         aria-label="Run extraction"
         title="Run extraction"
-        disabled={running !== undefined || selected === ""}
+        disabled={selected === ""}
         onClick={() => onRun(selected)}
         className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-line hover:bg-surface disabled:opacity-60"
       >
-        {running === undefined ? (
-          <Play className="h-3.5 w-3.5" />
-        ) : (
-          <LoaderCircle aria-hidden className="h-3.5 w-3.5 animate-spin text-accent" />
-        )}
+        <Play aria-hidden className="h-3.5 w-3.5" />
       </button>
     </div>
   );
 }
 
-export default function ExtractionRunner({ item, plugins, attempt, onRun }: ItemExtractionActions) {
-  if (plugins.status === "loading") {
-    return <p className="text-sm text-muted">Loading extraction plugins…</p>;
+export function extractionStatus(item: BucketItem, attempt: ExtractionAttempt | undefined) {
+  if (attempt?.kind === "running") return "running";
+  if (attempt?.kind === "error" || attempt?.kind === "finished" || item.enrichmentFailure) {
+    return "failed";
   }
-  if (plugins.status === "failed") {
+  return item.extraction.status;
+}
+
+export default function ExtractionRunner({
+  item,
+  plugins,
+  attempt,
+  onRun,
+  children,
+}: ItemExtractionActions & { children?: ReactNode }) {
+  const status = extractionStatus(item, attempt);
+  if (status === "running") {
     return (
-      <p role="alert" className="text-sm text-danger">
-        Extraction plugins could not be listed: {plugins.message}
-      </p>
+      <div className="space-y-2">
+        <p role="status" className="flex items-center gap-2 text-sm text-muted">
+          <LoaderCircle aria-hidden className="h-3.5 w-3.5 animate-spin" />
+          Extracting…
+        </p>
+        {children}
+      </div>
     );
   }
+
+  const failed = status === "failed";
+  const unlabelled = item.extraction.status === "unlabelled";
+  const retry =
+    attempt?.kind === "finished"
+      ? attempt.outcome.plugin_id
+      : attempt?.kind === "error"
+        ? attempt.pluginId
+        : null;
   return (
-    <div className="w-full space-y-2">
-      {item.enrichmentFailure && (
-        <p role="alert" className="text-sm text-danger">
-          {item.enrichmentFailure}
-        </p>
+    <div className="w-full min-w-0 space-y-1 text-sm">
+      {(failed || unlabelled) && (
+        <div className="flex flex-wrap items-center gap-2">
+          <span role="status" className="inline-flex items-center gap-1.5 text-warning">
+            <AlertTriangle aria-hidden className="h-3.5 w-3.5" />
+            {failed ? "Extraction failed" : "Unlabelled extraction"}
+          </span>
+          {failed && (
+            <button
+              type="button"
+              aria-label="Retry extraction"
+              onClick={() => onRun(retry)}
+              className="ml-auto inline-flex items-center gap-1 rounded px-1.5 py-1 font-medium text-accent hover:bg-surface"
+            >
+              <RotateCcw aria-hidden className="h-3.5 w-3.5" />
+              Retry
+            </button>
+          )}
+        </div>
       )}
-      {item.extraction.status === "unlabelled" && (
-        <p
-          role="alert"
-          className="flex items-center gap-2 rounded-lg bg-warning-soft px-3 py-2 text-sm text-warning"
+      <details key={item.id} className="space-y-2">
+        <summary
+          aria-label="Extraction options"
+          className="cursor-pointer text-muted hover:text-ink"
         >
-          <AlertTriangle aria-hidden className="h-4 w-4 shrink-0" />
-          This extraction has no source label ({item.extraction.reason}). Run the extraction again.
-        </p>
-      )}
-      <RunControls item={item} plugins={plugins.plugins} attempt={attempt} onRun={onRun} />
-      {attempt !== undefined && <Outcome attempt={attempt} plugins={plugins.plugins} />}
+          {failed || unlabelled
+            ? "Details and alternatives"
+            : status === "extracted"
+              ? "Files and options"
+              : "Extract text"}
+        </summary>
+        {children}
+        {attempt?.kind === "error" || attempt?.kind === "finished" ? (
+          <Outcome attempt={attempt} plugins={plugins.status === "ready" ? plugins.plugins : []} />
+        ) : item.enrichmentFailure ? (
+          <p
+            role="alert"
+            className="max-h-32 overflow-auto whitespace-pre-wrap break-words text-danger"
+          >
+            {item.enrichmentFailure}
+          </p>
+        ) : null}
+        {item.extraction.status === "unlabelled" && (
+          <p className="text-warning">
+            Missing source label ({item.extraction.reason}). Run extraction again to identify the
+            source.
+          </p>
+        )}
+        {plugins.status === "ready" ? (
+          <RunControls item={item} plugins={plugins.plugins} onRun={onRun} />
+        ) : plugins.status === "failed" ? (
+          <p role="alert" className="text-danger">
+            Could not list providers. {plugins.message}
+          </p>
+        ) : (
+          <p className="text-muted">Loading providers…</p>
+        )}
+      </details>
     </div>
   );
 }

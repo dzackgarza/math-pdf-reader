@@ -872,23 +872,24 @@ def extract(out: Path) -> None:
             page.goto(origin)
             details = page.get_by_role("complementary", name="Item details")
             plugin = details.get_by_label("Extraction plugin")
+            options = details.get_by_label("Extraction options")
 
             page.get_by_role("row").filter(
                 has_text="Lattices and Quadratic Forms"
             ).click()
+            options.click()
             details.get_by_role("button", name="Run extraction").wait_for()
             shoot(page, out, "extract-idle")
 
             held: list[Route] = []
             page.route("**/api/items/*/extractions/*", lambda route: held.append(route))
             details.get_by_role("button", name="Run extraction").click()
-            details.get_by_role(
-                "button", name="Run extraction", disabled=True
-            ).wait_for()
+            details.get_by_text("Extracting…").wait_for()
             shoot(page, out, "extract-running")
             for route in held:
                 route.continue_()
             page.unroute("**/api/items/*/extractions/*")
+            options.click()
             details.get_by_text("artifacts/source.pdf").or_(
                 details.get_by_text("source.pdf")
             ).first.wait_for()
@@ -897,13 +898,18 @@ def extract(out: Path) -> None:
             page.get_by_role("row").filter(
                 has_text="Ten Lectures on Integral Lattices"
             ).click()
+            options.click()
             plugin.select_option("fail")
             details.get_by_role("button", name="Run extraction").click()
+            details.get_by_text("Extraction failed").wait_for()
+            options.click()
             details.get_by_role("alert").wait_for()
             shoot(page, out, "extract-failed")
 
             plugin.select_option("markdown")
             details.get_by_role("button", name="Run extraction").click()
+            details.get_by_text("did not run", exact=False).wait_for(state="attached")
+            options.click()
             details.get_by_role("alert").filter(has_text="did not run").wait_for()
             shoot(page, out, "extract-rejected")
             browser.close()

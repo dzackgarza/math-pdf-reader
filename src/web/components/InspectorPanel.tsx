@@ -559,10 +559,9 @@ function Details({
             <span className="font-mono text-xs break-all">{item.provenance.original_sha256}</span>
           </Row>
           <Row label="Extraction">
-            <div className="w-full space-y-2">
+            <ExtractionRunner {...extraction}>
               <ExtractionFiles extraction={item.extraction} />
-              <ExtractionRunner {...extraction} />
-            </div>
+            </ExtractionRunner>
           </Row>
         </dl>
       )}

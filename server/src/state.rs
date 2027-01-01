@@ -93,6 +93,7 @@ impl AppState {
         {
             let publishing = self.records.publishing().await?;
             self.store.remove(&publishing, key).await?;
+            self.events.forget_extraction(key);
         }
         self.ai.forget(key).await
     }

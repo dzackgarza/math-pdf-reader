@@ -1,12 +1,9 @@
 import { createContext, type ReactNode, useContext } from "react";
-import type { BucketItem, Extraction } from "../contract/library";
 import type { ItemExtractionActions } from "./components/ExtractionRunner";
 
 export type ItemMenu = (key: string, tabEntries: ReactNode) => ReactNode | null;
 
-export type ReaderExtraction = (
-  key: string,
-) => (ItemExtractionActions & { item: BucketItem; state: Extraction }) | null;
+export type ReaderExtraction = (key: string) => ItemExtractionActions | null;
 
 export type ReaderTabsApi = {
   openReader: (key: string, title: string) => void;

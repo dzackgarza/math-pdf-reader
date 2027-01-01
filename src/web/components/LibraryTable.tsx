@@ -15,6 +15,8 @@ import { type CSSProperties, type ReactNode, useState } from "react";
 import type { BucketItem } from "../../contract/library";
 import { type ColumnKey, columnKey } from "../columnModel";
 import { authorList, readingText, shortDate, sourceCheckText, sourceDomain } from "../format";
+import type { ExtractionAttempt } from "../libraryActions";
+import { extractionStatus } from "./ExtractionRunner";
 import { availability } from "../librarySelectors";
 import { orderedLeafColumns, reorderColumn, resetColumnLayout } from "../useLibraryTable";
 import { CollectionChip, TagChip } from "./Chips";
@@ -22,7 +24,7 @@ import { CollectionChip, TagChip } from "./Chips";
 type LibraryTableProps = {
   table: Table<BucketItem>;
   collectionNames: Map<string, string>;
-  extracting: ReadonlySet<string>;
+  attempts: ReadonlyMap<string, ExtractionAttempt>;
   selectedItemId: string | null;
   onSelectItem: (id: string) => void;
   onOpenItem: (id: string) => void;
@@ -72,8 +74,15 @@ function StatusBadge({ item }: { item: BucketItem }) {
   );
 }
 
-function ExtractionBadge({ item, extracting }: { item: BucketItem; extracting: boolean }) {
-  if (extracting) {
+function ExtractionBadge({
+  item,
+  attempt,
+}: {
+  item: BucketItem;
+  attempt: ExtractionAttempt | undefined;
+}) {
+  const status = extractionStatus(item, attempt);
+  if (status === "running") {
     return (
       <span role="status" className="inline-flex items-center gap-1.5 text-xs text-muted">
         <LoaderCircle aria-hidden className="h-3.5 w-3.5 animate-spin text-accent" />
@@ -81,9 +90,17 @@ function ExtractionBadge({ item, extracting }: { item: BucketItem; extracting: b
       </span>
     );
   }
-  if (item.extraction.status === "none") {
-    return <span className="text-faint">None</span>;
+  if (status === "failed") {
+    return (
+      <span
+        className="inline-flex items-center gap-1 text-xs text-warning"
+        title="Extraction failed"
+      >
+        <AlertTriangle aria-hidden className="h-3.5 w-3.5" /> Failed
+      </span>
+    );
   }
+  if (item.extraction.status === "none") return null;
   if (item.extraction.status === "unlabelled") {
     return (
       <span
@@ -104,7 +121,7 @@ function ExtractionBadge({ item, extracting }: { item: BucketItem; extracting: b
           ? `Extracted: ${item.extraction.markdown.name}, ${prettyBytes(item.extraction.markdown.sizeBytes)}`
           : "Downloaded arXiv source"
       }
-      className="inline-flex items-center gap-1.5 rounded-full bg-filed-soft px-2 py-0.5 text-xs font-medium text-filed"
+      className="inline-flex items-center gap-1 text-xs text-muted"
     >
       <FileText aria-hidden className="h-3 w-3" />
       Extracted
@@ -122,7 +139,11 @@ function Mono({ children }: { children: ReactNode }) {
 
 const CELL_RENDERERS: Record<
   ColumnKey,
-  (item: BucketItem, names: Map<string, string>, extracting: boolean) => ReactNode
+  (
+    item: BucketItem,
+    names: Map<string, string>,
+    attempt: ExtractionAttempt | undefined,
+  ) => ReactNode
 > = {
   title: (item) => (
     <span className="flex min-w-0 items-center gap-2.5">
@@ -143,7 +164,7 @@ const CELL_RENDERERS: Record<
     </span>
   ),
   status: (item) => <StatusBadge item={item} />,
-  extraction: (item, _names, extracting) => <ExtractionBadge item={item} extracting={extracting} />,
+  extraction: (item, _names, attempt) => <ExtractionBadge item={item} attempt={attempt} />,
   source: (item) => <Muted>{sourceDomain(item.provenance.pdf_url)}</Muted>,
   dateAdded: (item) => <Muted>{shortDate(item.dateAdded)}</Muted>,
   dateModified: (item) => <Muted>{shortDate(item.dateModified)}</Muted>,
@@ -170,16 +191,16 @@ const CELL_RENDERERS: Record<
 function renderCell(
   cell: Cell<BucketItem, unknown>,
   names: Map<string, string>,
-  extracting: ReadonlySet<string>,
+  attempts: ReadonlyMap<string, ExtractionAttempt>,
 ): ReactNode {
   const item = cell.row.original;
-  return CELL_RENDERERS[columnKey(cell.column.id)](item, names, extracting.has(item.id));
+  return CELL_RENDERERS[columnKey(cell.column.id)](item, names, attempts.get(item.id));
 }
 
 export default function LibraryTable({
   table,
   collectionNames,
-  extracting,
+  attempts,
   selectedItemId,
   onSelectItem,
   onOpenItem,
@@ -302,7 +323,7 @@ export default function LibraryTable({
                             style={widthStyle(cell.column.getSize())}
                             className="truncate px-4 py-2"
                           >
-                            {renderCell(cell, collectionNames, extracting)}
+                            {renderCell(cell, collectionNames, attempts)}
                           </td>
                         ))}
                       </tr>

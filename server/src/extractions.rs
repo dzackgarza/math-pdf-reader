@@ -378,13 +378,19 @@ fn log_shortfall(outcome: &ExtractionOutcome) {
 }
 
 async fn extract_with(state: &Shared, key: &str, plugin_id: &str) -> AppResult<ExtractionOutcome> {
-    let outcome = attempt(state, key, plugin_id).await?;
+    let indexed = state.require(key).await?;
+    let mut activity = state.events.extracting(&indexed.stored);
+    let outcome = attempt(state, &indexed, plugin_id).await?;
+    activity.finish(&outcome);
     log_shortfall(&outcome);
     Ok(outcome)
 }
 
-async fn attempt(state: &Shared, key: &str, plugin_id: &str) -> AppResult<ExtractionOutcome> {
-    let indexed = state.require(key).await?;
+async fn attempt(
+    state: &Shared,
+    indexed: &IndexedItem,
+    plugin_id: &str,
+) -> AppResult<ExtractionOutcome> {
     let manifest = manifest(state).await?;
     let Some(plugin) = manifest
         .plugins
@@ -397,7 +403,7 @@ async fn attempt(state: &Shared, key: &str, plugin_id: &str) -> AppResult<Extrac
             format!("no extraction plugin has id {plugin_id}"),
         ));
     };
-    let violations = violations(plugin, &indexed);
+    let violations = violations(plugin, indexed);
     if !violations.is_empty() {
         return Ok(ExtractionOutcome::Rejected {
             key: indexed.stored.key.clone(),
@@ -405,7 +411,7 @@ async fn attempt(state: &Shared, key: &str, plugin_id: &str) -> AppResult<Extrac
             violations,
         });
     }
-    run(state, plugin, &indexed).await
+    run(state, plugin, indexed).await
 }
 
 pub async fn extract_by_chain(state: &Shared, key: &str) -> AppResult<Vec<ExtractionOutcome>> {
@@ -450,11 +456,35 @@ pub async fn extract_by_chain(state: &Shared, key: &str) -> AppResult<Vec<Extrac
     Ok(outcomes)
 }
 
+fn already_running() -> AppError {
+    AppError::api(
+        StatusCode::CONFLICT,
+        ApiErrorErrorKind::InvalidRequest,
+        "Extraction is already running",
+    )
+}
+
+async fn retry_enrichment(
+    State(state): State<Shared>,
+    UrlPath(key): UrlPath<String>,
+) -> AppResult<StatusCode> {
+    let _guard = state
+        .extractions
+        .try_lock(key.clone())
+        .ok_or_else(already_running)?;
+    let indexed = state.require(&key).await?;
+    enrich_and_record(&state, &indexed.stored).await;
+    Ok(StatusCode::NO_CONTENT)
+}
+
 async fn extract(
     State(state): State<Shared>,
     UrlPath((key, plugin_id)): UrlPath<(String, String)>,
 ) -> AppResult<(StatusCode, Json<ExtractionOutcome>)> {
-    let _guard = state.extractions.async_lock(key.clone()).await;
+    let _guard = state
+        .extractions
+        .try_lock(key.clone())
+        .ok_or_else(already_running)?;
     let outcome = extract_with(&state, &key, &plugin_id).await?;
     let status = match outcome {
         ExtractionOutcome::Succeeded { .. } => StatusCode::OK,
@@ -527,7 +557,6 @@ async fn enrich(state: &Shared, item: &crate::contract::StoredItem) -> AppResult
 }
 
 async fn enrich_and_record(state: &Shared, item: &crate::contract::StoredItem) {
-    let _guard = state.extractions.async_lock(item.key.to_string()).await;
     let indexed = match state.require(&item.key).await {
         Ok(indexed) => indexed,
         Err(error) => {
@@ -546,6 +575,7 @@ async fn enrich_and_record(state: &Shared, item: &crate::contract::StoredItem) {
     {
         return;
     }
+    let _activity = state.events.extracting(item);
     if let Err(error) = enrich(state, item).await {
         eprintln!(
             "pdf-bucket: extraction of {}: {:?}",
@@ -570,6 +600,7 @@ pub fn start_enrichment(state: &Shared, item: &crate::contract::StoredItem) {
     let state = state.clone();
     let item = item.clone();
     tokio::spawn(async move {
+        let _guard = state.extractions.async_lock(item.key.to_string()).await;
         enrich_and_record(&state, &item).await;
     });
 }
@@ -577,5 +608,6 @@ pub fn start_enrichment(state: &Shared, item: &crate::contract::StoredItem) {
 pub fn routes() -> Router<Shared> {
     Router::new()
         .route("/api/plugins/extractions", get(plugins))
+        .route("/api/items/{key}/enrichment", post(retry_enrichment))
         .route("/api/items/{key}/extractions/{plugin_id}", post(extract))
 }

@@ -1,23 +1,53 @@
-//! Server-sent events for the library: after every capture, new or existing, each open library
-//! opens the item's reader in a tab (src/web/tabs.tsx), and the desktop window comes to the
-//! front (desktop/src-tauri follows `open-reader`); the outcome of each Retrieve metadata a new
-//! PDF runs in the background (`metadata`); and each new state of the index export
-//! (`index-export`) and of Zotero's health (`zotero`), the current ones first, which the
-//! library's status bar shows.
+use std::collections::BTreeMap;
 use std::convert::Infallible;
 
 use axum::extract::State;
 use axum::response::sse::{Event, KeepAlive, Sse};
 use futures::stream::Stream;
 use futures::StreamExt;
-use tokio::sync::broadcast;
+use tokio::sync::{broadcast, watch};
 use tokio_stream::wrappers::{BroadcastStream, WatchStream};
 
 use crate::config::EVENT_KEEPALIVE;
-use crate::contract::{MetadataEvent, OpenReader};
+use crate::contract::{ExtractionOutcome, MetadataEvent, OpenReader, StoredItem};
 use crate::state::Shared;
 
+#[derive(Clone, serde::Serialize)]
+struct Activity {
+    sha256: String,
+    failure: Option<ExtractionOutcome>,
+}
+
+pub struct ExtractionRun<'a> {
+    events: &'a Events,
+    key: String,
+    failure: Option<ExtractionOutcome>,
+}
+
+impl ExtractionRun<'_> {
+    pub fn finish(&mut self, outcome: &ExtractionOutcome) {
+        if !matches!(outcome, ExtractionOutcome::Succeeded { .. }) {
+            self.failure = Some(outcome.clone());
+        }
+    }
+}
+
+impl Drop for ExtractionRun<'_> {
+    fn drop(&mut self) {
+        self.events.extraction.send_modify(|jobs| {
+            if let Some(failure) = self.failure.take() {
+                if let Some(job) = jobs.get_mut(&self.key) {
+                    job.failure = Some(failure);
+                }
+            } else {
+                jobs.remove(&self.key);
+            }
+        });
+    }
+}
+
 pub struct Events {
+    extraction: watch::Sender<BTreeMap<String, Activity>>,
     open_reader: broadcast::Sender<OpenReader>,
     metadata: broadcast::Sender<MetadataEvent>,
 }
@@ -27,25 +57,45 @@ impl Events {
         let (open_reader, _) = broadcast::channel(16);
         let (metadata, _) = broadcast::channel(64);
         Self {
+            extraction: watch::channel(BTreeMap::new()).0,
             open_reader,
             metadata,
         }
     }
 
-    /// Tells every open library to show the reader.
+    pub fn extracting(&self, item: &StoredItem) -> ExtractionRun<'_> {
+        let key = item.key.to_string();
+        self.extraction.send_modify(|jobs| {
+            jobs.insert(
+                key.clone(),
+                Activity {
+                    sha256: item.provenance.original_sha256.to_string(),
+                    failure: None,
+                },
+            );
+        });
+        ExtractionRun {
+            events: self,
+            key,
+            failure: None,
+        }
+    }
+
+    pub fn forget_extraction(&self, key: &str) {
+        self.extraction
+            .send_if_modified(|jobs| jobs.remove(key).is_some());
+    }
+
     pub fn publish_open_reader(&self, event: OpenReader) {
         match self.open_reader.send(event) {
             Ok(_windows) => {}
-            // No window is listening: the capture stands, and the next window opens the library.
             Err(broadcast::error::SendError(_unheard)) => {}
         }
     }
 
-    /// Tells every open library the outcome of a background Retrieve metadata.
     pub fn publish_metadata(&self, event: MetadataEvent) {
         match self.metadata.send(event) {
             Ok(_windows) => {}
-            // No window is listening: the outcome is already recorded in the item.
             Err(broadcast::error::SendError(_unheard)) => {}
         }
     }
@@ -68,7 +118,6 @@ fn broadcast<T: serde::Serialize + Clone + Send + 'static>(
     sender: &broadcast::Sender<T>,
 ) -> impl Stream<Item = Result<Event, Infallible>> {
     BroadcastStream::new(sender.subscribe()).filter_map(move |received| async move {
-        // A subscriber that fell behind the channel skips what it missed.
         match received {
             Ok(sent) => Some(Ok(event(name, &sent))),
             Err(tokio_stream::wrappers::errors::BroadcastStreamRecvError::Lagged(_)) => None,
@@ -81,12 +130,15 @@ pub async fn stream(
 ) -> Sse<impl Stream<Item = Result<Event, Infallible>>> {
     let readers = broadcast("open-reader", &state.events.open_reader);
     let metadata = broadcast("metadata", &state.events.metadata);
+    let extraction = WatchStream::new(state.events.extraction.subscribe())
+        .map(|jobs| Ok(event("extraction", &jobs)));
     let exports = WatchStream::new(state.exporter.subscribe())
         .map(|exported| Ok(event("index-export", &exported)));
     let zotero =
         WatchStream::new(state.zotero.subscribe()).map(|health| Ok(event("zotero", &health)));
     Sse::new(futures::stream::select_all([
         readers.boxed(),
+        extraction.boxed(),
         metadata.boxed(),
         exports.boxed(),
         zotero.boxed(),

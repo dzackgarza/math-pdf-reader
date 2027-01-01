@@ -33,7 +33,6 @@ import {
   addFolder,
   bulkActions,
   createCollection,
-  type ExtractionAttempt,
   extractWith,
   filingActions,
   findArxivMatches,
@@ -70,7 +69,7 @@ import TimelineScreen from "./screens/TimelineScreen";
 import { defaultSearchSettings } from "./search";
 import { firstRule } from "./smartRules";
 import type { StatusRead } from "./useBucketStatus";
-import { useExtractionPlugins } from "./useExtractionPlugins";
+import { useExtractionActivity, useExtractionPlugins } from "./useExtractionPlugins";
 import { useKeyedAttempts } from "./useKeyedAttempts";
 import type { LibraryApi } from "./useLibraryApi";
 import { useLibraryShortcuts } from "./useLibraryShortcuts";
@@ -217,7 +216,10 @@ export default function Workspace({
   const [confirmRequest, setConfirmRequest] = useState<ConfirmRequest | null>(null);
   const [toast, setToast] = useState<ToastMessage | null>(null);
   const [sendAttempts, setSendAttempt] = useKeyedAttempts<SendAttempt>();
-  const [extractionAttempts, setExtractionAttempt] = useKeyedAttempts<ExtractionAttempt>();
+  const [extractionAttempts, setExtractionAttempt] = useExtractionActivity(
+    payload.items,
+    api.refresh,
+  );
   const [noteDrafts, setNoteDraft] = useKeyedAttempts<string>();
   const noteDraftOf = (key: string): string => {
     const text = noteDrafts.get(key);
@@ -294,8 +296,13 @@ export default function Workspace({
   const attempt = (action: Promise<void>): void => run(context, action);
   const send = (key: string, way: SendWay) =>
     sendToZotero(context, key, way, (sending) => setSendAttempt(key, sending));
-  const extract = (key: string, pluginId: string) =>
-    extractWith(context, key, pluginId, (running) => setExtractionAttempt(key, running));
+  const extract = useCallback(
+    (item: BucketItem, pluginId: string | null) =>
+      extractWith(context, item.id, pluginId, (attempt) =>
+        setExtractionAttempt(`${item.id}:${item.provenance.original_sha256}`, attempt),
+      ),
+    [context, setExtractionAttempt],
+  );
   const rebuild = (key: string) => {
     setRebuilding(key, true);
     rebuildLost(context, key, () => setRebuilding(key, null));
@@ -368,21 +375,12 @@ export default function Workspace({
         ? null
         : {
             item,
-            state: item.extraction,
             plugins,
             attempt: extractionAttempts.get(key),
-            onRun: (pluginId) =>
-              extractWith(context, key, pluginId, (running) => setExtractionAttempt(key, running)),
+            onRun: (pluginId) => extract(item, pluginId),
           };
     });
-  }, [
-    setExtractionView,
-    payload.items,
-    plugins,
-    extractionAttempts,
-    setExtractionAttempt,
-    context,
-  ]);
+  }, [setExtractionView, payload.items, plugins, extractionAttempts, extract]);
   useEffect(() => () => setExtractionView(null), [setExtractionView]);
 
   const commands = createAppCommands({
@@ -421,18 +419,11 @@ export default function Workspace({
       onClear={() => table.resetRowSelection()}
     />
   );
-  const extractingKeys = useMemo(
-    () =>
-      new Set(
-        [...extractionAttempts].filter(([, run]) => run.kind === "running").map(([key]) => key),
-      ),
-    [extractionAttempts],
-  );
   const tableElement = (
     <LibraryTable
       table={table}
       collectionNames={collectionNames}
-      extracting={extractingKeys}
+      attempts={extractionAttempts}
       selectedItemId={selectedId}
       onSelectItem={setSelectedId}
       onOpenItem={openReader}
@@ -585,7 +576,7 @@ export default function Workspace({
                 item: selected,
                 plugins,
                 attempt: extractionAttempts.get(selected.id),
-                onRun: (pluginId) => extract(selected.id, pluginId),
+                onRun: (pluginId) => extract(selected, pluginId),
               }}
               onOpenReader={() => openReader(selected.id)}
               onClose={deselect}

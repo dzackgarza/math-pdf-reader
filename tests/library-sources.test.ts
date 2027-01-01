@@ -147,9 +147,9 @@ test("arXiv replacement keeps the current PDF on failure and shows the new PDF o
       anchors.map((anchor) => (anchor as HTMLAnchorElement).href),
     );
     expect(failedSourceLinks).toContain(published("/~author/lattices.pdf"));
-    await (await byRole("button", "Replace with arXiv PDF")).evaluate((button) =>
-      button.scrollIntoView({ block: "center" }),
-    );
+    await (
+      await byRole("button", "Replace with arXiv PDF")
+    ).evaluate((button) => button.scrollIntoView({ block: "center" }));
     await shot("arxiv-replacement-failed");
 
     await (await byRole("button", "Open")).click();
@@ -253,9 +253,12 @@ test("an extraction past its time limit shows the limit and that nothing was wri
           response.request().method() === "POST",
       )
       .then(() => performance.now());
+    await page.click('summary[aria-label="Extraction options"]');
     await page.click('button[aria-label="Run extraction"]');
     await shows(`${row(key)} [role="status"]`, "Extracting");
     const completedAt = await finished;
+    await page.waitForSelector('summary[aria-label="Extraction options"]');
+    await page.click('summary[aria-label="Extraction options"]');
     await shows(
       "aside [role='alert']",
       "Slow extractor ran past its 1 s limit and was stopped; nothing was written",
@@ -413,7 +416,13 @@ test("background extraction shows progress, offers recovery on failure and clear
           name: "Slow extractor",
           source_kind: "document_structure",
           authoritative: true,
-          command: ["sh", join(fixtures, "plugins/extractor.sh"), "fail-on-release", "$pdf", "$output"],
+          command: [
+            "sh",
+            join(fixtures, "plugins/extractor.sh"),
+            "fail-on-release",
+            "$pdf",
+            "$output",
+          ],
           accepted_inputs: [{ kind: "pdf", id: "pdf", label: "PDF", limits: [] }],
         },
         {
@@ -449,8 +458,16 @@ test("background extraction shows progress, offers recovery on failure and clear
     await page.waitForSelector(row(key));
     await page.waitForSelector(`${row(key)} [role="status"]`, { visible: true, timeout: 5000 });
     await shows(row(key), "Extracting");
+    const duplicate = await bucket.request(`/api/items/${key}/enrichment`, { method: "POST" });
+    expect(duplicate.status).toBe(409);
     await page.click(row(key), { count: 2 });
     await shownReader(key);
+    const sessions: string[] = [];
+    page.on("request", (request) => {
+      if (request.url() === `${bucket.origin}/api/ai/session`) {
+        sessions.push(request.postData() ?? "");
+      }
+    });
     await page.click('button[aria-label="Open the assistant"]');
     const section = 'section[aria-label="Extraction"]';
     await shows(section, "Extracting");
@@ -458,6 +475,14 @@ test("background extraction shows progress, offers recovery on failure and clear
     writeFileSync(join(root, "extraction-release"), "release");
     await shows(section, "Extraction failed");
     await shows(section, "Retry");
+    const retried = page.waitForResponse(
+      (response) =>
+        response.url().endsWith(`/api/items/${key}/enrichment`) &&
+        response.request().method() === "POST",
+    );
+    await page.click(`${section} button[aria-label="Retry extraction"]`);
+    expect((await retried).status()).toBe(204);
+    await shows(section, "Extraction failed");
     await page.click(`${section} summary`);
     await shows(section, "Slow extractor");
     await page.select(`${section} select`, "markdown");
@@ -472,6 +497,7 @@ test("background extraction shows progress, offers recovery on failure and clear
     const completedAt = await finished;
     await page.waitForSelector(section, { hidden: true, timeout: 10_000 });
     expect(performance.now() - completedAt).toBeLessThan(10_000);
+    expect(sessions.map((body) => JSON.parse(body))).toEqual([{ key }]);
     await shot("reader-extracted");
 
     await page.click('button[aria-label="Collapse the assistant"]');
@@ -480,6 +506,9 @@ test("background extraction shows progress, offers recovery on failure and clear
     await page.waitForSelector(`${row(key)} [data-extraction]`, {
       visible: true,
     });
+    await page.click(row(key));
+    await page.click('summary[aria-label="Extraction options"]');
+    await shows('aside[aria-label="Item details"]', `${key}.md`);
     await shot("library-extracted");
   } finally {
     await bucket.stop();
