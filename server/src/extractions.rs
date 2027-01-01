@@ -481,10 +481,7 @@ async fn extract(
     State(state): State<Shared>,
     UrlPath((key, plugin_id)): UrlPath<(String, String)>,
 ) -> AppResult<(StatusCode, Json<ExtractionOutcome>)> {
-    let _guard = state
-        .extractions
-        .try_lock(key.clone())
-        .ok_or_else(already_running)?;
+    let _guard = state.extractions.async_lock(key.clone()).await;
     let outcome = extract_with(&state, &key, &plugin_id).await?;
     let status = match outcome {
         ExtractionOutcome::Succeeded { .. } => StatusCode::OK,
