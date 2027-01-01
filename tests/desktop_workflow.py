@@ -348,8 +348,6 @@ def test_wheel_reading_keeps_position(app: webdriver.WebKitGTK, tmp_path: Path) 
     time.sleep(1)
     reader.run("P('viewport').scrollTo({x:0,y:100,behavior:'instant'})")
     reader.wait("P('viewport').getMetrics().scrollTop === 100")
-    # WebKit's scrolling thread takes a position set by script at the end of a frame. A wheel step
-    # before that starts from the old position, and the set position then replaces it.
     app.execute_async_script(
         "const done = arguments[arguments.length - 1]; requestAnimationFrame(() => requestAnimationFrame(() => done()));"
     )
@@ -362,8 +360,6 @@ def test_wheel_reading_keeps_position(app: webdriver.WebKitGTK, tmp_path: Path) 
         " S.addEventListener('scroll', (e) => window.__moves.push(['dom-scroll', at(), named(e.target), Math.round(e.target.scrollTop)]), true);"
         " window.addEventListener('wheel', (e) => window.__moves.push(['wheel', at(), named(e.composedPath()[0]), e.deltaY, e.deltaMode, e.defaultPrevented]));"
     )
-    # The view jumped when a page rendered during a scroll. 6 steps leave page 1 and render the next
-    # pages; the weekly run scrolls through six pages.
     steps = 20 if WEEKLY else 6
     if not WEEKLY:
         print("Not run here, the weekly run has it: 20 wheel steps in each direction")
@@ -1635,7 +1631,7 @@ def test_ctrl_c_copies_text_selected_with_the_mouse_beside_an_open_reader(
     open_from_library(app, notes)
     app.find_element(By.CSS_SELECTOR, "button[aria-label='Open the assistant']").click()
     line = WebDriverWait(app, 30).until(
-        lambda d: d.find_element(By.CSS_SELECTOR, "section[aria-label='Extraction'] p")
+        lambda d: d.find_element(By.CSS_SELECTOR, "aside[aria-label='Assistant'] > header")
     )
     app.execute_script(
         "window.__copied = [];"
@@ -1646,8 +1642,8 @@ def test_ctrl_c_copies_text_selected_with_the_mouse_beside_an_open_reader(
     middle = int(rect["y"] + rect["height"] / 2)
     actions = ActionChains(app)
     pointer = actions.w3c_actions.pointer_action
-    pointer.move_to_location(int(rect["x"]) + 1, middle).pointer_down()
-    pointer.move_to_location(int(rect["x"] + rect["width"]) - 1, middle)
+    pointer.move_to_location(int(rect["x"]) + 10, middle).pointer_down()
+    pointer.move_to_location(int(rect["x"] + rect["width"] / 2), middle)
     pointer.pointer_up()
     actions.perform()
     selected = app.execute_script("return getSelection().toString()")
