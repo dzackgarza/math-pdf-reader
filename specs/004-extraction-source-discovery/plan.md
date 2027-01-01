@@ -152,6 +152,29 @@ A failed promotion leaves the captured PDF and its extraction in place. An arXiv
 PDF whose original bytes already belong to a different stored key causes a
 conflict; the app does not merge independent filing records.
 
+## Extraction activity and recovery
+
+The [extraction repair](https://github.com/dzackgarza/math-pdf-reader/issues/88#issuecomment-8284383999)
+covers FR-033 through FR-035. In the Chromium regression at 7a85dd9 the captured
+paper appeared, but its Text cell never showed activity. The server scheduled
+enrichment while Workspace knew only its own manual attempts. Always showing
+a provider picker gave no evidence that a job had started.
+
+1. Publish a snapshot through the shared event stream on connection and on
+   activity changes. Use the existing per-paper lock and check the PDF revision.
+   Preserve source priority and the stop on arXiv refusal. Refresh library data
+   on completion so a joining window sees the same files and saved failure.
+2. Derive one presentation for the row, inspector and reader. A running job
+   takes precedence over an earlier failure. A failed attempt takes precedence
+   over older files. Show the reason and provider choices on demand. Keep
+   manual execution in details for idle and complete papers.
+3. Verify in `tests/library-sources.test.ts` with a captured paper and a held
+   provider. Join mid-run, open the same paper, release the failure, inspect
+   the reason, retry and recover with a different provider. Confirm the same
+   chat remains open and the ready paper has no Assistant notice. Exercise a
+   timed-out command and check its limit. Retain file inspection and rejection
+   coverage in the library screenshot scenarios.
+
 ## Fixture Boundary
 
 The arXiv client receives a configurable API and PDF base URL in tests only. The

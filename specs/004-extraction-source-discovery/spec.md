@@ -260,6 +260,23 @@ action. Inspect each paper directory when enrichment ends.
   reader, for one PDF within the limits of Flash. The calling program splits a longer PDF and
   joins the text. The Flash provider of the reader does not change.
 
+- **FR-033**: The Library Text column, item details and Assistant MUST reflect
+  the same activity for the current PDF, including when a window joins during
+  capture, promotion or a manual run. Opening a view MUST NOT start a job.
+  While running, show progress and prevent another run for that paper.
+- **FR-034**: The Assistant and its collapsed rail MUST leave idle and ready
+  papers free of extraction notices and controls. Keep a subtle ready mark
+  in Text. Keep files, sizes and compatible providers available in expandable
+  item details, including after success. Keep existing files readable during
+  a run and on failure. Preserve the open PDF and conversation throughout.
+- **FR-035**: On failure, identify the paper in Text and the collapsed rail.
+  In item details and the open Assistant, expose Retry and expandable reasons
+  and alternatives. Retry repeats FR-020 for automatic failures and the chosen
+  provider for manual failures. Preserve limit violations, timeout duration and
+  provider diagnostics. A successful recovery MUST clear the warning across
+  windows. Keep unlabelled files available and offer re-extraction with the
+  reason the source could not be identified. No recovery action writes to Zotero.
+
 ## Open Questions
 
 - Resolved by the owner: the application ranks the candidates that the available
