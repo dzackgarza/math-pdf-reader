@@ -172,7 +172,7 @@ test("arXiv replacement routes each reader page to the current edition's chat", 
   }
 }, 60_000);
 
-const overlaps = cases(
+const overlaps = cases<["session" | "page", "same" | "other"]>(
   [
     ["session", "same"],
     ["page", "other"],
