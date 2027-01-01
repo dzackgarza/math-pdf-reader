@@ -1,0 +1,256 @@
+{
+  "schema_version": "speckit.plan.v1",
+  "feature": "005-assistant-page-context",
+  "title": "Tasks: assistant page context",
+  "issue": null,
+  "workflow": "owner-sdd",
+  "requirements": [],
+  "milestones": [
+    {
+      "id": "v1.0",
+      "title": "Tasks: assistant page context",
+      "deliverable": "Tasks: assistant page context",
+      "inspect": "see plan.md",
+      "acceptance_cmd": "just test",
+      "budget_hours": 13
+    }
+  ],
+  "units": [
+    {
+      "id": "U01",
+      "milestone_id": "v1.0",
+      "paths": [],
+      "budget_hours": 1,
+      "agent_class": "standard",
+      "task_ids": [
+        "T100"
+      ]
+    },
+    {
+      "id": "U02",
+      "milestone_id": "v1.0",
+      "paths": [],
+      "budget_hours": 1,
+      "agent_class": "standard",
+      "task_ids": [
+        "T101"
+      ]
+    },
+    {
+      "id": "U03",
+      "milestone_id": "v1.0",
+      "paths": [],
+      "budget_hours": 1,
+      "agent_class": "standard",
+      "task_ids": [
+        "T102"
+      ]
+    },
+    {
+      "id": "U04",
+      "milestone_id": "v1.0",
+      "paths": [],
+      "budget_hours": 1,
+      "agent_class": "standard",
+      "task_ids": [
+        "T103"
+      ]
+    },
+    {
+      "id": "U05",
+      "milestone_id": "v1.0",
+      "paths": [],
+      "budget_hours": 1,
+      "agent_class": "standard",
+      "task_ids": [
+        "T104"
+      ]
+    },
+    {
+      "id": "U06",
+      "milestone_id": "v1.0",
+      "paths": [],
+      "budget_hours": 1,
+      "agent_class": "standard",
+      "task_ids": [
+        "T105"
+      ]
+    },
+    {
+      "id": "U07",
+      "milestone_id": "v1.0",
+      "paths": [],
+      "budget_hours": 1,
+      "agent_class": "standard",
+      "task_ids": [
+        "T106"
+      ]
+    },
+    {
+      "id": "U08",
+      "milestone_id": "v1.0",
+      "paths": [],
+      "budget_hours": 1,
+      "agent_class": "standard",
+      "task_ids": [
+        "T107"
+      ]
+    },
+    {
+      "id": "U09",
+      "milestone_id": "v1.0",
+      "paths": [],
+      "budget_hours": 1,
+      "agent_class": "standard",
+      "task_ids": [
+        "T108"
+      ]
+    },
+    {
+      "id": "U10",
+      "milestone_id": "v1.0",
+      "paths": [],
+      "budget_hours": 1,
+      "agent_class": "standard",
+      "task_ids": [
+        "T109"
+      ]
+    },
+    {
+      "id": "U11",
+      "milestone_id": "v1.0",
+      "paths": [],
+      "budget_hours": 1,
+      "agent_class": "standard",
+      "task_ids": [
+        "T110"
+      ]
+    },
+    {
+      "id": "U12",
+      "milestone_id": "v1.0",
+      "paths": [],
+      "budget_hours": 1,
+      "agent_class": "standard",
+      "task_ids": [
+        "T111"
+      ]
+    },
+    {
+      "id": "U13",
+      "milestone_id": "v1.0",
+      "paths": [],
+      "budget_hours": 1,
+      "agent_class": "standard",
+      "task_ids": [
+        "T112"
+      ]
+    }
+  ],
+  "tasks": [
+    {
+      "id": "T100",
+      "description": "[US4] Commit the recorded two-page excerpt `tests/fixtures/mineru-cross-page/`",
+      "prerequisites": [],
+      "requirements": [],
+      "acceptance": "see spec.md and plan.md",
+      "expected_evidence": "verification output"
+    },
+    {
+      "id": "T101",
+      "description": "[US4] Red tests in `tests/test_mineru_precise.py` for User Story 4,",
+      "prerequisites": [],
+      "requirements": [],
+      "acceptance": "see spec.md and plan.md",
+      "expected_evidence": "verification output"
+    },
+    {
+      "id": "T102",
+      "description": "[US2] Red tests in `tests/server-ai.test.ts` for User Story 2, scenarios 3",
+      "prerequisites": [],
+      "requirements": [],
+      "acceptance": "see spec.md and plan.md",
+      "expected_evidence": "verification output"
+    },
+    {
+      "id": "T103",
+      "description": "[US4] Render the page-anchored Markdown in",
+      "prerequisites": [],
+      "requirements": [],
+      "acceptance": "see spec.md and plan.md",
+      "expected_evidence": "verification output"
+    },
+    {
+      "id": "T104",
+      "description": "[US2] Page locator and session instructions in `server/src/ai.rs`",
+      "prerequisites": [],
+      "requirements": [],
+      "acceptance": "see spec.md and plan.md",
+      "expected_evidence": "verification output"
+    },
+    {
+      "id": "T105",
+      "description": "Name the new cases in `quickstart.md`.",
+      "prerequisites": [],
+      "requirements": [],
+      "acceptance": "see spec.md and plan.md",
+      "expected_evidence": "verification output"
+    },
+    {
+      "id": "T106",
+      "description": "[US2] [US4] Red tests: a paper line in the form of an anchor in",
+      "prerequisites": [],
+      "requirements": [],
+      "acceptance": "see spec.md and plan.md",
+      "expected_evidence": "verification output"
+    },
+    {
+      "id": "T107",
+      "description": "[US4] Page index writer in `src/pdfbucket_extractors/pages.py`, used by",
+      "prerequisites": [],
+      "requirements": [],
+      "acceptance": "see spec.md and plan.md",
+      "expected_evidence": "verification output"
+    },
+    {
+      "id": "T108",
+      "description": "[US2] Page locator from the page index and the session instruction in",
+      "prerequisites": [],
+      "requirements": [],
+      "acceptance": "see spec.md and plan.md",
+      "expected_evidence": "verification output"
+    },
+    {
+      "id": "T109",
+      "description": "[US4] Page coverage in `mineru_precise.py` and `mistral_ocr.py` (FR-021).",
+      "prerequisites": [],
+      "requirements": [],
+      "acceptance": "see spec.md and plan.md",
+      "expected_evidence": "verification output"
+    },
+    {
+      "id": "T110",
+      "description": "[US4] Image files in `mineru_precise.py` and `mistral_ocr.py` (FR-022).",
+      "prerequisites": [],
+      "requirements": [],
+      "acceptance": "see spec.md and plan.md",
+      "expected_evidence": "verification output"
+    },
+    {
+      "id": "T111",
+      "description": "[US3] Red test in `tests/server-ai.test.ts` for User Story 3, scenario 4,",
+      "prerequisites": [],
+      "requirements": [],
+      "acceptance": "see spec.md and plan.md",
+      "expected_evidence": "verification output"
+    },
+    {
+      "id": "T112",
+      "description": "[US3] Create the assistant process from a thread that the app keeps, in",
+      "prerequisites": [],
+      "requirements": [],
+      "acceptance": "see spec.md and plan.md",
+      "expected_evidence": "verification output"
+    }
+  ]
+}

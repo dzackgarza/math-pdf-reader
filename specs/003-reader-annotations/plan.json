@@ -1,0 +1,706 @@
+{
+  "schema_version": "speckit.plan.v1",
+  "feature": "003-reader-annotations",
+  "title": "Tasks: Reader Navigation and Annotations",
+  "issue": null,
+  "workflow": "owner-sdd",
+  "requirements": [],
+  "milestones": [
+    {
+      "id": "v1.0",
+      "title": "Tasks: Reader Navigation and Annotations",
+      "deliverable": "Tasks: Reader Navigation and Annotations",
+      "inspect": "see plan.md",
+      "acceptance_cmd": "just test",
+      "budget_hours": 38
+    }
+  ],
+  "units": [
+    {
+      "id": "U01",
+      "milestone_id": "v1.0",
+      "paths": [],
+      "budget_hours": 1,
+      "agent_class": "standard",
+      "task_ids": [
+        "T001"
+      ]
+    },
+    {
+      "id": "U02",
+      "milestone_id": "v1.0",
+      "paths": [],
+      "budget_hours": 1,
+      "agent_class": "standard",
+      "task_ids": [
+        "T002"
+      ]
+    },
+    {
+      "id": "U03",
+      "milestone_id": "v1.0",
+      "paths": [],
+      "budget_hours": 1,
+      "agent_class": "standard",
+      "task_ids": [
+        "T003"
+      ]
+    },
+    {
+      "id": "U04",
+      "milestone_id": "v1.0",
+      "paths": [],
+      "budget_hours": 1,
+      "agent_class": "standard",
+      "task_ids": [
+        "T004"
+      ]
+    },
+    {
+      "id": "U05",
+      "milestone_id": "v1.0",
+      "paths": [],
+      "budget_hours": 1,
+      "agent_class": "standard",
+      "task_ids": [
+        "T005"
+      ]
+    },
+    {
+      "id": "U06",
+      "milestone_id": "v1.0",
+      "paths": [],
+      "budget_hours": 1,
+      "agent_class": "standard",
+      "task_ids": [
+        "T006"
+      ]
+    },
+    {
+      "id": "U07",
+      "milestone_id": "v1.0",
+      "paths": [],
+      "budget_hours": 1,
+      "agent_class": "standard",
+      "task_ids": [
+        "T007"
+      ]
+    },
+    {
+      "id": "U08",
+      "milestone_id": "v1.0",
+      "paths": [],
+      "budget_hours": 1,
+      "agent_class": "standard",
+      "task_ids": [
+        "T008"
+      ]
+    },
+    {
+      "id": "U09",
+      "milestone_id": "v1.0",
+      "paths": [],
+      "budget_hours": 1,
+      "agent_class": "standard",
+      "task_ids": [
+        "T009"
+      ]
+    },
+    {
+      "id": "U10",
+      "milestone_id": "v1.0",
+      "paths": [],
+      "budget_hours": 1,
+      "agent_class": "standard",
+      "task_ids": [
+        "T010"
+      ]
+    },
+    {
+      "id": "U11",
+      "milestone_id": "v1.0",
+      "paths": [],
+      "budget_hours": 1,
+      "agent_class": "standard",
+      "task_ids": [
+        "T011"
+      ]
+    },
+    {
+      "id": "U12",
+      "milestone_id": "v1.0",
+      "paths": [],
+      "budget_hours": 1,
+      "agent_class": "standard",
+      "task_ids": [
+        "T012"
+      ]
+    },
+    {
+      "id": "U13",
+      "milestone_id": "v1.0",
+      "paths": [],
+      "budget_hours": 1,
+      "agent_class": "standard",
+      "task_ids": [
+        "T013"
+      ]
+    },
+    {
+      "id": "U14",
+      "milestone_id": "v1.0",
+      "paths": [],
+      "budget_hours": 1,
+      "agent_class": "standard",
+      "task_ids": [
+        "T014"
+      ]
+    },
+    {
+      "id": "U15",
+      "milestone_id": "v1.0",
+      "paths": [],
+      "budget_hours": 1,
+      "agent_class": "standard",
+      "task_ids": [
+        "T015"
+      ]
+    },
+    {
+      "id": "U16",
+      "milestone_id": "v1.0",
+      "paths": [],
+      "budget_hours": 1,
+      "agent_class": "standard",
+      "task_ids": [
+        "T016"
+      ]
+    },
+    {
+      "id": "U17",
+      "milestone_id": "v1.0",
+      "paths": [],
+      "budget_hours": 1,
+      "agent_class": "standard",
+      "task_ids": [
+        "T017"
+      ]
+    },
+    {
+      "id": "U18",
+      "milestone_id": "v1.0",
+      "paths": [],
+      "budget_hours": 1,
+      "agent_class": "standard",
+      "task_ids": [
+        "T018"
+      ]
+    },
+    {
+      "id": "U19",
+      "milestone_id": "v1.0",
+      "paths": [],
+      "budget_hours": 1,
+      "agent_class": "standard",
+      "task_ids": [
+        "T019"
+      ]
+    },
+    {
+      "id": "U20",
+      "milestone_id": "v1.0",
+      "paths": [],
+      "budget_hours": 1,
+      "agent_class": "standard",
+      "task_ids": [
+        "T020"
+      ]
+    },
+    {
+      "id": "U21",
+      "milestone_id": "v1.0",
+      "paths": [],
+      "budget_hours": 1,
+      "agent_class": "standard",
+      "task_ids": [
+        "T021"
+      ]
+    },
+    {
+      "id": "U22",
+      "milestone_id": "v1.0",
+      "paths": [],
+      "budget_hours": 1,
+      "agent_class": "standard",
+      "task_ids": [
+        "T022"
+      ]
+    },
+    {
+      "id": "U23",
+      "milestone_id": "v1.0",
+      "paths": [],
+      "budget_hours": 1,
+      "agent_class": "standard",
+      "task_ids": [
+        "T023"
+      ]
+    },
+    {
+      "id": "U24",
+      "milestone_id": "v1.0",
+      "paths": [],
+      "budget_hours": 1,
+      "agent_class": "standard",
+      "task_ids": [
+        "T024"
+      ]
+    },
+    {
+      "id": "U25",
+      "milestone_id": "v1.0",
+      "paths": [],
+      "budget_hours": 1,
+      "agent_class": "standard",
+      "task_ids": [
+        "T025"
+      ]
+    },
+    {
+      "id": "U26",
+      "milestone_id": "v1.0",
+      "paths": [],
+      "budget_hours": 1,
+      "agent_class": "standard",
+      "task_ids": [
+        "T026"
+      ]
+    },
+    {
+      "id": "U27",
+      "milestone_id": "v1.0",
+      "paths": [],
+      "budget_hours": 1,
+      "agent_class": "standard",
+      "task_ids": [
+        "T027"
+      ]
+    },
+    {
+      "id": "U28",
+      "milestone_id": "v1.0",
+      "paths": [],
+      "budget_hours": 1,
+      "agent_class": "standard",
+      "task_ids": [
+        "T028"
+      ]
+    },
+    {
+      "id": "U29",
+      "milestone_id": "v1.0",
+      "paths": [],
+      "budget_hours": 1,
+      "agent_class": "standard",
+      "task_ids": [
+        "T029"
+      ]
+    },
+    {
+      "id": "U30",
+      "milestone_id": "v1.0",
+      "paths": [],
+      "budget_hours": 1,
+      "agent_class": "standard",
+      "task_ids": [
+        "T030"
+      ]
+    },
+    {
+      "id": "U31",
+      "milestone_id": "v1.0",
+      "paths": [],
+      "budget_hours": 1,
+      "agent_class": "standard",
+      "task_ids": [
+        "T031"
+      ]
+    },
+    {
+      "id": "U32",
+      "milestone_id": "v1.0",
+      "paths": [],
+      "budget_hours": 1,
+      "agent_class": "standard",
+      "task_ids": [
+        "T032"
+      ]
+    },
+    {
+      "id": "U33",
+      "milestone_id": "v1.0",
+      "paths": [],
+      "budget_hours": 1,
+      "agent_class": "standard",
+      "task_ids": [
+        "T033"
+      ]
+    },
+    {
+      "id": "U34",
+      "milestone_id": "v1.0",
+      "paths": [],
+      "budget_hours": 1,
+      "agent_class": "standard",
+      "task_ids": [
+        "T034"
+      ]
+    },
+    {
+      "id": "U35",
+      "milestone_id": "v1.0",
+      "paths": [],
+      "budget_hours": 1,
+      "agent_class": "standard",
+      "task_ids": [
+        "T035"
+      ]
+    },
+    {
+      "id": "U36",
+      "milestone_id": "v1.0",
+      "paths": [],
+      "budget_hours": 1,
+      "agent_class": "standard",
+      "task_ids": [
+        "T036"
+      ]
+    },
+    {
+      "id": "U37",
+      "milestone_id": "v1.0",
+      "paths": [],
+      "budget_hours": 1,
+      "agent_class": "standard",
+      "task_ids": [
+        "T037"
+      ]
+    },
+    {
+      "id": "U38",
+      "milestone_id": "v1.0",
+      "paths": [],
+      "budget_hours": 1,
+      "agent_class": "standard",
+      "task_ids": [
+        "T038"
+      ]
+    }
+  ],
+  "tasks": [
+    {
+      "id": "T001",
+      "description": "Serve the reader page at `GET /read/{key}` and answer 404 for a key with no stored PDF in `server/src/app.rs` and `server/src/reader.rs`",
+      "prerequisites": [],
+      "requirements": [],
+      "acceptance": "see spec.md and plan.md",
+      "expected_evidence": "verification output"
+    },
+    {
+      "id": "T002",
+      "description": "Serve the PDF with an `ETag` of its bytes and accept a reader save only with a matching `If-Match` that keeps the item's provenance in `server/src/app.rs` and `server/src/library.rs`",
+      "prerequisites": [],
+      "requirements": [],
+      "acceptance": "see spec.md and plan.md",
+      "expected_evidence": "verification output"
+    },
+    {
+      "id": "T003",
+      "description": "[US1] Give every stored paper the reader address `<origin>/read/{key}` and return it from a capture, per FR-001 and US1/AC1, in `server/src/reader.rs` and `server/src/app.rs`",
+      "prerequisites": [],
+      "requirements": [],
+      "acceptance": "see spec.md and plan.md",
+      "expected_evidence": "verification output"
+    },
+    {
+      "id": "T004",
+      "description": "[US1] Write the page shown into the reader URL fragment on each page change, per FR-002, in `src/web/reader/main.tsx`",
+      "prerequisites": [],
+      "requirements": [],
+      "acceptance": "see spec.md and plan.md",
+      "expected_evidence": "verification output"
+    },
+    {
+      "id": "T005",
+      "description": "[US1] Open the page named by `#page=N` on reload, before the recorded reading position, per US1/AC3 and SC-005, in `src/web/reader/main.tsx` and `src/web/reader/viewer.ts`",
+      "prerequisites": [],
+      "requirements": [],
+      "acceptance": "see spec.md and plan.md",
+      "expected_evidence": "verification output"
+    },
+    {
+      "id": "T006",
+      "description": "[US1] Show the open failure over the viewer and keep the library record, per US1/AC2 and FR-007, in `src/web/reader/Reader.tsx`",
+      "prerequisites": [],
+      "requirements": [],
+      "acceptance": "see spec.md and plan.md",
+      "expected_evidence": "verification output"
+    },
+    {
+      "id": "T007",
+      "description": "[US1] Report a page outside the PDF, or a malformed page fragment, per FR-007, SC-004 and the edge case \"A page may be outside the document's valid page range\", in `src/web/reader/viewer.ts` and `src/web/reader/main.tsx`",
+      "prerequisites": [],
+      "requirements": [],
+      "acceptance": "see spec.md and plan.md",
+      "expected_evidence": "verification output"
+    },
+    {
+      "id": "T008",
+      "description": "[US1] Record the page read and reopen the paper there when the address names no page, per Constitution III, in `src/web/reader/documentStorage.ts` and `server/src/library.rs`",
+      "prerequisites": [],
+      "requirements": [],
+      "acceptance": "see spec.md and plan.md",
+      "expected_evidence": "verification output"
+    },
+    {
+      "id": "T009",
+      "description": "[US2] Go to a page typed into the page box, per FR-003 and US2/AC1, in `src/web/reader/viewer.ts` (page controls moved into the toolbar)",
+      "prerequisites": [],
+      "requirements": [],
+      "acceptance": "see spec.md and plan.md",
+      "expected_evidence": "verification output"
+    },
+    {
+      "id": "T010",
+      "description": "[US2] Move to an outline entry's location, per FR-004 and US2/AC2, through EmbedPDF's sidebar ordered by `outlineFirst` in `src/web/reader/viewer.ts`",
+      "prerequisites": [],
+      "requirements": [],
+      "acceptance": "see spec.md and plan.md",
+      "expected_evidence": "verification output"
+    },
+    {
+      "id": "T011",
+      "description": "[US2] Open search with Ctrl+F, focus its field, and step through results with Enter and Shift+Enter, per FR-004 and US2/AC2, in `src/web/reader/viewer.ts`",
+      "prerequisites": [],
+      "requirements": [],
+      "acceptance": "see spec.md and plan.md",
+      "expected_evidence": "verification output"
+    },
+    {
+      "id": "T012",
+      "description": "[US2] Open a PDF with no outline and no text layer, and show an empty outline and a search with no results without an error, per FR-004 and the edge case \"A document may have no outline or searchable text\", in `tests/library-e2e.test.ts` with a fixture in `tests/fixtures/`",
+      "prerequisites": [],
+      "requirements": [],
+      "acceptance": "see spec.md and plan.md",
+      "expected_evidence": "verification output"
+    },
+    {
+      "id": "T013",
+      "description": "[US3] Highlight selected text from the right-click menu, per FR-005 and US3/AC1, in `src/web/reader/pointerInput.ts`",
+      "prerequisites": [],
+      "requirements": [],
+      "acceptance": "see spec.md and plan.md",
+      "expected_evidence": "verification output"
+    },
+    {
+      "id": "T014",
+      "description": "[US3] Highlight with the toolbar tool and the pen, and keep the highlight in the stored PDF after the paper is closed and reopened, per FR-005, FR-006 and US3/AC1, in `src/web/reader/pointerInput.ts` and `src/web/reader/documentStorage.ts`",
+      "prerequisites": [],
+      "requirements": [],
+      "acceptance": "see spec.md and plan.md",
+      "expected_evidence": "verification output"
+    },
+    {
+      "id": "T015",
+      "description": "[US3] Write a text note and find it at its location after a reload, per FR-005, FR-006, US3/AC2 and SC-002, through EmbedPDF's free-text tool and `src/web/reader/documentStorage.ts`",
+      "prerequisites": [],
+      "requirements": [],
+      "acceptance": "see spec.md and plan.md",
+      "expected_evidence": "verification output"
+    },
+    {
+      "id": "T016",
+      "description": "[US3] Edit the text of an existing note and find the edited text after a reload, per FR-005, in `tests/library-e2e.test.ts`",
+      "prerequisites": [],
+      "requirements": [],
+      "acceptance": "see spec.md and plan.md",
+      "expected_evidence": "verification output"
+    },
+    {
+      "id": "T017",
+      "description": "[US3] Remove a selected highlight with Delete or Backspace, and with the pen eraser, and keep the removal in the stored PDF, per FR-005, in `src/web/reader/pointerInput.ts`",
+      "prerequisites": [],
+      "requirements": [],
+      "acceptance": "see spec.md and plan.md",
+      "expected_evidence": "verification output"
+    },
+    {
+      "id": "T018",
+      "description": "[US3] Remove a text note and keep the removal in the stored PDF after a reload, per FR-005, in `tests/library-e2e.test.ts`",
+      "prerequisites": [],
+      "requirements": [],
+      "acceptance": "see spec.md and plan.md",
+      "expected_evidence": "verification output"
+    },
+    {
+      "id": "T019",
+      "description": "[US3] Show a failed save without claiming success, keep the user's copy, and ask before leaving, per FR-007, SC-004 and the edge case \"Annotation persistence may fail\", in `src/web/reader/documentStorage.ts` and `src/web/reader/documents.ts`",
+      "prerequisites": [],
+      "requirements": [],
+      "acceptance": "see spec.md and plan.md",
+      "expected_evidence": "verification output"
+    },
+    {
+      "id": "T020",
+      "description": "[US3] Show a save refused because the PDF changed elsewhere, and let the user save their copy over it, per FR-007, in `src/web/reader/Reader.tsx` and `src/web/reader/documentStorage.ts`",
+      "prerequisites": [],
+      "requirements": [],
+      "acceptance": "see spec.md and plan.md",
+      "expected_evidence": "verification output"
+    },
+    {
+      "id": "T021",
+      "description": "[US3] Select the highlight tool with one press and leave no tool options popup open over the page, per FR-005 and COMPLAINTS.md, in `src/web/reader/viewer.ts`",
+      "prerequisites": [],
+      "requirements": [],
+      "acceptance": "see spec.md and plan.md",
+      "expected_evidence": "verification output"
+    },
+    {
+      "id": "T022",
+      "description": "[US3] Let keys reach the reader without a click first, in Chromium, per FR-005 and COMPLAINTS.md, in `src/web/reader/documents.ts` and `src/web/reader/viewer.ts`",
+      "prerequisites": [],
+      "requirements": [],
+      "acceptance": "see spec.md and plan.md",
+      "expected_evidence": "verification output"
+    },
+    {
+      "id": "T023",
+      "description": "[US3] Let keys reach the reader without a click first, in the desktop WebKitGTK app, per FR-005 and COMPLAINTS.md, in `tests/desktop_workflow.py`",
+      "prerequisites": [],
+      "requirements": [],
+      "acceptance": "see spec.md and plan.md",
+      "expected_evidence": "verification output"
+    },
+    {
+      "id": "T024",
+      "description": "Expose `citation_title`, `citation_author` and `citation_pdf_url` on the reader page, and update `citation_title` when the title changes, per FR-008, in `server/templates/reader.html` and `src/web/reader/main.tsx`",
+      "prerequisites": [],
+      "requirements": [],
+      "acceptance": "see spec.md and plan.md",
+      "expected_evidence": "verification output"
+    },
+    {
+      "id": "T025",
+      "description": "Keep provenance and mirrors out of the reader and the reader full width, per FR-009, in `src/web/reader/Reader.tsx`",
+      "prerequisites": [],
+      "requirements": [],
+      "acceptance": "see spec.md and plan.md",
+      "expected_evidence": "verification output"
+    },
+    {
+      "id": "T026",
+      "description": "Record the time from opening a reader URL with a page to that page shown, per SC-001, in `tests/library-e2e.test.ts`",
+      "prerequisites": [],
+      "requirements": [],
+      "acceptance": "see spec.md and plan.md",
+      "expected_evidence": "verification output"
+    },
+    {
+      "id": "T027",
+      "description": "Report a page outside the PDF and a malformed `#page=` fragment in the reader: in `laidOut` in `src/web/reader/viewer.ts`, when the start page exceeds `totalPages`, show a status message through `storage.show` that names the page and the page count, open page 1 and record page 1 (the code now records the out-of-range page at `viewer.ts:398`); in `src/web/reader/main.tsx`, pass a fragment that fails `HASH_PAGE` to the same message. Prove it first with a failing test in `tests/library-e2e.test.ts` that opens `/read/reading#page=99` and `#page=abc` and asserts the message and page 1. Per FR-007, SC-004 and the edge case \"A page may be outside the document's valid page range\" (missing).",
+      "prerequisites": [],
+      "requirements": [],
+      "acceptance": "see spec.md and plan.md",
+      "expected_evidence": "verification output"
+    },
+    {
+      "id": "T028",
+      "description": "Add a reload test in `tests/library-e2e.test.ts` that records a reading position on one page (as `tests/library-e2e.test.ts:2215` does), then opens `/read/reading#page=7` and asserts page 7 is shown and the fragment still reads `#page=7`, so the fragment is proven to win over the recorded position. Per US1/AC3 and SC-005 (partial).",
+      "prerequisites": [],
+      "requirements": [],
+      "acceptance": "see spec.md and plan.md",
+      "expected_evidence": "verification output"
+    },
+    {
+      "id": "T029",
+      "description": "Add a test in `tests/library-e2e.test.ts` that makes a stored PDF unreadable (overwrite its bytes under `bucket.root`), opens its reader, and asserts \"The PDF could not be opened\" (`src/web/reader/Reader.tsx:264`) and that the item's library row stays. Per US1/AC2 and FR-007 (partial).",
+      "prerequisites": [],
+      "requirements": [],
+      "acceptance": "see spec.md and plan.md",
+      "expected_evidence": "verification output"
+    },
+    {
+      "id": "T030",
+      "description": "Add a fixture PDF without an outline or a text layer to `tests/fixtures/`, and a test in `tests/library-e2e.test.ts` that opens it, opens the outline tab and searches a word, and asserts an empty outline, no search result, and no error. Per FR-004 and the edge case \"A document may have no outline or searchable text\" (partial).",
+      "prerequisites": [],
+      "requirements": [],
+      "acceptance": "see spec.md and plan.md",
+      "expected_evidence": "verification output"
+    },
+    {
+      "id": "T031",
+      "description": "Make one press on the highlight tool button of EmbedPDF's annotation toolbar select the highlighter and leave no tool options popup open, through EmbedPDF's UI schema or a command registered in `viewerConfig` in `src/web/reader/viewer.ts` (no new toolbar component, AGENTS.md invariant 7). Prove it first with a failing test in `tests/desktop_workflow.py` that presses the button and asserts `getActiveTool()?.id` is the highlighter and no popup is open. Per FR-005 and COMPLAINTS.md (missing).",
+      "prerequisites": [],
+      "requirements": [],
+      "acceptance": "see spec.md and plan.md",
+      "expected_evidence": "verification output"
+    },
+    {
+      "id": "T032",
+      "description": "Add a test in `tests/desktop_workflow.py` that opens a PDF from the library and, before any click in the reader, sends PageDown and Ctrl+= and asserts the scroll and zoom change in the release WebKitGTK app; fix `src/web/reader/documents.ts` or `src/web/reader/viewer.ts` if it fails. Per FR-005 and COMPLAINTS.md (partial).",
+      "prerequisites": [],
+      "requirements": [],
+      "acceptance": "see spec.md and plan.md",
+      "expected_evidence": "verification output"
+    },
+    {
+      "id": "T033",
+      "description": "Add a test in `tests/library-e2e.test.ts` that writes a note with `writeNote`, reopens the PDF, edits the note's text in EmbedPDF's free-text editor, reloads, and asserts the edited text in `notesOnFirstPage` and not the old text. Per FR-005 and the US3 independent test (partial).",
+      "prerequisites": [],
+      "requirements": [],
+      "acceptance": "see spec.md and plan.md",
+      "expected_evidence": "verification output"
+    },
+    {
+      "id": "T034",
+      "description": "Add a test in `tests/library-e2e.test.ts` that writes a note, reloads, selects the note, presses Delete in Annotate mode, reloads, and asserts the note is gone from `notesOnFirstPage`. Per FR-005 and the US3 independent test (partial).",
+      "prerequisites": [],
+      "requirements": [],
+      "acceptance": "see spec.md and plan.md",
+      "expected_evidence": "verification output"
+    },
+    {
+      "id": "T035",
+      "description": "Add an assertion in `tests/library-e2e.test.ts` that the reader at `/read/{key}` shows no provenance or mirror details and that the viewer fills the reader's width. Per FR-009 (partial).",
+      "prerequisites": [],
+      "requirements": [],
+      "acceptance": "see spec.md and plan.md",
+      "expected_evidence": "verification output"
+    },
+    {
+      "id": "T036",
+      "description": "Record the time from `page.goto` of `/read/{key}#page=N` to page N shown in `tests/library-e2e.test.ts`, write it to the test's durable timing log, and fail above 5 s. Per SC-001 (missing).",
+      "prerequisites": [],
+      "requirements": [],
+      "acceptance": "see spec.md and plan.md",
+      "expected_evidence": "verification output"
+    },
+    {
+      "id": "T037",
+      "description": "Add a test in `tests/library-e2e.test.ts` that writes a note and at once navigates away from the reader page, and asserts the leave prompt and then the saved note, per FR-005 and FR-007.",
+      "prerequisites": [],
+      "requirements": [],
+      "acceptance": "see spec.md and plan.md",
+      "expected_evidence": "verification output"
+    },
+    {
+      "id": "T038",
+      "description": "Make a reader address with a page open at that page with no jump to page 1 on the way, for a PDF whose reading record has a fitted zoom, per FR-002 and FR-003. The red test `tests/library-e2e.test.ts:2717` fails with the reader's page changes [7, 1, 7] where [7] is expected (2026-11-25). On the provisioned app the same race once ended on page 1, with `#page=1` in the address. Ruled out: running the restore of `restoreOnceSized` (`src/web/reader/positions.ts`) a microtask after the zoom gate opens; the test still saw [7, 1, 7]. Cause, from a probe of the viewport's scrollTop and scrollHeight at each page change: the zoom that opens the gate queues a scroll to the top, which lands in the next animation frame after the restore's instant `scrollToPage` has already ended its page change, so EmbedPDF reports page 1. Fix: the restore asks the viewport for an instant scroll to the page's place, queued after the zoom's scroll, in place of `scrollToPage`, whose page change names the page before the viewport moves (`specs/008-reader-workspace-architecture/contracts/viewer.md`). A first fix with `scrollToPage` at behavior `auto` left the page change of a back walk open on WebKitGTK (CI run 45654074799, `test_a_reading_session`). The red test passes with the page changes [7], and `test_a_reading_session` passes (2026-11-26).",
+      "prerequisites": [],
+      "requirements": [],
+      "acceptance": "see spec.md and plan.md",
+      "expected_evidence": "verification output"
+    }
+  ]
+}
