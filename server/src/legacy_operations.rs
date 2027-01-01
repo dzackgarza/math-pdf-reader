@@ -1,5 +1,6 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
+use std::io;
 use std::path::{Path, PathBuf};
 
 use rusqlite::Transaction;
@@ -29,7 +30,7 @@ pub struct Archived {
 
 struct Unclassified {
     name: String,
-    reason: String,
+    reason: Refusal,
 }
 
 struct Missing {
@@ -52,7 +53,43 @@ struct Stored {
     sha256: String,
 }
 
-type Classified<T> = Result<T, String>;
+#[derive(Debug, thiserror::Error)]
+enum Refusal {
+    #[error("{name}: {reason}")]
+    Unreadable { name: String, reason: String },
+    #[error("{0}: no record")]
+    NoRecord(String),
+    #[error("{0} has no stored PDF")]
+    NoStoredPdf(Key),
+    #[error("it does not hold the PDF of the paper that its name gives")]
+    ForeignPdf,
+    #[error("{0} has another unfinished replacement")]
+    SecondReplacement(Key),
+    #[error("it does not match the current paper")]
+    CurrentPaperDiffers,
+    #[error("it does not hold one linked arXiv PDF that names its original item")]
+    NoSingleLinkedPdf,
+    #[error("{0} is stored again")]
+    StoredAgain(Key),
+    #[error("{0} has filing that requires reconciliation")]
+    OwnFiling(Key),
+    #[error("it does not match the original paper")]
+    OriginalPaperDiffers,
+    #[error("it contains unexpected files")]
+    UnexpectedFiles,
+    #[error("inconsistent promotion lineage")]
+    InconsistentLineage,
+    #[error("it names no paper: {0}")]
+    NamesNoPaper(io::Error),
+    #[error("it names {0:?}, which is no store key")]
+    NoStoreKey(String),
+    #[error("{0} has no directory")]
+    NoDirectory(Key),
+    #[error("{0} has an unfinished replacement")]
+    UnfinishedReplacement(Key),
+}
+
+type Classified<T> = Result<T, Refusal>;
 
 struct Directories<'a> {
     root: &'a Path,
@@ -77,15 +114,15 @@ impl Directories<'_> {
                 signature,
                 sha256,
             }),
-            Some(FileRead::Unreadable(reason)) => Err(format!("{name}: {reason}")),
-            None => Err(format!("{name}: no record")),
+            Some(FileRead::Unreadable(reason)) => Err(Refusal::Unreadable { name, reason }),
+            None => Err(Refusal::NoRecord(name)),
         })
     }
 
     fn current(&self, key: &Key) -> AppResult<Classified<Stored>> {
         let path = layout::pdf_path(self.root, key);
         if !path.try_exists()? {
-            return Ok(Err(format!("{key} has no stored PDF")));
+            return Ok(Err(Refusal::NoStoredPdf(key.clone())));
         }
         self.stored(path)
     }
@@ -198,12 +235,10 @@ impl Operations {
             })
             .collect();
         let [key] = keys.as_slice() else {
-            return Ok(Err(
-                "it does not hold the PDF of the paper that its name gives".to_string(),
-            ));
+            return Ok(Err(Refusal::ForeignPdf));
         };
         if self.replacements.contains_key(key) {
-            return Ok(Err(format!("{key} has another unfinished replacement")));
+            return Ok(Err(Refusal::SecondReplacement(key.clone())));
         }
         let hidden = match directories.stored(directory.join(format!("{key}.pdf")))? {
             Ok(hidden) => hidden,
@@ -222,7 +257,7 @@ impl Operations {
         } else if replaces(&current, &hidden) {
             current
         } else {
-            return Ok(Err("it does not match the current paper".to_string()));
+            return Ok(Err(Refusal::CurrentPaperDiffers));
         };
         self.replacements
             .insert(key.clone(), as_replacement(name.to_string(), new, None));
@@ -253,9 +288,7 @@ impl Operations {
             }
         }
         if retired.len() != 1 {
-            return Ok(Err(
-                "it does not hold one linked arXiv PDF that names its original item".to_string(),
-            ));
+            return Ok(Err(Refusal::NoSingleLinkedPdf));
         }
         let (preferred, original, lineage, hidden) = retired.remove(0);
         let current = match directories.current(&original)? {
@@ -270,7 +303,7 @@ impl Operations {
         let new =
             if current.record.provenance == lineage.original_provenance {
                 if layout::document_dir(directories.root, &preferred).try_exists()? {
-                    return Ok(Err(format!("{preferred} is stored again")));
+                    return Ok(Err(Refusal::StoredAgain(preferred)));
                 }
                 hidden
             } else if own_lineage(&current.record, &original).is_some_and(|promoted| {
@@ -280,18 +313,16 @@ impl Operations {
                 if filing.items.iter().any(|(key, filing)| {
                     key.as_str() == preferred.as_str() && has_own_filing(filing)
                 }) {
-                    return Ok(Err(format!(
-                        "{preferred} has filing that requires reconciliation"
-                    )));
+                    return Ok(Err(Refusal::OwnFiling(preferred)));
                 }
                 current
             } else {
-                return Ok(Err("it does not match the original paper".to_string()));
+                return Ok(Err(Refusal::OriginalPaperDiffers));
             };
         match self.replacements.get_mut(&original) {
-            Some(replacement) if replacement.linked.is_some() => Ok(Err(format!(
-                "{original} has another unfinished replacement"
-            ))),
+            Some(replacement) if replacement.linked.is_some() => {
+                Ok(Err(Refusal::SecondReplacement(original)))
+            }
             Some(replacement) => {
                 replacement.linked = Some(linked);
                 Ok(Ok(()))
@@ -322,7 +353,7 @@ impl Operations {
             let entry = entry?;
             if !entry.file_type()?.is_file() || (entry.path() != source && entry.path() != pending)
             {
-                return Ok(Err("it contains unexpected files".to_string()));
+                return Ok(Err(Refusal::UnexpectedFiles));
             }
         }
         let is_pending = pending.try_exists()?;
@@ -341,7 +372,7 @@ impl Operations {
             (named && lineage.discovered_source_url == promoted.record.provenance.pdf_url)
                 .then(|| (key, lineage.clone()))
         }) else {
-            return Ok(Err("inconsistent promotion lineage".to_string()));
+            return Ok(Err(Refusal::InconsistentLineage));
         };
         let stored = layout::pdf_path(directories.root, &key).try_exists()?;
         if !stored
@@ -403,16 +434,16 @@ impl Operations {
         };
         let named = match fs::read_to_string(file) {
             Ok(named) => named,
-            Err(error) => return Ok(Err(format!("it names no paper: {error}"))),
+            Err(error) => return Ok(Err(Refusal::NamesNoPaper(error))),
         };
         let Some(key) = Key::parse(&named) else {
-            return Ok(Err(format!("it names {named:?}, which is no store key")));
+            return Ok(Err(Refusal::NoStoreKey(named)));
         };
         if !layout::document_dir(root, &key).try_exists()? {
-            return Ok(Err(format!("{key} has no directory")));
+            return Ok(Err(Refusal::NoDirectory(key)));
         }
         if self.replacements.contains_key(&key) {
-            return Ok(Err(format!("{key} has an unfinished replacement")));
+            return Ok(Err(Refusal::UnfinishedReplacement(key)));
         }
         self.extraction = Some((key, is_restored));
         Ok(Ok(()))
@@ -438,7 +469,7 @@ impl Operations {
         for directory in self.unclassified {
             transaction.execute(
                 "INSERT INTO unclassified_directories (name, reason) VALUES (?1, ?2)",
-                [directory.name, directory.reason],
+                [directory.name, directory.reason.to_string()],
             )?;
         }
         Ok(())

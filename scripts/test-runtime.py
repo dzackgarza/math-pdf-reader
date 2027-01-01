@@ -83,8 +83,16 @@ TARGETS = {
     ),
     "desktop": Target(
         (*RUST_SOURCES, "desktop"),
-        ("target/release/pdf-bucket-desktop",),
-        ("bunx", "@tauri-apps/cli", "build", "--no-bundle"),
+        ("target/scenarios/pdf-bucket-desktop",),
+        (
+            "bunx",
+            "@tauri-apps/cli",
+            "build",
+            "--no-bundle",
+            "--",
+            "--profile",
+            "scenarios",
+        ),
         directory="desktop",
         dependencies=("python", "web"),
         environment=("PATH",),

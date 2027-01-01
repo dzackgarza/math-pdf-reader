@@ -347,9 +347,7 @@ test("the running server rewrites the index export after a capture, a filing cha
   expect(captured.status).toBe(200);
   const afterCapture = await exported((index) => index.items.length === 1);
   expect(afterCapture.items[0]?.key).toBe("lecture-notes");
-  expect(afterCapture.items[0]?.provenance.original_sha256).toBe(
-    sha256(lectureNotes),
-  );
+  expect(afterCapture.items[0]?.provenance.original_sha256).toBe(sha256(lectureNotes));
 
   const tagged = await app.request("/api/bulk/tags", {
     method: "POST",
@@ -361,13 +359,8 @@ test("the running server rewrites the index export after a capture, a filing cha
     }),
   });
   expect(tagged.status).toBe(200);
-  const afterTagging = await exported(
-    (index) => index.items[0]?.filing.tags.length === 2,
-  );
-  expect(afterTagging.items[0]?.filing.tags).toEqual([
-    "lattices",
-    "topic:quadratic forms",
-  ]);
+  const afterTagging = await exported((index) => index.items[0]?.filing.tags.length === 2);
+  expect(afterTagging.items[0]?.filing.tags).toEqual(["lattices", "topic:quadratic forms"]);
 
   const deleted = await app.request("/api/items/lecture-notes", {
     method: "DELETE",
@@ -386,10 +379,7 @@ function serve(root: string, exportFile: string) {
   });
 }
 
-async function exportedWhen(
-  file: string,
-  done: (index: IndexExport) => boolean,
-) {
+async function exportedWhen(file: string, done: (index: IndexExport) => boolean) {
   for (;;) {
     const index = readIndexExport(file);
     if (index !== null && done(index)) {
@@ -399,11 +389,7 @@ async function exportedWhen(
   }
 }
 
-async function exportedWithin(
-  file: string,
-  done: (index: IndexExport) => boolean,
-  ms = 5_000,
-) {
+async function exportedWithin(file: string, done: (index: IndexExport) => boolean, ms = 5_000) {
   const deadline = Date.now() + ms;
   for (;;) {
     const index = readIndexExport(file);
@@ -417,11 +403,7 @@ async function exportedWithin(
   }
 }
 
-async function captureOver(
-  app: Bucket,
-  bytes: Uint8Array<ArrayBuffer>,
-  filename: string,
-) {
+async function captureOver(app: Bucket, bytes: Uint8Array<ArrayBuffer>, filename: string) {
   const form = new FormData();
   form.set("pdf", new File([bytes], filename, { type: "application/pdf" }));
   form.set("pdf_url", at(`/notes/${filename}`));
@@ -435,9 +417,7 @@ async function captureOver(
 
 async function exportState(app: Bucket, status: IndexExportState["status"]) {
   for (;;) {
-    const read = ServerStatusSchema.parse(
-      await (await app.request("/status")).json(),
-    );
+    const read = ServerStatusSchema.parse(await (await app.request("/status")).json());
     if (read.index_export.status === status) {
       return read.index_export;
     }
@@ -457,9 +437,7 @@ test("an item deleted in the app stays removed for an export written after the a
   const unwritable = temporaryDirectory("other-export");
   chmodSync(unwritable, 0o555);
   const second = await serve(root, join(unwritable, "index.json"));
-  expect(
-    (await second.request("/api/items/lattices", { method: "DELETE" })).status,
-  ).toBe(200);
+  expect((await second.request("/api/items/lattices", { method: "DELETE" })).status).toBe(200);
   await second.stop();
   expect(readIndexExport(exportFile)?.items.map((item) => item.key)).toEqual([
     "lattices",
@@ -469,9 +447,7 @@ test("an item deleted in the app stays removed for an export written after the a
   const exported = await bucketCommand(home, ["export-index", exportFile]);
 
   expect(exported.exitCode).toBe(0);
-  expect(readIndexExport(exportFile)?.items.map((item) => item.key)).toEqual([
-    "packing",
-  ]);
+  expect(readIndexExport(exportFile)?.items.map((item) => item.key)).toEqual(["packing"]);
 });
 
 test("a refused export shows in /status until the missing item is rebuilt or forgotten", async () => {
@@ -496,36 +472,27 @@ test("a refused export shows in /status until the missing item is rebuilt or for
     missing: ["packing"],
   });
   expect(readFileSync(exportFile, "utf8")).toBe(before);
-  const library = LibraryPayloadSchema.parse(
-    await (await app.request("/api/library")).json(),
-  );
+  const library = LibraryPayloadSchema.parse(await (await app.request("/api/library")).json());
   expect(library.missing.map((item) => item.key)).toEqual(["packing"]);
 
   const stored = await app.request("/api/missing/lattices", {
     method: "DELETE",
   });
   expect(stored.status).toBe(400);
-  expect(
-    (await app.request("/api/missing/nothing", { method: "DELETE" })).status,
-  ).toBe(404);
+  expect((await app.request("/api/missing/nothing", { method: "DELETE" })).status).toBe(404);
   const forgotten = await app.request("/api/missing/packing", {
     method: "DELETE",
   });
   expect(forgotten.status).toBe(200);
-  expect(LibraryPayloadSchema.parse(await forgotten.json()).missing).toEqual(
-    [],
-  );
+  expect(LibraryPayloadSchema.parse(await forgotten.json()).missing).toEqual([]);
 
   expect(await exportState(app, "written")).toMatchObject({
     file: exportFile,
     items: 1,
   });
-  expect(
-    readIndexExport(exportFile)?.items.map((item) => [
-      item.key,
-      item.filing.tags,
-    ]),
-  ).toEqual([["lattices", ["codes"]]]);
+  expect(readIndexExport(exportFile)?.items.map((item) => [item.key, item.filing.tags])).toEqual([
+    ["lattices", ["codes"]],
+  ]);
 });
 
 test("an extraction rewrites the index export with its source kind and authority", async () => {
@@ -548,9 +515,7 @@ test("an extraction rewrites the index export with its source kind and authority
             "$pdf",
             "$output",
           ],
-          accepted_inputs: [
-            { kind: "pdf", id: "pdf", label: "PDF", limits: [] },
-          ],
+          accepted_inputs: [{ kind: "pdf", id: "pdf", label: "PDF", limits: [] }],
         },
       ],
     }),
@@ -564,10 +529,9 @@ test("an extraction rewrites the index export with its source kind and authority
   await captureOver(app, lectureNotes, "lattices.pdf");
   await exportedWhen(exportFile, (index) => index.items.length === 1);
 
-  const extracted = await app.request(
-    "/api/items/lattices/extractions/fixture",
-    { method: "POST" },
-  );
+  const extracted = await app.request("/api/items/lattices/extractions/fixture", {
+    method: "POST",
+  });
   expect(extracted.status).toBe(200);
 
   const after = await exportedWithin(
@@ -598,9 +562,7 @@ test("a stored PDF whose check fails is neither forgotten nor not found: the ope
     },
   };
 
-  const thumbnail = await app.request(
-    "/api/items/lattices/thumbnail?width=160",
-  );
+  const thumbnail = await app.request("/api/items/lattices/thumbnail?width=160");
   const forgotten = await app.request("/api/missing/lattices", {
     method: "DELETE",
   });
@@ -609,20 +571,13 @@ test("a stored PDF whose check fails is neither forgotten nor not found: the ope
   expect(await thumbnail.json()).toEqual(failedCheck);
   expect(forgotten.status).toBe(500);
   expect(await forgotten.json()).toEqual(failedCheck);
-  expect(readIndexExport(exportFile)?.items.map((item) => item.key)).toEqual([
-    "lattices",
-  ]);
+  expect(readIndexExport(exportFile)?.items.map((item) => item.key)).toEqual(["lattices"]);
 });
 
 test("`pdf-bucket forget` drops a missing item and writes the export without it", async () => {
   const { home, root } = dataHome();
   const exportFile = join(temporaryDirectory("export"), "index.json");
-  await capture(
-    root,
-    lectureNotes,
-    "lattices.pdf",
-    at("/notes/lecture-notes.pdf"),
-  );
+  await capture(root, lectureNotes, "lattices.pdf", at("/notes/lecture-notes.pdf"));
   await capture(root, problemSet, "2401.00001", at("/pdf/2401.00001"));
   await exportIndex(home, exportFile);
   unlinkSync(join(root, "2401.00001", "2401.00001.pdf"));
@@ -632,22 +587,12 @@ test("`pdf-bucket forget` drops a missing item and writes the export without it"
     "run `just rebuild-cache`, or `just forget <key>` for an item removed on purpose",
   );
 
-  const forgotten = await bucketCommand(home, [
-    "forget",
-    "2401.00001",
-    exportFile,
-  ]);
+  const forgotten = await bucketCommand(home, ["forget", "2401.00001", exportFile]);
 
   expect(forgotten.exitCode).toBe(0);
-  expect(readIndexExport(exportFile)?.items.map((item) => item.key)).toEqual([
-    "lattices",
-  ]);
-  expect(
-    (await bucketCommand(home, ["forget", "lattices", exportFile])).exitCode,
-  ).toBe(1);
-  expect(
-    (await bucketCommand(home, ["export-index", exportFile])).exitCode,
-  ).toBe(0);
+  expect(readIndexExport(exportFile)?.items.map((item) => item.key)).toEqual(["lattices"]);
+  expect((await bucketCommand(home, ["forget", "lattices", exportFile])).exitCode).toBe(1);
+  expect((await bucketCommand(home, ["export-index", exportFile])).exitCode).toBe(0);
 });
 
 test("the export carries reading sessions and extraction records, and imports into the empty filing a new app writes", async () => {
@@ -691,15 +636,9 @@ test("the export carries reading sessions and extraction records, and imports in
       },
     ],
   });
-  writeFileSync(
-    join(original.root, "reading-sessions.json"),
-    JSON.stringify(sessions),
-  );
+  writeFileSync(join(original.root, "reading-sessions.json"), JSON.stringify(sessions));
   mkdirSync(join(original.root, "lattices.extraction"));
-  writeFileSync(
-    join(original.root, "lattices.extraction/content_list.json"),
-    "[1]",
-  );
+  writeFileSync(join(original.root, "lattices.extraction/content_list.json"), "[1]");
   writeFileSync(
     join(original.root, "lattices.extraction/metadata.json"),
     JSON.stringify({ sourceKind: "ocr", authoritative: true }),
@@ -719,10 +658,7 @@ test("the export carries reading sessions and extraction records, and imports in
   });
 
   const restored = dataHome();
-  const app = await serve(
-    restored.root,
-    join(temporaryDirectory("app-export"), "index.json"),
-  );
+  const app = await serve(restored.root, join(temporaryDirectory("app-export"), "index.json"));
   const themed = await app.request("/api/preferences", {
     method: "PATCH",
     headers: { "Content-Type": "application/json" },
@@ -731,15 +667,10 @@ test("the export carries reading sessions and extraction records, and imports in
   expect(themed.status).toBe(200);
   await app.stop();
 
-  const imported = await bucketCommand(restored.home, [
-    "import-index",
-    exportFile,
-  ]);
+  const imported = await bucketCommand(restored.home, ["import-index", exportFile]);
 
   expect(imported.exitCode).toBe(0);
-  expect(readOrganization(restored.root)).toEqual(
-    readOrganization(original.root),
-  );
+  expect(readOrganization(restored.root)).toEqual(readOrganization(original.root));
   expect(
     onRecords(restored.root, (records) =>
       records
@@ -785,21 +716,14 @@ test("a new capture under a key removed earlier starts unfiled, even when the re
   });
   writeFileSync(
     join(root, "removed.json"),
-    JSON.stringify(
-      RemovedKeysSchema.parse({ version: 1, keys: [lattices.key] }),
-    ),
+    JSON.stringify(RemovedKeysSchema.parse({ version: 1, keys: [lattices.key] })),
   );
   rmSync(join(root, "lattices"), { recursive: true });
-  const app = await serve(
-    root,
-    join(temporaryDirectory("export"), "index.json"),
-  );
+  const app = await serve(root, join(temporaryDirectory("export"), "index.json"));
 
   await captureOver(app, problemSet, "lattices.pdf");
 
-  const library = LibraryPayloadSchema.parse(
-    await (await app.request("/api/library")).json(),
-  );
+  const library = LibraryPayloadSchema.parse(await (await app.request("/api/library")).json());
   const item = library.items.find((listed) => listed.id === "lattices");
   expect(item?.provenance.original_sha256).toBe(sha256(problemSet));
   expect([item?.tags, item?.notes]).toEqual([[], []]);
@@ -814,10 +738,7 @@ async function lostLattices(root: string, exportFile: string) {
     body: JSON.stringify({ keys: ["lattices"], add: ["old"], remove: [] }),
   });
   expect(tagged.status).toBe(200);
-  await exportedWhen(
-    exportFile,
-    (index) => index.items[0]?.filing.tags.length === 1,
-  );
+  await exportedWhen(exportFile, (index) => index.items[0]?.filing.tags.length === 1);
   await first.stop();
   unlinkSync(join(root, "lattices", "lattices.pdf"));
 }
@@ -844,32 +765,23 @@ test("a new capture never takes the key of a lost PDF that the index export stil
 
   await captureOver(app, problemSet, "lattices.pdf");
 
-  const library = LibraryPayloadSchema.parse(
-    await (await app.request("/api/library")).json(),
-  );
-  expect(
-    library.items.map((item) => [item.id, item.provenance.original_sha256]),
-  ).toEqual([[heldAside, sha256(problemSet)]]);
-  expect(
-    library.missing.map((item) => [item.key, item.provenance.original_sha256]),
-  ).toEqual([["lattices", sha256(lectureNotes)]]);
+  const library = LibraryPayloadSchema.parse(await (await app.request("/api/library")).json());
+  expect(library.items.map((item) => [item.id, item.provenance.original_sha256])).toEqual([
+    [heldAside, sha256(problemSet)],
+  ]);
+  expect(library.missing.map((item) => [item.key, item.provenance.original_sha256])).toEqual([
+    ["lattices", sha256(lectureNotes)],
+  ]);
 });
 
 test("a new capture never takes the key of a lost PDF whose filing is still kept", async () => {
   const { root } = dataHome();
   await lostLattices(root, join(temporaryDirectory("export"), "index.json"));
-  const app = await serve(
-    root,
-    join(temporaryDirectory("other-export"), "index.json"),
-  );
+  const app = await serve(root, join(temporaryDirectory("other-export"), "index.json"));
 
   await captureOver(app, problemSet, "lattices.pdf");
 
-  const library = LibraryPayloadSchema.parse(
-    await (await app.request("/api/library")).json(),
-  );
-  expect(library.items.map((item) => [item.id, item.tags])).toEqual([
-    [heldAside, []],
-  ]);
+  const library = LibraryPayloadSchema.parse(await (await app.request("/api/library")).json());
+  expect(library.items.map((item) => [item.id, item.tags])).toEqual([[heldAside, []]]);
   expect(readOrganization(root).items.lattices?.tags).toEqual(["old"]);
 });

@@ -1,20 +1,14 @@
 import { expect, test } from "bun:test";
 import { createHash } from "node:crypto";
-import {
-  copyFileSync,
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  writeFileSync,
-} from "node:fs";
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { parseHTML } from "linkedom";
 import { CaptureResponseSchema } from "../src/contract/capture";
 import { ApiErrorSchema, LibraryPayloadSchema } from "../src/contract/library";
 import { closedPortUrl, EXTRACTIONS_MANIFEST, serveBucket } from "./bucket";
-import { documentsIn } from "./store";
 import { captureForm as makeCaptureForm } from "./capture-helpers";
+import { documentsIn } from "./store";
 
 const fixture = join(import.meta.dir, "fixtures/lecture-notes.pdf");
 const pdfSource = "https://www.math.example.edu/~author/lattices.pdf";
@@ -29,15 +23,10 @@ async function bucket() {
   return { root, app };
 }
 
-const captureForm = (
-  bytes: Uint8Array<ArrayBuffer>,
-  filename: string,
-  titleHint: string,
-) => makeCaptureForm(bytes, pdfSource, filename, titleHint);
+const captureForm = (bytes: Uint8Array<ArrayBuffer>, filename: string, titleHint: string) =>
+  makeCaptureForm(bytes, pdfSource, filename, titleHint);
 
-async function citationTags(
-  response: Response,
-): Promise<Record<string, string>> {
+async function citationTags(response: Response): Promise<Record<string, string>> {
   const { document } = parseHTML(await response.text());
   return Object.fromEntries(
     Array.from(document.querySelectorAll("meta[name^=citation_]"), (meta) => [
@@ -72,9 +61,7 @@ test("a captured PDF is served at its PDF URL and read back into a reader page w
   expect(pdf.headers.get("content-type")).toBe("application/pdf");
   const served = new Uint8Array(await pdf.arrayBuffer());
   expect(sha256(served)).toBe(result.stored_sha256);
-  expect(sha256(served)).toBe(
-    sha256(readFileSync(join(root, "lattices", "lattices.pdf"))),
-  );
+  expect(sha256(served)).toBe(sha256(readFileSync(join(root, "lattices", "lattices.pdf"))));
   expect(sha256(served)).not.toBe(sha256(original));
 
   const reader = await app.request(result.reader_url);
@@ -87,9 +74,7 @@ test("a captured PDF is served at its PDF URL and read back into a reader page w
 
 test("an upload that is not a PDF is refused and nothing is stored", async () => {
   const { root, app } = await bucket();
-  const html = new TextEncoder().encode(
-    "<!doctype html><title>Access denied</title>",
-  );
+  const html = new TextEncoder().encode("<!doctype html><title>Access denied</title>");
 
   const response = await app.request(`/capture-bytes`, {
     method: "POST",
@@ -97,9 +82,7 @@ test("an upload that is not a PDF is refused and nothing is stored", async () =>
   });
 
   expect(response.status).toBe(400);
-  expect(ApiErrorSchema.parse(await response.json()).error.kind).toBe(
-    "not_a_pdf",
-  );
+  expect(ApiErrorSchema.parse(await response.json()).error.kind).toBe("not_a_pdf");
   expect(documentsIn(root)).toEqual([]);
 });
 
@@ -113,19 +96,15 @@ test("keys that name no stored PDF are not found, including encoded traversal", 
 
   expect((await app.request(`/read/missing`)).status).toBe(404);
   expect((await app.request(`/pdf/missing.pdf`)).status).toBe(404);
-  expect((await app.request(`/pdf/..%2F..%2Fetc%2Fpasswd.pdf`)).status).toBe(
-    404,
-  );
+  expect((await app.request(`/pdf/..%2F..%2Fetc%2Fpasswd.pdf`)).status).toBe(404);
   expect((await app.request(`/read/..%2Foutside`)).status).toBe(404);
 });
 
 test("PDFs captured at once under one file name all land, each under its own key", async () => {
   const { root, app } = await bucket();
-  const pdfs = [
-    "lecture-notes.pdf",
-    "problem-set.pdf",
-    "ten-page-notes.pdf",
-  ].map((name) => readFileSync(join(import.meta.dir, "fixtures", name)));
+  const pdfs = ["lecture-notes.pdf", "problem-set.pdf", "ten-page-notes.pdf"].map((name) =>
+    readFileSync(join(import.meta.dir, "fixtures", name)),
+  );
 
   const responses = await Promise.all(
     pdfs.map((bytes) =>
@@ -137,9 +116,7 @@ test("PDFs captured at once under one file name all land, each under its own key
   );
 
   const results = await Promise.all(
-    responses.map(async (response) =>
-      CaptureResponseSchema.parse(await response.json()),
-    ),
+    responses.map(async (response) => CaptureResponseSchema.parse(await response.json())),
   );
   const keys = results.map((result) => result.key);
   expect(new Set(keys).size).toBe(3);
@@ -148,9 +125,9 @@ test("PDFs captured at once under one file name all land, each under its own key
     pdfs.map((bytes) => sha256(bytes)),
   );
   for (const result of results) {
-    expect(
-      sha256(readFileSync(join(root, result.key, `${result.key}.pdf`))),
-    ).toBe(result.stored_sha256);
+    expect(sha256(readFileSync(join(root, result.key, `${result.key}.pdf`)))).toBe(
+      result.stored_sha256,
+    );
   }
   expect(documentsIn(root)).toEqual(keys.toSorted());
 });
@@ -161,9 +138,7 @@ test("capture skips an existing document directory and preserves its unrelated a
   mkdirSync(join(originalDocument, "research"), { recursive: true });
   writeFileSync(join(originalDocument, "download.md"), "# Another paper\n");
   writeFileSync(join(originalDocument, "research", "notes.txt"), "unrelated\n");
-  const original = readFileSync(
-    join(import.meta.dir, "fixtures/problem-set.pdf"),
-  );
+  const original = readFileSync(join(import.meta.dir, "fixtures/problem-set.pdf"));
 
   const response = await app.request("/capture-bytes", {
     method: "POST",
@@ -173,15 +148,9 @@ test("capture skips an existing document directory and preserves its unrelated a
   expect(response.status).toBe(200);
   const result = CaptureResponseSchema.parse(await response.json());
   expect(result.key).toBe(`download--${sha256(original).slice(0, 12)}`);
-  expect(readFileSync(join(originalDocument, "download.md"), "utf8")).toBe(
-    "# Another paper\n",
-  );
-  expect(
-    readFileSync(join(originalDocument, "research", "notes.txt"), "utf8"),
-  ).toBe("unrelated\n");
-  const library = LibraryPayloadSchema.parse(
-    await (await app.request("/api/library")).json(),
-  );
+  expect(readFileSync(join(originalDocument, "download.md"), "utf8")).toBe("# Another paper\n");
+  expect(readFileSync(join(originalDocument, "research", "notes.txt"), "utf8")).toBe("unrelated\n");
+  const library = LibraryPayloadSchema.parse(await (await app.request("/api/library")).json());
   expect(library.items.map((item) => item.id)).toEqual([result.key]);
   expect(library.items[0]?.extraction.status).toBe("none");
 });
@@ -201,9 +170,7 @@ test("the same PDF captured from another URL under another name is the item alre
   const form = captureForm(bytes, "fulltext.pdf", "Full text");
   form.set("pdf_url", "https://mirror.example.org/fulltext.pdf");
   const again = CaptureResponseSchema.parse(
-    await (
-      await app.request(`/capture-bytes`, { method: "POST", body: form })
-    ).json(),
+    await (await app.request(`/capture-bytes`, { method: "POST", body: form })).json(),
   );
 
   expect([again.existing, again.key, again.provenance]).toEqual([
@@ -225,9 +192,7 @@ test("a file name with no usable stem keys the PDF by its hash, and the library 
 
   const result = CaptureResponseSchema.parse(await response.json());
   expect(result.key).toBe(sha256(bytes).slice(0, 12));
-  const library = LibraryPayloadSchema.parse(
-    await (await app.request("/api/library")).json(),
-  );
+  const library = LibraryPayloadSchema.parse(await (await app.request("/api/library")).json());
   expect(library.items.map((item) => item.id)).toEqual([result.key]);
 });
 

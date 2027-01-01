@@ -92,7 +92,9 @@ test("confident arXiv replacement keeps one filed paper and is idempotent", asyn
   const second = results.find((result) => result.existing);
   expect(first).toBeDefined();
   expect(second).toBeDefined();
-  if (first === undefined || second === undefined) throw new Error("promotion was not idempotent");
+  if (first === undefined || second === undefined) {
+    throw new Error("promotion was not idempotent");
+  }
   expect(first.existing).toBe(false);
   expect(first.sourceLineage.originalKey).toBe("000-original");
   expect(first.sourceLineage.preferredKey).toBe(first.key);
@@ -100,33 +102,23 @@ test("confident arXiv replacement keeps one filed paper and is idempotent", asyn
   const preferred = await item(first.key);
   expect(first.key).toBe("000-original");
   expect(preferred.sourceLineage?.originalProvenance).toEqual(originalBefore);
-  expect(preferred.provenance.pdf_url).toBe(
-    "https://arxiv.org/pdf/1234.5678v1",
-  );
-  expect(preferred.mirrors.map((mirror) => mirror.url)).toContain(
-    at("/mirror/promotion.pdf"),
-  );
+  expect(preferred.provenance.pdf_url).toBe("https://arxiv.org/pdf/1234.5678v1");
+  expect(preferred.mirrors.map((mirror) => mirror.url)).toContain(at("/mirror/promotion.pdf"));
   expect(preferred.tags).toContain("research");
   expect(preferred.reading).toMatchObject({
     status: "viewed",
     page: 1,
     pages: 2,
   });
-  expect((await library()).items.map((entry) => entry.id)).toEqual([
-    "000-original",
-  ]);
-  expect(
-    readFileSync(join(root, "000-original", "000-original.pdf")),
-  ).not.toEqual(lectureNotes);
+  expect((await library()).items.map((entry) => entry.id)).toEqual(["000-original"]);
+  expect(readFileSync(join(root, "000-original", "000-original.pdf"))).not.toEqual(lectureNotes);
   expect(existsSync(join(document, "000-original.md"))).toBe(false);
   expect(readFileSync(join(document, "research", "catalog.json"), "utf8")).toBe(
     '{"subject":"lattice"}',
   );
 
   expect(second).toMatchObject({ existing: true, key: first.key });
-  expect((await library()).items.map((entry) => entry.id)).toEqual([
-    "000-original",
-  ]);
+  expect((await library()).items.map((entry) => entry.id)).toEqual(["000-original"]);
 });
 
 test("a long paper key can be replaced without exceeding filesystem name limits", async () => {
@@ -146,15 +138,9 @@ test("a long paper key can be replaced without exceeding filesystem name limits"
   const key = `long-${"x".repeat(115)}`;
   await capture(lectureNotes, key, at("/notes/long.pdf"));
   const candidate = await discoveredCandidate(root, key, request);
-  const response = await request(
-    "POST",
-    `/api/items/${key}/arxiv/promote`,
-    candidate,
-  );
+  const response = await request("POST", `/api/items/${key}/arxiv/promote`, candidate);
   expect(response.status).toBe(200);
-  expect(ArxivPromotionResponseSchema.parse(await response.json()).key).toBe(
-    key,
-  );
+  expect(ArxivPromotionResponseSchema.parse(await response.json()).key).toBe(key);
   expect((await library()).items.map((paper) => paper.id)).toEqual([key]);
 });
 
@@ -171,35 +157,22 @@ test("promotion preserves a distinct arXiv item even when its original bytes mat
       request_interval_seconds: 0,
     },
   };
-  const { root, request, capture, item, library } = await bucket(
-    null,
-    localArxiv,
-  );
+  const { root, request, capture, item, library } = await bucket(null, localArxiv);
   await capture(lectureNotes, "same-bytes", at("/notes/same-bytes.pdf"));
   const original = (await item("same-bytes")).provenance;
   const candidate = await discoveredCandidate(root, "same-bytes", request);
-  const response = await request(
-    "POST",
-    "/api/items/same-bytes/arxiv/promote",
-    candidate,
-  );
+  const response = await request("POST", "/api/items/same-bytes/arxiv/promote", candidate);
   expect(response.status).toBe(200);
   const promoted = ArxivPromotionResponseSchema.parse(await response.json());
   expect(promoted.key).toBe("same-bytes");
-  expect((await item("same-bytes")).sourceLineage?.originalProvenance).toEqual(
-    original,
-  );
-  expect((await item(promoted.key)).provenance.pdf_url).toBe(
-    "https://arxiv.org/pdf/1234.5678v1",
-  );
+  expect((await item("same-bytes")).sourceLineage?.originalProvenance).toEqual(original);
+  expect((await item(promoted.key)).provenance.pdf_url).toBe("https://arxiv.org/pdf/1234.5678v1");
   expect((await library()).items).toHaveLength(1);
 });
 
 test("a promoted item is eligible for version-matched arXiv source extraction", async () => {
   const source = gzipSync(
-    Buffer.from(
-      "\\documentclass{article}\\begin{document}Promoted source.\\end{document}",
-    ),
+    Buffer.from("\\documentclass{article}\\begin{document}Promoted source.\\end{document}"),
   );
   served.set("/pdf/1234.5678v1", problemSet);
   served.set("/e-print/1234.5678v1", new Uint8Array(source));
@@ -227,12 +200,7 @@ test("a promoted item is eligible for version-matched arXiv source extraction", 
           name: "arXiv LaTeX source",
           source_kind: "arxiv_latex",
           authoritative: true,
-          command: [
-            "pdfbucket-arxiv-source",
-            "$pdf",
-            "$output",
-            publisher.url.origin,
-          ],
+          command: ["pdfbucket-arxiv-source", "$pdf", "$output", publisher.url.origin],
           accepted_inputs: [
             {
               kind: "pdf",
@@ -245,22 +213,10 @@ test("a promoted item is eligible for version-matched arXiv source extraction", 
       ],
     }),
   );
-  const { root, request, capture, item } = await bucket(
-    null,
-    localArxiv,
-    manifest,
-  );
-  await capture(
-    lectureNotes,
-    "extraction-original",
-    at("/notes/extraction-original.pdf"),
-  );
+  const { root, request, capture, item } = await bucket(null, localArxiv, manifest);
+  await capture(lectureNotes, "extraction-original", at("/notes/extraction-original.pdf"));
   const original = (await item("extraction-original")).provenance;
-  const candidate = await discoveredCandidate(
-    root,
-    "extraction-original",
-    request,
-  );
+  const candidate = await discoveredCandidate(root, "extraction-original", request);
   const promotion = await request(
     "POST",
     "/api/items/extraction-original/arxiv/promote",
@@ -268,23 +224,13 @@ test("a promoted item is eligible for version-matched arXiv source extraction", 
   );
   expect(promotion.status).toBe(200);
   const promoted = ArxivPromotionResponseSchema.parse(await promotion.json());
-  const extraction = await request(
-    "POST",
-    `/api/items/${promoted.key}/extractions/arxiv-source`,
-  );
+  const extraction = await request("POST", `/api/items/${promoted.key}/extractions/arxiv-source`);
   expect(extraction.status).toBe(200);
   expect(
-    readFileSync(
-      join(root, promoted.key, `${promoted.key}.extraction/source.eprint`),
-    ),
+    readFileSync(join(root, promoted.key, `${promoted.key}.extraction/source.eprint`)),
   ).toEqual(source);
   expect(
-    readFileSync(
-      join(root, promoted.key, `${promoted.key}.extraction/source/main.tex`),
-      "utf8",
-    ),
+    readFileSync(join(root, promoted.key, `${promoted.key}.extraction/source/main.tex`), "utf8"),
   ).toContain("Promoted source.");
-  expect(
-    (await item("extraction-original")).sourceLineage?.originalProvenance,
-  ).toEqual(original);
+  expect((await item("extraction-original")).sourceLineage?.originalProvenance).toEqual(original);
 });

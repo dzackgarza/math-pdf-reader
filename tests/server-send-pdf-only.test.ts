@@ -9,11 +9,13 @@ import {
   errorKind,
   expectPaperKept,
   keepOffline,
+  LATER_STEPS,
   libraryItem,
   localPaper,
   refusesCollectionName,
   sendPdfOnly,
   stubbedBucket,
+  unnamedStandalone,
   type ZoteroStub,
 } from "./zotero-stub";
 
@@ -42,10 +44,7 @@ test("Send PDF Only refuses an item with notes or Markdown, which a standalone P
       note: "Lemma 2 needs the sign convention of section 1.",
     }),
   });
-  writeFileSync(
-    join(bucket.root, "lattices", "lattices.md"),
-    "# Lattices and Quadratic Forms\n",
-  );
+  writeFileSync(join(bucket.root, "lattices", "lattices.md"), "# Lattices and Quadratic Forms\n");
   const before = await localPaper(bucket, "lattices");
 
   const response = await bucket.request("/api/items/lattices/zotero/pdf-only", {
@@ -81,10 +80,7 @@ test("a standalone PDF in Zotero owes nothing more, and every send of it is refu
   const bucket = await emptyBucket();
   await capture(bucket, "lattices");
   recordZotero(bucket.root, "lattices", STANDALONE);
-  writeFileSync(
-    join(bucket.root, "lattices", "lattices.md"),
-    "# Lattices and Quadratic Forms\n",
-  );
+  writeFileSync(join(bucket.root, "lattices", "lattices.md"), "# Lattices and Quadratic Forms\n");
 
   expect((await libraryItem(bucket, "lattices"))?.zotero).toEqual({
     status: "sent",
@@ -145,6 +141,30 @@ test("Send PDF Only retains the paper until the target collection can be named",
   expect(await libraryItem(bucket, "lattices")).toBeUndefined();
   expect((await bucket.request("/read/lattices")).status).toBe(404);
 });
+
+test("a note added after an accepted Send PDF Only is not lost: the next one refuses and keeps the paper", async () => {
+  const { bucket, zotero, sentFirst } = await unnamedStandalone();
+  await LATER_STEPS.notes.prepare(bucket);
+  const before = await localPaper(bucket, "k3-surfaces");
+
+  const retried = await sendPdfOnly(bucket, "k3-surfaces");
+
+  await expectPaperKept(bucket, "k3-surfaces", before);
+  expect(retried.status).toBe(409);
+  expect(ApiErrorSchema.parse(await retried.json()).error).toMatchObject({
+    kind: "pdf_only_refused",
+    message: `k3-surfaces has a note, which its standalone PDF ${sentFirst} in Zotero cannot hold: the paper stays in the library while it has a note`,
+  });
+  expect(zotero.standalone.map((child) => child.key)).toEqual([sentFirst]);
+
+  const [note] = (await libraryItem(bucket, "k3-surfaces"))?.notes ?? [];
+  await bucket.request(`/api/items/k3-surfaces/notes/${note?.id}`, { method: "DELETE" });
+  const finished = await sendPdfOnly(bucket, "k3-surfaces");
+
+  expect(finished.status).toBe(200);
+  expect(await libraryItem(bucket, "k3-surfaces")).toBeUndefined();
+  expect(zotero.standalone).toHaveLength(1);
+}, 30_000);
 
 test("Send PDF Only of a paper that Keep offline holds owes nothing once the target collection is named", async () => {
   const { bucket, zotero } = await stubbedBucket(undefined, { existingPaper: true });

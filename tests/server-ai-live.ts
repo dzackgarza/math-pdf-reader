@@ -1,18 +1,16 @@
 import { expect, test } from "bun:test";
 import { createHash, randomInt, randomUUID } from "node:crypto";
-import {
-  existsSync,
-  mkdtempSync,
-  readFileSync,
-  rmSync,
-  writeFileSync,
-} from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { ApiErrorSchema, ArxivSearchResponseSchema, LibraryPayloadSchema } from "../src/contract/library";
 import { AiSessionSchema } from "../src/contract/ai";
 import { CONFIG_PATH, loadAppConfig } from "../src/contract/config";
 import { ExtractionOutcomeSchema } from "../src/contract/extraction";
+import {
+  ApiErrorSchema,
+  ArxivSearchResponseSchema,
+  LibraryPayloadSchema,
+} from "../src/contract/library";
 import { askAssistant, assistantClient, freePort, MessagesSchema } from "./assistant-turn";
 import { closedPortUrl, serveBucket } from "./bucket";
 import { recordMetadata } from "./store";
@@ -29,7 +27,9 @@ test("the assistant inspects the original PDF with the shell and discovers a new
     fetch(request) {
       const path = new URL(request.url).pathname;
       if (path === "/api/query") {
-        return new Response('<feed xmlns="http://www.w3.org/2005/Atom"><entry><id>http://arxiv.org/abs/1234.5678v1</id><title>Lecture Notes</title><published>2024-01-01T00:00:00Z</published><author><name>An Author</name></author></entry></feed>');
+        return new Response(
+          '<feed xmlns="http://www.w3.org/2005/Atom"><entry><id>http://arxiv.org/abs/1234.5678v1</id><title>Lecture Notes</title><published>2024-01-01T00:00:00Z</published><author><name>An Author</name></author></entry></feed>',
+        );
       }
       if (path === "/pdf/1234.5678v1" && replacement) {
         return new Response(replacement, { headers: { "Content-Type": "application/pdf" } });
@@ -65,9 +65,7 @@ test("the assistant inspects the original PDF with the shell and discovers a new
             "# Lecture 2",
             passage,
           ],
-          accepted_inputs: [
-            { kind: "pdf", id: "pdf", label: "PDF", limits: [] },
-          ],
+          accepted_inputs: [{ kind: "pdf", id: "pdf", label: "PDF", limits: [] }],
         },
       ],
     }),
@@ -102,10 +100,7 @@ test("the assistant inspects the original PDF with the shell and discovers a new
     );
     form.set("pdf_url", "https://www.math.example.edu/~author/long-notes.pdf");
     form.set("title_hint", "Long Notes");
-    expect(
-      (await app.request("/capture-bytes", { method: "POST", body: form }))
-        .status,
-    ).toBe(200);
+    expect((await app.request("/capture-bytes", { method: "POST", body: form })).status).toBe(200);
     expect((await app.request("/api/ai/text/long-notes")).status).toBe(404);
 
     const opened = await app.request("/api/ai/session", {
@@ -117,8 +112,7 @@ test("the assistant inspects the original PDF with the shell and discovers a new
     const addresses = AiSessionSchema.parse(await opened.json());
     const assistantRequest = assistantClient(app.indexExport, addresses.pairUrl);
     const sessionID = addresses.sessionUrl.split("/session/").at(-1)!;
-    const ask = (text: string, chat = sessionID) =>
-      askAssistant(assistantRequest, chat, text);
+    const ask = (text: string, chat = sessionID) => askAssistant(assistantRequest, chat, text);
 
     let stage = "original prompt";
     let currentChat = sessionID;
@@ -137,7 +131,9 @@ test("the assistant inspects the original PDF with the shell and discovers a new
               type: part.type,
               name: part.name,
               status: part.state?.status,
-              hasPublishedPassage: part.state?.content?.some((block) => block.text?.includes(passage) === true),
+              hasPublishedPassage: part.state?.content?.some(
+                (block) => block.text?.includes(passage) === true,
+              ),
             })),
           }));
           process.stderr.write(`assistant-live stalled at ${stage}: ${JSON.stringify(trace)}\n`);
@@ -148,9 +144,7 @@ test("the assistant inspects the original PDF with the shell and discovers a new
     }, 200_000);
 
     const pdf = join(root, "long-notes", "long-notes.pdf");
-    const expectedHash = createHash("sha256")
-      .update(readFileSync(pdf))
-      .digest("hex");
+    const expectedHash = createHash("sha256").update(readFileSync(pdf)).digest("hex");
     const pdfAnswer = await ask(
       [
         "Use the shell tool to inspect the original PDF and report its SHA-256.",
@@ -164,19 +158,25 @@ test("the assistant inspects the original PDF with the shell and discovers a new
       .map((part) => part.text)
       .join(" ");
     expect(coverAnswer).toContain(expectedHash);
-    const originalHistory = await assistantRequest(`/api/session/${sessionID}/message?type=assistant&order=desc&limit=50`);
+    const originalHistory = await assistantRequest(
+      `/api/session/${sessionID}/message?type=assistant&order=desc&limit=50`,
+    );
     expect(originalHistory.status).toBe(200);
-    expect(MessagesSchema.parse(await originalHistory.json()).data.flatMap((message) => message.content).some((part) =>
-      part.type === "tool" && part.name === "shell" && part.state?.status === "completed" &&
-      part.state.content?.some((block) => block.text?.includes(expectedHash) === true) === true,
-    )).toBe(true);
+    expect(
+      MessagesSchema.parse(await originalHistory.json())
+        .data.flatMap((message) => message.content)
+        .some(
+          (part) =>
+            part.type === "tool" &&
+            part.name === "shell" &&
+            part.state?.status === "completed" &&
+            part.state.content?.some((block) => block.text?.includes(expectedHash) === true) ===
+              true,
+        ),
+    ).toBe(true);
     expect(coverAnswer).toContain(catalogNumber);
-    expect(coverAnswer.replaceAll("*", "")).toMatch(
-      /Signer\s*[:|]\s*\x60?UNREADABLE/i,
-    );
-    expect(coverAnswer).toMatch(
-      /redact|obscur|black(?:ed| box| bar| rectangle)/i,
-    );
+    expect(coverAnswer.replaceAll("*", "")).toMatch(/Signer\s*[:|]\s*\x60?UNREADABLE/i);
+    expect(coverAnswer).toMatch(/redact|obscur|black(?:ed| box| bar| rectangle)/i);
     stage = "extraction setup";
 
     const displayed = LibraryPayloadSchema.parse(
@@ -201,19 +201,13 @@ test("the assistant inspects the original PDF with the shell and discovers a new
     expect(context).toContain("PDF text search hint only");
     expect(context).toContain("lattice Z2");
     const accession = randomUUID();
-    writeFileSync(
-      join(root, "long-notes", "catalog.json"),
-      JSON.stringify({ accession }),
-    );
+    writeFileSync(join(root, "long-notes", "catalog.json"), JSON.stringify({ accession }));
     const paper = join(root, "long-notes");
     const markdownPath = join(paper, "long-notes.md");
     expect(existsSync(markdownPath)).toBe(false);
-    const extraction = await app.request(
-      "/api/items/long-notes/extractions/live-passage",
-      {
-        method: "POST",
-      },
-    );
+    const extraction = await app.request("/api/items/long-notes/extractions/live-passage", {
+      method: "POST",
+    });
     expect(extraction.status).toBe(200);
     const outcome = ExtractionOutcomeSchema.parse(await extraction.json());
     expect(outcome).toMatchObject({
@@ -226,16 +220,10 @@ test("the assistant inspects the original PDF with the shell and discovers a new
     expect(published).toContain(passage);
     expect(outcome.status).toBe("succeeded");
     if (outcome.status === "succeeded") {
-      expect(outcome.markdown?.sha256).toBe(
-        createHash("sha256").update(published).digest("hex"),
-      );
+      expect(outcome.markdown?.sha256).toBe(createHash("sha256").update(published).digest("hex"));
     }
-    const library = LibraryPayloadSchema.parse(
-      await (await app.request("/api/library")).json(),
-    );
-    expect(
-      library.items.find((item) => item.id === "long-notes")?.extraction,
-    ).toMatchObject({
+    const library = LibraryPayloadSchema.parse(await (await app.request("/api/library")).json());
+    expect(library.items.find((item) => item.id === "long-notes")?.extraction).toMatchObject({
       status: "extracted",
       sourceKind: "document_structure",
       authoritative: true,
@@ -271,23 +259,36 @@ test("the assistant inspects the original PDF with the shell and discovers a new
     expect(discoveryAnswer).toContain(accession);
     expect(
       shellReads.length,
-      JSON.stringify(toolCalls.map((part) => ({
-        name: part.name,
-        status: part.state?.status,
-        hasPublishedPassage: part.state?.content?.some((block) => block.text?.includes(passage) === true),
-      }))),
+      JSON.stringify(
+        toolCalls.map((part) => ({
+          name: part.name,
+          status: part.state?.status,
+          hasPublishedPassage: part.state?.content?.some(
+            (block) => block.text?.includes(passage) === true,
+          ),
+        })),
+      ),
     ).toBeGreaterThan(0);
     stage = "arXiv search";
-    await recordMetadata(root, "long-notes", "resolver", { title: "Lecture Notes", authors: ["An Author"], year: 2024 });
+    await recordMetadata(root, "long-notes", "resolver", {
+      title: "Lecture Notes",
+      authors: ["An Author"],
+      year: 2024,
+    });
     const search = await app.request("/api/items/long-notes/arxiv", { method: "POST" });
     const [candidate] = ArxivSearchResponseSchema.parse(await search.json()).matches;
     expect(candidate?.id).toBe("1234.5678");
-    const promote = () => app.request("/api/items/long-notes/arxiv/promote", {
-      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(candidate),
-    });
+    const promote = () =>
+      app.request("/api/items/long-notes/arxiv/promote", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(candidate),
+      });
     const chatUrl = async () => {
       const response = await app.request("/api/ai/session", {
-        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ key: "long-notes" }),
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ key: "long-notes" }),
       });
       return AiSessionSchema.parse(await response.json()).sessionUrl;
     };
@@ -299,14 +300,24 @@ test("the assistant inspects the original PDF with the shell and discovers a new
     expect(failure.message).toContain("404");
     expect(await chatUrl()).toBe(addresses.sessionUrl);
     const latestAnswer = async (id: string) => {
-      const response = await assistantRequest(`/api/session/${id}/message?type=assistant&order=desc&limit=1`);
+      const response = await assistantRequest(
+        `/api/session/${id}/message?type=assistant&order=desc&limit=1`,
+      );
       expect(response.status).toBe(200);
-      return MessagesSchema.parse(await response.json()).data.flatMap((message) => message.content)
-        .filter((part) => part.type === "text").map((part) => part.text).join(" ");
+      return MessagesSchema.parse(await response.json())
+        .data.flatMap((message) => message.content)
+        .filter((part) => part.type === "text")
+        .map((part) => part.text)
+        .join(" ");
     };
     expect(await latestAnswer(sessionID)).toContain(marker);
     const editionNumber = String(randomInt(1000000, 10000000));
-    const edition = Bun.spawnSync([join(import.meta.dir, "../.venv/bin/python"), join(fixtures, "assistant-scan.py"), join(fixtures, "long-notes.pdf"), editionNumber]);
+    const edition = Bun.spawnSync([
+      join(import.meta.dir, "../.venv/bin/python"),
+      join(fixtures, "assistant-scan.py"),
+      join(fixtures, "long-notes.pdf"),
+      editionNumber,
+    ]);
     expect(edition.exitCode).toBe(0);
     replacement = new Uint8Array(edition.stdout);
     stage = "replacement promotion";
@@ -317,8 +328,16 @@ test("the assistant inspects the original PDF with the shell and discovers a new
     const newId = newUrl.split("/session/").at(-1)!;
     currentChat = newId;
     stage = "replacement prompt";
-    const answer = await ask("Inspect the scanned cover of the current PDF using pdftoppm and tesseract. What catalog number is printed there?", newId);
-    expect(answer.filter((part) => part.type === "text").map((part) => part.text).join(" ")).toContain(editionNumber);
+    const answer = await ask(
+      "Inspect the scanned cover of the current PDF using pdftoppm and tesseract. What catalog number is printed there?",
+      newId,
+    );
+    expect(
+      answer
+        .filter((part) => part.type === "text")
+        .map((part) => part.text)
+        .join(" "),
+    ).toContain(editionNumber);
     stage = "repeat promotion";
     expect((await promote()).status).toBe(200);
     expect(await chatUrl()).toBe(newUrl);

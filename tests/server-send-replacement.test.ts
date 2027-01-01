@@ -22,9 +22,7 @@ test("a send whose PDF attach fails keeps the Zotero item, and the next send att
   const { bucket, zotero } = await stubbedBucket(undefined, { existingPaper: true });
   await filePaper(bucket, "lattices");
   zotero.refuse = (request) =>
-    attachesPdf(request)
-      ? refusal(500, "attach_file_to_item", "Disk full", request.body)
-      : null;
+    attachesPdf(request) ? refusal(500, "attach_file_to_item", "Disk full", request.body) : null;
   const before = await localPaper(bucket, "lattices");
 
   const failed = await send(bucket, "lattices");

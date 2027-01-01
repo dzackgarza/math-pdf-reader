@@ -1,6 +1,6 @@
 """One reading session in the desktop app, driven through its own window.
 
-The release app (target/release/pdf-bucket-desktop) runs against a scratch data home whose runtime
+The app (target/scenarios/pdf-bucket-desktop, the release build without link-time optimization) runs against a scratch data home whose runtime
 files are the checkout's, on a headless Weston display, under WebKitWebDriver (Tauri's WebDriver
 path on Linux). `just test-desktop` runs it in a private network namespace, so the app can take its
 fixed port. pytest collects this file only when it is named on the command line.
@@ -30,6 +30,7 @@ from __future__ import annotations
 import configparser
 import json
 import os
+import select
 import signal
 import socket
 import subprocess
@@ -59,7 +60,7 @@ subprocess.run(
     [sys.executable, str(REPO / "scripts/test-runtime.py"), "check", "desktop"],
     check=True,
 )
-APP = REPO / "target/release/pdf-bucket-desktop"
+APP = REPO / "target/scenarios/pdf-bucket-desktop"
 ORIGIN = f"http://127.0.0.1:{json.loads((REPO / 'pdf-bucket.config.json').read_text())['server']['port']}"
 FIXTURES = REPO / "tests/fixtures"
 RUNTIME = {
@@ -68,6 +69,7 @@ RUNTIME = {
     ".venv": REPO / ".venv",
 }
 SETTLE = 2.0
+WEEKLY = os.environ.get("GITHUB_EVENT_NAME") in {"schedule", "workflow_dispatch"}
 type Script = str | int | float | bool | None | list[Script] | dict[str, Script]
 
 
@@ -360,7 +362,12 @@ def test_wheel_reading_keeps_position(app: webdriver.WebKitGTK, tmp_path: Path) 
         " S.addEventListener('scroll', (e) => window.__moves.push(['dom-scroll', at(), named(e.target), Math.round(e.target.scrollTop)]), true);"
         " window.addEventListener('wheel', (e) => window.__moves.push(['wheel', at(), named(e.composedPath()[0]), e.deltaY, e.deltaMode, e.defaultPrevented]));"
     )
-    for delta in [240] * 20 + [-240] * 20:
+    # The view jumped when a page rendered during a scroll. 6 steps leave page 1 and render the next
+    # pages; the weekly run scrolls through six pages.
+    steps = 20 if WEEKLY else 6
+    if not WEEKLY:
+        print("Not run here, the weekly run has it: 20 wheel steps in each direction")
+    for delta in [240] * steps + [-240] * steps:
         before = reader.number("P('viewport').getMetrics().scrollTop")
         reader.run(f"window.__moves.push(['wheel-sent', window.__at(), {delta}])")
         actions = ActionChains(app)
@@ -1900,24 +1907,39 @@ def tray() -> tuple[str, str, str, list[tuple[int, str]]]:
     object path and the menu's items.
 
     libappindicator exports the item under /org/ayatana/NotificationItem/ on one of the app's
-    connections; the others time out or have no introspection, so only that one is read.
+    connections. The others have no introspection, or never answer until D-Bus gives up after 25 s,
+    so all are asked at once and the first that has the item is taken.
     """
     entries = json.loads(bus("--json=short", "list"))
-    found = [
-        (entry["name"], path)
+    readers = {
+        entry["name"]: subprocess.Popen(
+            ["busctl", "--user", "--list", "tree", entry["name"]],
+            stdout=subprocess.PIPE,
+            stderr=subprocess.DEVNULL,
+            text=True,
+        )
         for entry in entries
         if entry["name"].startswith(":")
         and (entry.get("process") or "").startswith("pdf-bucket-des")
-        for path in subprocess.run(
-            ["busctl", "--user", "--list", "tree", entry["name"]],
-            capture_output=True,
-            text=True,
-            check=False,
-            timeout=40,
-        ).stdout.split()
-        if path.startswith("/org/ayatana/NotificationItem/")
-        and not path.endswith("/Menu")
-    ]
+    }
+    names = {reader.stdout: name for name, reader in readers.items()}
+    found: list[tuple[str, str]] = []
+    waiting = [stream for stream in names if stream is not None]
+    deadline = time.monotonic() + 40
+    while waiting and not found:
+        ready, _, _ = select.select(waiting, [], [], deadline - time.monotonic())
+        assert ready, f"no connection of the app answered: {list(readers)}"
+        for stream in ready:
+            waiting.remove(stream)
+            found += [
+                (names[stream], path)
+                for path in stream.read().split()
+                if path.startswith("/org/ayatana/NotificationItem/")
+                and not path.endswith("/Menu")
+            ]
+    for reader in readers.values():
+        reader.kill()
+        reader.communicate()
     assert len(found) == 1, found
     name, path = found[0]
     item = "org.kde.StatusNotifierItem"

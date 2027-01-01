@@ -13,6 +13,7 @@ import {
   problemSet,
   waitForFile,
 } from "./store";
+import { cases } from "./weekly";
 
 setDefaultTimeout(30_000);
 
@@ -20,7 +21,7 @@ const publisher = arxivPublisher();
 const { at, served } = publisher;
 afterAll(publisher.stop);
 
-test.each(["CREATED", "PENDING", "BEFORE", "AFTER", "RECORDED"] as const)(
+test.each(cases(["BEFORE", "AFTER"], ["CREATED", "PENDING", "RECORDED"]))(
   "an interrupted %s replacement recovers its paper and cleans its staging directory",
   async (phase) => {
     served.set("/pdf/1234.5678v1", problemSet);
@@ -35,41 +36,23 @@ test.each(["CREATED", "PENDING", "BEFORE", "AFTER", "RECORDED"] as const)(
         request_interval_seconds: 0,
       },
     };
-    const gate = join(
-      mkdtempSync(join(tmpdir(), "pdf-bucket-gate-")),
-      phase.toLowerCase(),
-    );
-    const { root, app, request, capture } = await bucket(
-      null,
-      localArxiv,
-      EXTRACTIONS_MANIFEST,
-      { [`PDF_BUCKET_TEST_PROMOTION_${phase}`]: gate },
-    );
-    await capture(
-      lectureNotes,
-      "cleanup-original",
-      at("/notes/cleanup-original.pdf"),
-    );
+    const gate = join(mkdtempSync(join(tmpdir(), "pdf-bucket-gate-")), phase.toLowerCase());
+    const { root, app, request, capture } = await bucket(null, localArxiv, EXTRACTIONS_MANIFEST, {
+      [`PDF_BUCKET_TEST_PROMOTION_${phase}`]: gate,
+    });
+    await capture(lectureNotes, "cleanup-original", at("/notes/cleanup-original.pdf"));
     const document = join(root, "cleanup-original");
     writeFileSync(join(document, "catalog.txt"), "independent paper data");
-    const candidate = await discoveredCandidate(
-      root,
-      "cleanup-original",
-      request,
-    );
+    const candidate = await discoveredCandidate(root, "cleanup-original", request);
     const originalPdf = readFileSync(join(document, "cleanup-original.pdf"));
-    const pending = request(
-      "POST",
-      "/api/items/cleanup-original/arxiv/promote",
-      candidate,
-    ).catch(() => undefined);
+    const pending = request("POST", "/api/items/cleanup-original/arxiv/promote", candidate).catch(
+      () => undefined,
+    );
     await waitForFile(`${gate}.ready`);
     await app.stop();
     await pending;
     const prefix = `.replacement-${Buffer.from("cleanup-original").toString("hex")}-`;
-    expect(
-      readdirSync(root).filter((name) => name.startsWith(prefix)),
-    ).toHaveLength(1);
+    expect(readdirSync(root).filter((name) => name.startsWith(prefix))).toHaveLength(1);
     const unrelated = join(
       root,
       `.replacement-${Buffer.from("unrelated").toString("hex")}-00000000-0000-4000-8000-000000000001`,
@@ -85,36 +68,25 @@ test.each(["CREATED", "PENDING", "BEFORE", "AFTER", "RECORDED"] as const)(
     try {
       const deadline = Date.now() + 10_000;
       while (readdirSync(root).some((name) => name.startsWith(prefix))) {
-        if (Date.now() > deadline)
+        if (Date.now() > deadline) {
           throw new Error("the interrupted promotion was not cleaned");
+        }
         await Bun.sleep(50);
       }
       const library = LibraryPayloadSchema.parse(
         await (await restarted.request("/api/library")).json(),
       );
-      expect(library.items.map((item) => item.id)).toEqual([
-        "cleanup-original",
-      ]);
-      expect(readFileSync(join(document, "catalog.txt"), "utf8")).toBe(
-        "independent paper data",
-      );
+      expect(library.items.map((item) => item.id)).toEqual(["cleanup-original"]);
+      expect(readFileSync(join(document, "catalog.txt"), "utf8")).toBe("independent paper data");
       if (phase === "AFTER" || phase === "RECORDED") {
-        expect(library.items[0]?.sourceLineage?.preferredKey).toBe(
-          "cleanup-original",
-        );
+        expect(library.items[0]?.sourceLineage?.preferredKey).toBe("cleanup-original");
         expect(library.items[0]?.provenance.pdf_url).toBe(candidate.pdfUrl);
-        expect(
-          readFileSync(join(document, "cleanup-original.pdf")),
-        ).not.toEqual(originalPdf);
+        expect(readFileSync(join(document, "cleanup-original.pdf"))).not.toEqual(originalPdf);
       } else {
         expect(library.items[0]?.sourceLineage).toBeUndefined();
-        expect(readFileSync(join(document, "cleanup-original.pdf"))).toEqual(
-          originalPdf,
-        );
+        expect(readFileSync(join(document, "cleanup-original.pdf"))).toEqual(originalPdf);
       }
-      expect(readFileSync(join(unrelated, "pending.pdf"), "utf8")).toBe(
-        "user data",
-      );
+      expect(readFileSync(join(unrelated, "pending.pdf"), "utf8")).toBe("user data");
     } finally {
       await restarted.stop();
     }

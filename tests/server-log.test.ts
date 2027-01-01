@@ -65,7 +65,9 @@ async function loggedBucket(options: Partial<BucketOptions>) {
         .split("\n")
         .find((line) => parts.every((part) => line.includes(part)));
     const deadline = Date.now() + 3000;
-    while (found() === undefined && Date.now() < deadline) await Bun.sleep(50);
+    while (found() === undefined && Date.now() < deadline) {
+      await Bun.sleep(50);
+    }
     expect(found(), `${parts.join(" + ")} in the log:\n${readFileSync(log, "utf8")}`).toBeDefined();
   };
   return { app, holds };
@@ -112,7 +114,9 @@ test("the log holds why Retrieve metadata failed after a capture", async () => {
   await captureLattices(app);
 
   const { outcome } = await events.next("metadata", MetadataEventSchema);
-  if (outcome.status !== "error") throw new Error(`the outcome is ${JSON.stringify(outcome)}`);
+  if (outcome.status !== "error") {
+    throw new Error(`the outcome is ${JSON.stringify(outcome)}`);
+  }
   await holds("lattices", outcome.message);
   await app.stop();
 });
@@ -162,7 +166,9 @@ test("the log holds why Add Folder could not store a file", async () => {
     body: JSON.stringify({ path: folder }),
   });
   const [file] = FolderImportResponseSchema.parse(await response.json()).files;
-  if (file?.status !== "failed") throw new Error(`the outcome is ${JSON.stringify(file)}`);
+  if (file?.status !== "failed") {
+    throw new Error(`the outcome is ${JSON.stringify(file)}`);
+  }
   await holds("notes.pdf", file.message);
   await app.stop();
 });

@@ -22,7 +22,6 @@ from pdfbucket.provenance import (
     embed_provenance,
     read_record,
 )
-from pdfbucket.thumbnails import render_first_page
 from pdfbucket.wire import (
     ItemTitle,
     Provenance,
@@ -130,6 +129,8 @@ def annotation_count(pdf: Path) -> None:
 @app.command
 def thumbnail(pdf: Path, width: int) -> None:
     """Print PDF's first page, WIDTH pixels wide, as a PNG."""
+    from pdfbucket.thumbnails import render_first_page
+
     write_bytes(render_first_page(pdf, width))
 
 

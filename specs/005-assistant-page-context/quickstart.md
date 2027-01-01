@@ -9,12 +9,12 @@ CI runs the server cases and `just test-assistant-live` through `just test-ci`.
 2. The same chat receives a question after the extraction publishes Markdown.
    The test checks the passage in the shell output and its unique marker in
    the answer.
-3. `tests/server-ai.test.ts` checks page reports when a text hint fails in
+3. `tests/server-ai-page.test.ts` checks page reports when a text hint fails in
    `a failed text hint (a page with a multiplication sign, printed by an ASCII-only subprocess) preserves the page report and permits opening the chat`.
    The live case checks the page number, the search-hint label and the flattened
    notation `Z2`. It checks that the answer uses the `Z^2` notation from the
    published extraction.
-4. `tests/server-ai.test.ts` checks the page locator in
+4. `tests/server-ai-page.test.ts` checks the page locator in
    `the view names the lines of the displayed page, up to the next page anchor, and gives no hint`
    and `the view names the lines of the last page up to the end of the extraction`:
    an anchored `long-notes.md` gives `Lines 7-12 of long-notes.md are the extraction of page 2.`
@@ -33,6 +33,6 @@ CI runs the server cases and `just test-assistant-live` through `just test-ci`.
    when the text of the paper holds a line in the form of an anchor, the refusal of a
    result that lacks a page, a content block or a named image, and the image files that
    the Markdown names.
-7. `tests/server-ai.test.ts` checks the life of the assistant process (FR-023):
+7. `tests/server-ai-turn.test.ts` checks the life of the assistant process (FR-023):
    `the assistant finishes a turn that continues for longer than 10 seconds after the app published an extraction`
    and `the assistant ends when the app ends`.

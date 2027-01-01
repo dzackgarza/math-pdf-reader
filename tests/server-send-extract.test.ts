@@ -34,9 +34,7 @@ test("Send to Zotero and Extract with every plugin failing sends the PDF and no 
 test("Send to Zotero and Extract attaches the PDF before any plugin runs", async () => {
   const { bucket, zotero } = await stubbedBucket({ markdown: "markdown" }, { existingPaper: true });
   zotero.refuse = (request) =>
-    attachesPdf(request)
-      ? refusal(500, "attach_file_to_item", "Disk full", request.body)
-      : null;
+    attachesPdf(request) ? refusal(500, "attach_file_to_item", "Disk full", request.body) : null;
 
   const response = await bucket.request("/api/items/lattices/zotero/extracted", {
     method: "POST",
@@ -65,9 +63,9 @@ test("Send to Zotero and Extract on a paper with Markdown attaches that Markdown
       request.path === "/attach" && request.body?.file_name === `${sent.send.itemKey}_extracted.md`,
   );
   expect(attached).toHaveLength(1);
-  expect(
-    Buffer.from(String(attached[0]?.body?.file_bytes_base64), "base64").toString("utf8"),
-  ).toBe(markdown);
+  expect(Buffer.from(String(attached[0]?.body?.file_bytes_base64), "base64").toString("utf8")).toBe(
+    markdown,
+  );
 }, 30_000);
 
 test("Send to Zotero and Extract attaches the downloaded arXiv source archive", async () => {
@@ -77,13 +75,20 @@ test("Send to Zotero and Extract attaches the downloaded arXiv source archive", 
   mkdirSync(directory, { recursive: true });
   const archive = Bun.gzipSync(Buffer.from("Native TeX source"));
   writeFileSync(join(directory, "source.eprint"), archive);
-  writeFileSync(join(directory, "metadata.json"), JSON.stringify({ sourceKind: "arxiv_latex", authoritative: true }));
+  writeFileSync(
+    join(directory, "metadata.json"),
+    JSON.stringify({ sourceKind: "arxiv_latex", authoritative: true }),
+  );
   const response = await bucket.request("/api/items/lattices/zotero/extracted", { method: "POST" });
   expect(response.status).toBe(200);
   const sent = SendAndExtractResponseSchema.parse(await response.json());
   expect(sent.extractions).toEqual([]);
-  const attached = zotero.requests.filter((request) => request.path === "/attach" && request.body?.file_name === "source.eprint");
-  expect(attached.map((request) => request.body?.file_bytes_base64)).toEqual([Buffer.from(archive).toString("base64")]);
+  const attached = zotero.requests.filter(
+    (request) => request.path === "/attach" && request.body?.file_name === "source.eprint",
+  );
+  expect(attached.map((request) => request.body?.file_bytes_base64)).toEqual([
+    Buffer.from(archive).toString("base64"),
+  ]);
 }, 30_000);
 
 test("Send to Zotero and Extract attaches the arXiv source archive that its chain downloads", async () => {
@@ -131,11 +136,18 @@ test("Send to Zotero and Extract attaches the arXiv source archive that its chai
 }, 30_000);
 
 test("Send to Zotero and Extract reports source service failure before trying OCR", async () => {
-  const { bucket, zotero } = await stubbedBucket({ ocr: "markdown", source: "fail" }, { arxivPlugin: "source" });
+  const { bucket, zotero } = await stubbedBucket(
+    { ocr: "markdown", source: "fail" },
+    { arxivPlugin: "source" },
+  );
   await capture(bucket, "lattices");
   const response = await bucket.request("/api/items/lattices/zotero/extracted", { method: "POST" });
   expect(response.status).toBe(200);
   const sent = SendAndExtractResponseSchema.parse(await response.json());
-  expect(sent.extractions.map((outcome) => [outcome.plugin_id, outcome.status])).toEqual([["source", "failed"]]);
-  expect(zotero.children(sent.send.itemKey).map((child) => child.data.contentType)).toEqual(["application/pdf"]);
+  expect(sent.extractions.map((outcome) => [outcome.plugin_id, outcome.status])).toEqual([
+    ["source", "failed"],
+  ]);
+  expect(zotero.children(sent.send.itemKey).map((child) => child.data.contentType)).toEqual([
+    "application/pdf",
+  ]);
 }, 30_000);

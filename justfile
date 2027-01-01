@@ -108,7 +108,7 @@ firefox-policy:
 
 [doc("Drive one named capture scenario against the fixture site; prepare the server once with test-prepare.")]
 test-capture test_name:
-    @just test-file tests/capture-e2e.test.ts {{quote(test_name)}}
+    @just test-file "$(grep -lF -- {{quote(test_name)}} tests/capture-*.test.ts)" {{quote(test_name)}}
 
 [doc("Run the mutating Zotero integration suite against the real local Zotero write API.")]
 [private]
@@ -125,8 +125,9 @@ test-assistant-live:
 run: build-web
     @cd desktop && bunx @tauri-apps/cli dev
 
-[doc("Drive one named desktop scenario through prepared release assets in a private network namespace. Run test-prepare desktop after relevant source changes.")]
+[doc("Drive one named desktop scenario through the desktop build of the `scenarios` Cargo profile in a private network namespace. It prepares that build first and reuses it while its inputs are unchanged.")]
 test-desktop test_name:
+    @just test-prepare desktop
     @just test-file tests/desktop_workflow.py {{quote(test_name)}}
 
 [doc("Model-check one configuration of the reader-tab machine (specs/008-reader-workspace-architecture/ReaderTabs.tla) with TLC, with a 60-second bound. expected is TLC's exit code: 0 passes, 12 an invariant fails, 13 a property fails.")]
@@ -170,45 +171,46 @@ check-prior-repo-names:
 [doc("Check staged-file syntax and prepare changed server and web assets.")]
 [private]
 test-commit:
-    @ai-review-ci local-check --scope staged
+    @just -f ~/ai-review-ci/justfiles/bun-python.just -d . test-commit
     @just test-prepare web
     @git diff --exit-code -- src/pdfbucket/wire.py
 
-[doc("Prepare the server, web and desktop test assets, then check changed-file syntax, the changed tests and the TypeScript types before pushing; CI owns the complete suites.")]
+[doc("Prepare the server and web test assets, then check changed-file syntax, the few tests that can refute the change and the TypeScript types before pushing; CI owns the complete suites and the desktop scenarios.")]
 [private]
 test-push:
     @just test-prepare web
-    @env PATH="$(printf '%s' "$PATH" | sed "s#^$(git --exec-path):##")" just test-prepare desktop
-    @ai-review-ci local-check --scope push
+    @just -f ~/ai-review-ci/justfiles/bun-python.just -d . test-push
     @bun run typecheck
 
-[doc("Run CI acceptance QC through the central bun-python and Rust implementations, and the desktop workflow through the release app. CI runs it on every push to main, one QC_PART per parallel job (qc-push.yml); without QC_PART every part runs here in turn.")]
+[doc("Run CI acceptance QC through the central bun-python and Rust implementations, and the desktop workflow through the desktop app. CI runs it on every push to main, one QC_PART per parallel job (qc-push.yml); without QC_PART every part runs here in turn.")]
 [private]
 test-ci:
     #!/usr/bin/env bash
     set -euo pipefail
-    case "${QC_PART:-all}" in
-        all) just _ci-checks test-prepare web _ci-central _ci-server desktop-rust-checks _ci-desktop ;;
-        checks) just _ci-checks _ci-central ;;
-        tests-*-of-*) just test-prepare web _ci-central ;;
-        server) just _ci-server ;;
-        rust) just desktop-rust-checks ;;
-        desktop-*-of-*)
-            shard=${QC_PART#desktop-}
-            just _ci-desktop "${shard/-of-//}"
+    part=${QC_PART:-all}
+    case "$part" in
+        all | checks | tests-*-of-*)
+            if [[ "$part" != tests-* ]]; then just _ci-checks; fi
+            if [[ "$part" != checks ]]; then just test-prepare web; fi
+            just -f ~/ai-review-ci/justfiles/bun-python.just -d . test-ci
+            if [[ "$part" != tests-* ]]; then just _ci-server; fi
+            if [[ "$part" == all ]]; then just desktop-rust-checks _ci-desktop; fi
+            ;;
+        rust)
+            just desktop-rust-checks
+            just _ci-desktop
             ;;
         *)
-            echo "unknown QC_PART: $QC_PART" >&2
+            echo "unknown QC_PART: $part" >&2
             exit 2
             ;;
     esac
 
-[doc("The generated Python models, the TypeScript types, the prior-name rule and the TLA+ machines.")]
+[doc("The generated Python models, the prior-name rule and the TLA+ machines.")]
 [private]
 _ci-checks:
     @python3 scripts/test-runtime.py prepare python
     @git diff --exit-code -- src/pdfbucket/wire.py
-    @bun run typecheck
     @just check-prior-repo-names
     @just machine
     @just check-reader-tabs ReaderTabs
@@ -221,12 +223,7 @@ _ci-checks:
     @just check-zotero-send ForgetsReplacement 12
     @just check-zotero-send ForgetsHighlights 13
 
-[doc("The central bun-python checks; ci-triage.py selects those of QC_PART. The suites need `test-prepare web`.")]
-[private]
-_ci-central:
-    @just -f ~/ai-review-ci/justfiles/bun-python.just -d . test-ci
-
-[doc("The contract that the server and the generated models share, and the cases that drive the development server through Zotero and the configured assistant.")]
+[doc("The contract that the server and the generated models share, and the cases that drive the development server through Zotero and the configured assistant. The case with the configured provider has three answers of a remote model; a push leaves it to the weekly run, because server-ai-chat and server-ai-turn drive the same assistant with a local model.")]
 [private]
 _ci-server:
     @just test-prepare web
@@ -234,23 +231,14 @@ _ci-server:
     @just test-file tests/runtime_freshness.py 'test_embedded_configuration_invalidates_prepared_runtime[server]'
     @just test-file tests/connector_workflow.py test_connector_saves_bucket_title_and_pdf
     @just test-file tests/connector_workflow.py test_inspector_sends_pdf_to_selected_zotero_collection
-    @just test-assistant-live
+    @if [ "${GITHUB_EVENT_NAME:-}" = push ]; then echo "Not run here, the weekly run has it: test-assistant-live"; else just test-assistant-live; fi
 
-[doc("The desktop workflow through the release app, or the shard INDEX/COUNT of it. A shard builds the release app without link-time optimization, which takes four minutes of the build and changes no behaviour that the workflow asserts; `just provision` and a whole test-ci build the profile of Cargo.toml.")]
+[doc("The desktop workflow through the app of the `scenarios` profile of Cargo.toml: the release build without link-time optimization, which takes four minutes of the build and changes no behaviour that the workflow asserts.")]
 [private]
-_ci-desktop shard="1/1":
-    #!/usr/bin/env bash
-    set -euo pipefail
-    shard={{quote(shard)}}
-    if [[ "$shard" != 1/1 ]]; then
-        export CARGO_PROFILE_RELEASE_LTO=off CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16
-    fi
-    just test-prepare desktop
-    if [[ "$shard" == 1/* ]]; then
-        just test-file tests/runtime_freshness.py 'test_embedded_configuration_invalidates_prepared_runtime[desktop]'
-    fi
-    unshare -rn sh -c 'ip link set lo up && exec dbus-run-session -- "$@"' sh \
-        .venv/bin/python -m pytest tests/desktop_workflow.py --splits "${shard#*/}" --group "${shard%/*}" --splitting-algorithm least_duration
+_ci-desktop:
+    @just test-prepare desktop
+    @just test-file tests/runtime_freshness.py 'test_embedded_configuration_invalidates_prepared_runtime[desktop]'
+    @unshare -rn sh -c 'ip link set lo up && exec dbus-run-session -- "$@"' sh .venv/bin/python -m pytest tests/desktop_workflow.py --durations=0 --durations-min=1
 
 [doc("rustfmt check, clippy with warnings denied, and cargo test on the server and desktop crates, from the central Rust implementation.")]
 [private]
@@ -259,12 +247,13 @@ desktop-rust-checks:
     @just -f ~/ai-review-ci/justfiles/rust.just -d . _clippy
     @just -f ~/ai-review-ci/justfiles/rust.just -d . _cargo-test
 
-[doc("Provision the CI runner: Tauri's Linux build inputs, user namespaces for Chromium's sandbox and the desktop workflow's private network, which Ubuntu 24.04's AppArmor blocks (actions/runner-images issue 10443), Weston, WebKitWebDriver and at-spi2-core (the AT-SPI bus a dialog test reads) for the desktop workflow, direnv with the checkout's `.envrc` allowed (the app reads the plugins' environment through it), and a session bus for later steps: without one, Chromium's start retries the bus for seconds and can miss Puppeteer's 30 s launch limit. The packages are the lines of `.github/ci-apt-packages.txt`; their archives stay in ~/.cache/ci-apt, which the workflow caches for a week, because one slow package mirror held a job for 30 minutes. The qc jobs run this recipe as their setup_recipe.")]
+[doc("Provision the CI runner: Tauri's Linux build inputs, user namespaces for Chromium's sandbox and the desktop workflow's private network, which Ubuntu 24.04's AppArmor blocks (actions/runner-images issue 10443), Weston, WebKitWebDriver and at-spi2-core (the AT-SPI bus a dialog test reads) for the desktop workflow, direnv with the checkout's `.envrc` allowed (the app reads the plugins' environment through it), and a session bus for later steps: without one, Chromium's start retries the bus for seconds and can miss Puppeteer's 30 s launch limit. The packages are the lines of `.github/ci-apt-packages.txt` and, for every part that builds or drives a desktop program, of `.github/ci-apt-packages-desktop.txt`: most of the packages, which the browser and server tests do not use. Every part downloads both lists, because the parts share one cache of the archives, ~/.cache/ci-apt, and the first part to finish saves it; the workflow keeps it for a week, because one slow package mirror held a job for 30 minutes. The qc jobs run this recipe as their setup_recipe.")]
 [private]
 ci-setup:
     sudo apt-get update
     mkdir -p ~/.cache/ci-apt
-    xargs --arg-file .github/ci-apt-packages.txt sudo apt-get -o Dir::Cache::archives="$HOME/.cache/ci-apt" install -y
+    cat .github/ci-apt-packages.txt .github/ci-apt-packages-desktop.txt | xargs sudo apt-get -o Dir::Cache::archives="$HOME/.cache/ci-apt" install -y --download-only
+    cat .github/ci-apt-packages.txt {{if env("QC_PART", "all") =~ '^tests-' { "" } else { ".github/ci-apt-packages-desktop.txt" } }} | xargs sudo apt-get -o Dir::Cache::archives="$HOME/.cache/ci-apt" install -y
     sudo rm -rf ~/.cache/ci-apt/partial ~/.cache/ci-apt/lock
     sudo chown -R "$USER" ~/.cache/ci-apt
     sudo mkdir -p /etc/firefox/policies

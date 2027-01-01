@@ -1,6 +1,6 @@
 # Architecture: Math PDF Reader
 
-Inspected repository: `dzackgarza/math-pdf-reader`. Source revision: [`64851e7c3c2d579b9207734b4d7e274498aae20d`](https://github.com/dzackgarza/math-pdf-reader/tree/64851e7c3c2d579b9207734b4d7e274498aae20d). Inspection date: 2026-12-11. The storage and server lifecycle elements describe revision [`a3770befef42a7bde35900d4686003c444121b50`](https://github.com/dzackgarza/math-pdf-reader/tree/a3770befef42a7bde35900d4686003c444121b50), which keeps the records in SQLite. The source ownership census describes the source revision.
+Inspected repository: `dzackgarza/math-pdf-reader`. Source revision: [`64851e7c3c2d579b9207734b4d7e274498aae20d`](https://github.com/dzackgarza/math-pdf-reader/tree/64851e7c3c2d579b9207734b4d7e274498aae20d). Inspection date: 2026-12-11. The storage and server lifecycle elements describe revision [`a3770befef42a7bde35900d4686003c444121b50`](https://github.com/dzackgarza/math-pdf-reader/tree/a3770befef42a7bde35900d4686003c444121b50), which keeps the records in SQLite.
 
 A local PDF capture, reading and filing application. Browser extensions transfer received PDFs into a provenance-bearing document store; a Rust service exposes library, reader, source-recovery, extraction, Zotero and assistant workflows; a React/EmbedPDF interface runs in browsers or the Tauri desktop host. Python commands perform PDF manipulation and provider extraction.
 
@@ -12,8 +12,6 @@ This is a source-derived account of the implemented system. The source links are
 
 - [Canonical LikeC4 model](docs/architecture/model.c4)
 - [Generated diagrams and model navigation](docs/architecture/README.md)
-- [Native JSON model](docs/architecture/model.json)
-- [Tracked source ownership census](docs/architecture/source-files.csv)
 
 ## Entrypoints and composition
 
@@ -108,47 +106,13 @@ PDF and extraction commands run as subprocesses with configured environment, tim
 | Document and installation filesystem | Per-key PDF/Markdown/artifact directories, the records database, the index export, assistant state, caches and installed app/extension bundles. | Local files |
 | Browser and desktop substrates | Chrome/Firefox extension APIs and Tauri/GTK/WebKit provide navigation/download, native window, stylus and IPC capabilities. | WebExtensions; Tauri IPC; GTK |
 
-## Source coverage and exclusions
-
-The inspected Git tree contains **504 tracked paths**. The CSV assigns **289 implementation, configuration, build, or test paths** to one primary model element each. Cross-cutting calls and shared state appear as relationships in the model. A primary owner is an indexing decision; it is not a claim that the file has only one responsibility. The census is a coverage check, not a claim that every source line was semantically read.
-
-| Classification | Tracked paths |
-| --- | ---: |
-| binary-asset | 31 |
-| documentation | 179 |
-| excluded | 5 |
-| implementation | 289 |
-
-### Explicit exclusions
-
-| Tracked path or prefix group | Count | Reason |
-| --- | ---: | --- |
-| `.github/` | 9 | Design/reference/documentation/planning records, not runtime code; prior complaints and plans were not used as architecture evidence. |
-| `.specify/` | 7 | Design/reference/documentation/planning records, not runtime code; prior complaints and plans were not used as architecture evidence. |
-| `AGENTS.md` | 1 | Design/reference/documentation/planning records, not runtime code; prior complaints and plans were not used as architecture evidence. |
-| `COMPLAINTS.md` | 1 | Design/reference/documentation/planning records, not runtime code; prior complaints and plans were not used as architecture evidence. |
-| `CONTRIBUTING.md` | 1 | Design/reference/documentation/planning records, not runtime code; prior complaints and plans were not used as architecture evidence. |
-| `README.md` | 1 | Design/reference/documentation/planning records, not runtime code; prior complaints and plans were not used as architecture evidence. |
-| `TODO.md` | 1 | Design/reference/documentation/planning records, not runtime code; prior complaints and plans were not used as architecture evidence. |
-| `desktop/` | 19 | Bundled icon/cursor/favicon assets; consumed by desktop and web adapters. |
-| `docs/` | 68 | Design/reference/documentation/planning records, not runtime code; prior complaints and plans were not used as architecture evidence. |
-| `mockups/` | 4 | Design/reference/documentation/planning records, not runtime code; prior complaints and plans were not used as architecture evidence. |
-| `specs/` | 82 | Design/reference/documentation/planning records, not runtime code; prior complaints and plans were not used as architecture evidence. |
-| `src/` | 1 | Bundled icon/cursor/favicon assets; consumed by desktop and web adapters. |
-| `src/` | 5 | Repository prose, authored content, translation catalog, or asset; not executable architecture source |
-| `tests/` | 4 | Design/reference/documentation/planning records, not runtime code; prior complaints and plans were not used as architecture evidence. |
-| `tests/` | 11 | PDF and packaged-connector fixtures consumed by acceptance tests; generators and fixture JSON/TeX remain in the census. |
-
-All tracked paths were classified before exclusions were counted. Generated source used by the implementation remains in the CSV with a generated role; authored corpora and generated data records are represented by their producer/consumer subsystem rather than expanded into diagram nodes.
-
 ## Regenerating the views
 
-The canonical artifact is `docs/architecture/model.c4`. LikeC4 1.61.1 creates the checked-in Markdown/Mermaid and JSON exports. Run from the repository root with Node.js 22.23.3 or newer:
+The canonical artifact is `docs/architecture/model.c4`. LikeC4 1.61.1 creates the checked-in Markdown/Mermaid export. Run from the repository root with Node.js 22.23.3 or newer:
 
 ```sh
 npx --yes likec4@1.61.1 validate --max-warnings 0 docs/architecture
 npx --yes likec4@1.61.1 export markdown docs/architecture
-npx --yes likec4@1.61.1 export json --pretty --skip-layout -o docs/architecture/model.json docs/architecture
 ```
 
-When implementation changes, update semantic responsibilities, source links and relationship evidence first; then regenerate both native exports and the source ownership census.
+When implementation changes, update semantic responsibilities, source links and relationship evidence first; then regenerate the export.

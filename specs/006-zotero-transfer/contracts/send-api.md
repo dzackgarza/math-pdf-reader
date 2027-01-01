@@ -14,7 +14,7 @@ for a page on another site with `403 cross_origin_request`.
 | Error | When | Zotero contacted |
 | --- | --- | --- |
 | `409 already_sent` | A record exists with no step owed. For `/zotero` and `/extracted`, the record is a standalone attachment. For `/pdf-only`, a record of a Zotero item exists, or one of a standalone attachment with no `pendingCollectionKey` and no step owed. | No |
-| `409 pdf_only_refused` | `/pdf-only` on an unsent item with notes or an extraction | No |
+| `409 pdf_only_refused` | `/pdf-only` on an unsent item with notes or an extraction, or on a standalone attachment that is not finished when the item has notes | No |
 | `503 zotero_unavailable` | In a send that writes to Zotero, the health check (`GET /version`) fails: not running, no addon, or the addon lacks `import_store_attachments` | Health check only |
 | `502 zotero_failed` | After the health check, Zotero refused or did not answer a write or read, or answered JSON that does not match the documentation. The item holds several PDFs after an unfinished replacement is finished. For `/pdf-only`, the read of the collection's name failed. | Yes |
 | `404 unknown_item` | No stored item has the key | No |
@@ -28,8 +28,8 @@ Zotero attached the new PDF but refused to trash the one it replaces, `pdf` is i
 and the record has `pendingReplacement`. When Zotero refused a part of the comparison before the
 paper leaves, `pdf` is in `pending`. When Zotero has the standalone PDF and only the read of its
 collection's name failed, `pending` is empty and the record has `pendingCollectionKey`. The next Send to
-Zotero, with or without Extract, finishes a Zotero item. The next Send PDF Only finishes a
-standalone attachment ([data-model.md](../data-model.md), *What a record owes*).
+Zotero, with or without Extract, finishes a Zotero item. The next Send PDF Only of a paper
+without notes finishes a standalone attachment ([data-model.md](../data-model.md), *What a record owes*).
 
 ## Write API calls (Zotero side)
 

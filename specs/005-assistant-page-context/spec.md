@@ -142,7 +142,8 @@ the written Markdown.
   extraction state.
 - **FR-002**: The paper directory MUST contain the original PDF. The assistant MUST be
   able to inspect the directory using its own tools, including the shell.
-- **FR-003**: Page context MUST include the exact page number supplied by the reader.
+- **FR-003**: Page context MUST include the exact page number supplied by the reader,
+  also when no authoritative extraction exists.
 - **FR-004**: When an authoritative extraction exists, the assistant MUST be able to
   discover, search and read it in the paper's document directory without a
   catalog of the directory's files. The page locator of FR-017 is the only
@@ -152,26 +153,20 @@ the written Markdown.
   `PDF text search hint only (not authoritative source text):`, or, when the text
   layer cannot be read, `Page search hint unavailable:` and the error. When
   the page index lists the page, the page context holds no hint.
-- **FR-006**: The hint MUST NOT be presented as source text or used in place of
-  reading the paper.
 - **FR-007**: The application MUST NOT map pages to extraction locations by matching
   PDF text. It maps a page to extraction lines only through the page index of
   FR-020, which the extraction plugin wrote from the provider's page indices.
 - **FR-008**: Extraction absence MUST leave assistant availability unchanged.
 - **FR-009**: Assistant context endpoints MUST NOT return full-document PDF text as
   the paper source.
-- **FR-010**: Full-document output from `pdftotext`, PyMuPDF, or equivalent PDF text
-  libraries MUST NOT be treated as an authoritative structured extraction.
-- **FR-011**: The assistant MUST be given the exact reader page number even when no
-  authoritative extraction exists.
 - **FR-012**: The assistant's read permissions MUST include the stored raw PDF.
 - **FR-013**: The session instructions MUST tell the assistant to read the most
   faithful source in the paper directory, in this order: the authored arXiv LaTeX files;
   structured Markdown from an OCR or document-structure provider; the pages of the
   PDF, when no complete extraction exists.
 - **FR-014**: Text-layer output from `pdftotext`, PyMuPDF or equivalent PDF text
-  libraries MUST NOT be a reading source, including for a paper that has no
-  extraction. To read a PDF page, the assistant reads the page itself with its tools
+  libraries, which includes the search hint of FR-005, MUST NOT be a reading source or an
+  authoritative extraction, including for a paper that has no extraction. To read a PDF page, the assistant reads the page itself with its tools
   (for example, it renders the page with `pdftoppm` and reads the image or its OCR). The session instructions
   MUST limit text-layer output to locating a passage.
 - **FR-015**: An extraction plugin whose provider reports the PDF page of each block

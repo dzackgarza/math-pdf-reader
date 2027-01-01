@@ -9,26 +9,26 @@ just test-file tests/library-api.test.ts 'filing survives a server restart, and 
 
 ## Run the focused UI tests
 
-`tests/library-e2e.test.ts` captures its fixture PDFs once and gives each case a
+`tests/library-window.ts` captures its fixture PDFs once for each file and gives each case a
 fresh copy, bucket and browser context. Select one complete literal case:
 
 ```bash
 just test-prepare web
-just test-file tests/library-e2e.test.ts 'the row context menu adds a tag and files into a new collection'
+just test-file tests/library-items.test.ts 'the row context menu adds a tag and files into a new collection'
 ```
 
 ## CI acceptance
 
-`tests/library-e2e.test.ts` checks every quick filter and its second-click reset in
+`tests/library-collections.test.ts` checks every quick filter and its second-click reset in
 `the Library entry counts the PDFs; each quick filter shows exactly the PDFs it names, says so when none match, and a second click clears it`.
-The same file checks source and mirror status in
+`tests/library-sources.test.ts` checks source and mirror status in
 `Verify marks a PDF whose URL no longer serves it Offline; a mirror that serves it keeps it Cached`.
 `collection cards show counts and pins; a collection keeps a description, Keep offline and its activity; New Topic tags the chosen rows`
 checks collection editing and activity. CI runs these cases through `just test-ci`.
 
 ## How the library UI tests work
 
-`tests/library-e2e.test.ts` proves the library window's workflows in the real UI. The app
+`tests/library-*.test.ts` proves the library window's workflows in the real UI. The app
 serves the built web bundle over a temporary bucket of fixture PDFs, and Puppeteer drives it
 in Chromium. Screenshots of each state go to `$TMPDIR/pdf-bucket-library-e2e`.
 

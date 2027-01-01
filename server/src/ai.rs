@@ -1,4 +1,5 @@
 use std::collections::BTreeMap;
+use std::env::VarError;
 use std::path::{Path as FsPath, PathBuf};
 use std::process::Stdio;
 use std::sync::mpsc;
@@ -120,6 +121,14 @@ fn unavailable(message: impl std::fmt::Display) -> AppError {
         ApiErrorErrorKind::AiUnavailable,
         message.to_string(),
     )
+}
+
+fn inherited_path(binary: &str, path: Result<String, VarError>) -> AppResult<String> {
+    path.map_err(|error| {
+        unavailable(format!(
+            "cannot search the PATH of the app for {binary} (ai.binary in pdf-bucket.config.json): {error}"
+        ))
+    })
 }
 
 #[derive(Deserialize)]
@@ -289,7 +298,7 @@ impl Ai {
         let base = self.opencode_dir();
         let path = match self.process_env.get("PATH") {
             Some(Some(path)) => path.clone(),
-            _ => std::env::var("PATH").unwrap_or_default(),
+            _ => inherited_path(&self.binary, std::env::var("PATH"))?,
         };
         let binary = which::which_in(&self.binary, Some(&path), &self.root).map_err(|error| {
             unavailable(format!(
@@ -727,5 +736,19 @@ mod tests {
         let output = command.output().await.expect("the environment probe runs");
         assert!(output.status.success());
         assert_eq!(String::from_utf8_lossy(&output.stdout), "nuc_test\nunset");
+    }
+
+    #[test]
+    fn a_path_that_cannot_be_read_is_reported_with_its_reason() {
+        use std::os::unix::ffi::OsStringExt;
+
+        let latin = std::ffi::OsString::from_vec(b"/opt/caf\xe9/bin".to_vec());
+        for error in [VarError::NotPresent, VarError::NotUnicode(latin)] {
+            let reason = error.to_string();
+            let refused = inherited_path("opencode", Err(error)).expect_err("no PATH to search");
+            let message = refused.to_string();
+            assert!(message.contains(&reason), "{message}");
+            assert!(message.contains("opencode"), "{message}");
+        }
     }
 }

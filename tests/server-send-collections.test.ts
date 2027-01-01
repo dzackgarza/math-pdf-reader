@@ -50,10 +50,7 @@ test("Send to Zotero files a work Zotero already holds in the selected collectio
     target: { kind: "collection", collectionKey: "LATT2345", collectionName: "Lattices" },
   });
   expect(SendResponseSchema.parse(body)).toMatchObject({ itemKey: "HELD2345", created: false });
-  expect(zotero.items.get("HELD2345")?.collections).toEqual([
-    "OLDC2345",
-    "LATT2345",
-  ]);
+  expect(zotero.items.get("HELD2345")?.collections).toEqual(["OLDC2345", "LATT2345"]);
 });
 
 test("Send to Zotero with the library root selected in Zotero files the item in no collection", async () => {
@@ -134,13 +131,8 @@ test("a send leaves a paper in the library when a Keep offline collection holds 
     ["nested", true],
     ["outside", false],
   ]);
-  const payload = LibraryPayloadSchema.parse(
-    await (await bucket.request("/api/library")).json(),
-  );
-  expect(payload.items.map((candidate) => candidate.id).sort()).toEqual([
-    "direct",
-    "nested",
-  ]);
+  const payload = LibraryPayloadSchema.parse(await (await bucket.request("/api/library")).json());
+  expect(payload.items.map((candidate) => candidate.id).sort()).toEqual(["direct", "nested"]);
   expect((await bucket.request("/read/direct")).status).toBe(200);
   expect((await bucket.request("/read/nested")).status).toBe(200);
   expect((await bucket.request("/read/outside")).status).toBe(404);

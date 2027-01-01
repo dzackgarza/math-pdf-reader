@@ -1,11 +1,3 @@
-// Capture page: every intercepted PDF navigation lands here in Firefox. In Chrome every one
-// becomes a download, and this page only shows the outcome: in the frame the PDF was to show in,
-// or, for a failed top-level one, in a tab of its own. In Firefox it hands a small frame back to
-// the browser, or captures the PDF. A captured PDF opens in the desktop window, so the page
-// then gets out of the way: a top-level tab goes back to the page the PDF was opened from,
-// or closes when it was opened for the PDF alone; a frame keeps one line naming the item.
-// A failure stays on screen with a way to open the PDF in the browser instead; a failed
-// native open stays on screen too.
 import pTimeout from "p-timeout";
 import { browser } from "wxt/browser";
 import type { CaptureResponse } from "../../../contract/capture";
@@ -43,14 +35,9 @@ function detail(term: string, value: Node | string): Node[] {
   dd.append(value);
   return [dt, dd];
 }
-
-// No answer from the background (none in time, or none at all), or one outside the reply contract.
 function unanswered(error: unknown): Failed {
   return failed("extension", `Math PDF Reader's extension gave no usable answer: ${String(error)}`);
 }
-
-// Opening the PDF natively goes through the background, or the navigation is captured again;
-// without the background's answer in time the page reports the failure and stays.
 async function openNatively(pdfUrl: URL): Promise<void> {
   const message: RuntimeMessage = { type: "exempt", pdf_url: pdfUrl.href };
   const reply = await pTimeout(browser.runtime.sendMessage(message), {
@@ -65,13 +52,6 @@ async function openNatively(pdfUrl: URL): Promise<void> {
   }
   location.replace(pdfUrl.href);
 }
-
-// A tab that followed a link in place goes back to the page that holds the link; a tab opened
-// for the PDF alone (a target=_blank or middle-clicked link, a URL entered in a new tab) closes,
-// the rule the browsers apply to a tab opened only for a navigation that becomes a download.
-// Session history alone cannot tell them apart: Firefox keeps its start page as an entry before
-// this one. The background knows which page the tab left; this page knows whether an entry
-// precedes it (MDN, History.length).
 async function leaveTab(pdfUrl: URL): Promise<void> {
   const message: RuntimeMessage = { type: "leave-tab", can_go_back: history.length > 1 };
   const reply = await browser.runtime
@@ -83,9 +63,6 @@ async function leaveTab(pdfUrl: URL): Promise<void> {
     renderFailure(pdfUrl, reply.error, "Saved, but this tab could not close");
   }
 }
-
-// The outcome may come from the fragment, which any page that frames this one sets; the link
-// goes only to the bucket.
 function renderStoredInFrame(response: CaptureResponse): void {
   if (!response.reader_url.startsWith(`${bucketBuild.bucketOrigin}/`)) {
     throw new Error(`the reader URL ${response.reader_url} is not at Math PDF Reader`);
@@ -127,18 +104,17 @@ function settle(pdfUrl: URL, outcome: CaptureOutcome, inFrame: boolean): void {
 const pdfUrl = pdfUrlFromCaptureQuery(location.search);
 const shownOutcome = outcomeFromCaptureHash(location.hash);
 const inFrame = window.self !== window.top;
-const smallFrame =
+const handsBack =
+  import.meta.env.FIREFOX &&
   inFrame &&
   (window.innerWidth < bucketBuild.minFrameWidth ||
     window.innerHeight < bucketBuild.minFrameHeight);
 if (newerThanLoaded()) {
-  // This page belongs to a build written over the loaded extension, whose background may not
-  // understand it. The reload closes this tab; the reloaded background opens the PDF again.
   element("heading").textContent = "Math PDF Reader's extension is reloading to a new build";
   void reopenAfterReload.setValue(pdfUrl.href).then(() => browser.runtime.reload());
 } else if (shownOutcome !== null) {
   settle(pdfUrl, shownOutcome, inFrame);
-} else if (smallFrame) {
+} else if (handsBack) {
   void openNatively(pdfUrl);
 } else {
   document.documentElement.dataset.frame = String(inFrame);

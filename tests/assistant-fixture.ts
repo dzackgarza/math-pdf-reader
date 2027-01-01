@@ -38,7 +38,9 @@ export function fakeAssistant() {
         moves.push(`${move[1]}:${body.directory}`);
         return Response.json({ data: {} });
       }
-      if (pathname === "/api/pair") return Response.json({ code: "code" });
+      if (pathname === "/api/pair") {
+        return Response.json({ code: "code" });
+      }
       return Response.json({ data: {} });
     },
   });

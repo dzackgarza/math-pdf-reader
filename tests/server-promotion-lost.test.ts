@@ -41,36 +41,15 @@ test("a missing replaced PDF requires recovery and cannot be promoted again", as
     },
   };
   const { root, request, capture, library } = await bucket(null, localArxiv);
-  await capture(
-    lectureNotes,
-    "missing-preferred",
-    at("/notes/missing-preferred.pdf"),
-  );
-  const candidate = await discoveredCandidate(
-    root,
-    "missing-preferred",
-    request,
-  );
+  await capture(lectureNotes, "missing-preferred", at("/notes/missing-preferred.pdf"));
+  const candidate = await discoveredCandidate(root, "missing-preferred", request);
   const first = ArxivPromotionResponseSchema.parse(
-    await (
-      await request(
-        "POST",
-        "/api/items/missing-preferred/arxiv/promote",
-        candidate,
-      )
-    ).json(),
+    await (await request("POST", "/api/items/missing-preferred/arxiv/promote", candidate)).json(),
   );
   const away = mkdtempSync(join(tmpdir(), "pdf-bucket-preferred-away-"));
-  renameSync(
-    join(root, first.key, `${first.key}.pdf`),
-    join(away, `${first.key}.pdf`),
-  );
+  renameSync(join(root, first.key, `${first.key}.pdf`), join(away, `${first.key}.pdf`));
 
-  const response = await request(
-    "POST",
-    "/api/items/missing-preferred/arxiv/promote",
-    candidate,
-  );
+  const response = await request("POST", "/api/items/missing-preferred/arxiv/promote", candidate);
   expect(response.status).toBe(404);
   expect((await library()).items).toEqual([]);
 });
@@ -102,11 +81,9 @@ test("a preferred PDF lost before its first export remains rebuildable after res
   );
   await capture(lectureNotes, "early-loss", at("/notes/early-loss.pdf"));
   const candidate = await discoveredCandidate(root, "early-loss", request);
-  const pending = request(
-    "POST",
-    "/api/items/early-loss/arxiv/promote",
-    candidate,
-  ).catch(() => undefined);
+  const pending = request("POST", "/api/items/early-loss/arxiv/promote", candidate).catch(
+    () => undefined,
+  );
   await waitForFile(`${gate}.ready`);
   await app.stop();
   await pending;
@@ -114,15 +91,11 @@ test("a preferred PDF lost before its first export remains rebuildable after res
   expect(
     readIndexExport(exportFile)?.items.some(
       (entry) =>
-        entry.key === preferred &&
-        entry.provenance.pdf_url === "https://arxiv.org/pdf/1234.5678v1",
+        entry.key === preferred && entry.provenance.pdf_url === "https://arxiv.org/pdf/1234.5678v1",
     ),
   ).toBe(false);
   const away = mkdtempSync(join(tmpdir(), "pdf-bucket-early-loss-"));
-  renameSync(
-    join(root, preferred, `${preferred}.pdf`),
-    join(away, `${preferred}.pdf`),
-  );
+  renameSync(join(root, preferred, `${preferred}.pdf`), join(away, `${preferred}.pdf`));
   const restarted = await serveBucket({
     root,
     indexExport: exportFile,
@@ -133,43 +106,38 @@ test("a preferred PDF lost before its first export remains rebuildable after res
   try {
     const deadline = Date.now() + 10_000;
     while (
-      !readIndexExport(exportFile)?.items.some(
+      readIndexExport(exportFile)?.items.some(
         (entry) =>
           entry.key === preferred &&
           entry.provenance.pdf_url === "https://arxiv.org/pdf/1234.5678v1",
-      )
+      ) !== true
     ) {
-      if (Date.now() > deadline)
+      if (Date.now() > deadline) {
         throw new Error("the missing promotion was not exported");
+      }
       await Bun.sleep(50);
     }
     const exported = readIndexExport(exportFile);
     const entry = exported?.items.find((item) => item.key === preferred);
-    if (exported === undefined || entry === undefined)
+    if (exported === undefined || entry === undefined) {
       throw new Error("the missing promotion has no recovery record");
+    }
     entry.filing.mirrors.push({
       url: at("/pdf/1234.5678v1"),
       check: { status: "unchecked" },
     });
     writeFileSync(exportFile, JSON.stringify(exported));
-    const response = await restarted.request(
-      `/api/items/${preferred}/rebuild`,
-      { method: "POST" },
-    );
-    expect(RebuildOutcomeSchema.parse(await response.json()).status).toBe(
-      "restored",
-    );
+    const response = await restarted.request(`/api/items/${preferred}/rebuild`, { method: "POST" });
+    expect(RebuildOutcomeSchema.parse(await response.json()).status).toBe("restored");
     const library = LibraryPayloadSchema.parse(
       await (await restarted.request("/api/library")).json(),
     );
     expect(
-      library.items.find((item) => item.id === "early-loss")?.sourceLineage
-        ?.preferredKey,
+      library.items.find((item) => item.id === "early-loss")?.sourceLineage?.preferredKey,
     ).toBe(preferred);
-    expect(
-      library.items.find((item) => item.id === preferred)?.sourceLineage
-        ?.originalKey,
-    ).toBe("early-loss");
+    expect(library.items.find((item) => item.id === preferred)?.sourceLineage?.originalKey).toBe(
+      "early-loss",
+    );
   } finally {
     await restarted.stop();
   }
@@ -192,40 +160,26 @@ test("a missing promotion reserves its key even before the export can record it"
   const exportFile = join(exportDir, "index.json");
   const { root, app, request, capture } = await bucket(exportFile, localArxiv);
   await capture(lectureNotes, "reserved-original", at("/notes/reserved.pdf"));
-  const candidate = await discoveredCandidate(
-    root,
-    "reserved-original",
-    request,
-  );
+  const candidate = await discoveredCandidate(root, "reserved-original", request);
   const promoted = ArxivPromotionResponseSchema.parse(
-    await (
-      await request(
-        "POST",
-        "/api/items/reserved-original/arxiv/promote",
-        candidate,
-      )
-    ).json(),
+    await (await request("POST", "/api/items/reserved-original/arxiv/promote", candidate)).json(),
   );
   const deadline = Date.now() + 10_000;
-  while (
-    !readIndexExport(exportFile)?.items.some(
-      (entry) => entry.key === promoted.key,
-    )
-  ) {
-    if (Date.now() > deadline)
+  while (readIndexExport(exportFile)?.items.some((entry) => entry.key === promoted.key) !== true) {
+    if (Date.now() > deadline) {
       throw new Error("the promotion was not exported");
+    }
     await Bun.sleep(50);
   }
   await app.stop();
   const exported = readIndexExport(exportFile);
-  if (exported === null) throw new Error("the export is missing");
+  if (exported === null) {
+    throw new Error("the export is missing");
+  }
   exported.items = exported.items.filter((entry) => entry.key !== promoted.key);
   writeFileSync(exportFile, JSON.stringify(exported));
   const away = mkdtempSync(join(tmpdir(), "pdf-bucket-reserved-away-"));
-  renameSync(
-    join(root, promoted.key, `${promoted.key}.pdf`),
-    join(away, "preferred.pdf"),
-  );
+  renameSync(join(root, promoted.key, `${promoted.key}.pdf`), join(away, "preferred.pdf"));
   chmodSync(exportDir, 0o555);
   const restarted = await serveBucket({
     root,
@@ -253,11 +207,9 @@ test("a missing promotion reserves its key even before the export can record it"
       ).json(),
     );
     expect(response.key).not.toBe(promoted.key);
-    expect(
-      readIndexExport(exportFile)?.items.some(
-        (entry) => entry.key === promoted.key,
-      ),
-    ).toBe(false);
+    expect(readIndexExport(exportFile)?.items.some((entry) => entry.key === promoted.key)).toBe(
+      false,
+    );
   } finally {
     await restarted.stop();
     chmodSync(exportDir, 0o700);

@@ -17,10 +17,11 @@ lookup may enrich the local copy but must not block reading or write a Zotero it
 > task IDs, order, prerequisites, acceptance criteria and evidence. Verify the transfer
 > on the issue before retiring the old tracker. An open obligation stays open.
 
-Use the [shared math container](https://github.com/dzackgarza/ai-review-ci/blob/main/SAGE-CONTAINER.md#use-the-image)
-(`ghcr.io/dzackgarza/sage:develop`) for Lean/elan, Sage with mypy, GAP,
-Julia/Oscar, Macaulay2, and Singular. The guide covers image pull/run commands,
-CI use, and the host launchers.
+Use the [documents image](https://github.com/dzackgarza/ai-review-ci/blob/main/SAGE-CONTAINER.md#use-the-image)
+(`ghcr.io/dzackgarza/sage:develop-documents`) for TeX, pandoc and pandoc-config.
+This repository runs no computer algebra system, and the Sage image would delay the
+first check of each run by the minutes its download takes. The guide lists the image
+for each kind of job, CI use, and the host launchers.
 
 # Memory
 
@@ -79,7 +80,7 @@ Every start of the app goes through `scripts/launch`, which provisions first whe
 
 An agent does not provision. It edits, runs one focused test, stages its paths and advances its
 run ([Workflow-owned Git checkpoints](#workflow-owned-git-checkpoints)).
-The commit hook checks staged syntax and prepares the incremental server build. The push hook prepares the web and desktop assets and checks changed-file syntax, the changed test files and the TypeScript types. CI runs the acceptance gates.
+The commit hook checks staged syntax and prepares the incremental server build. The push hook prepares the server and web assets and checks changed-file syntax, the few tests that can refute the change and the TypeScript types. CI runs the acceptance gates.
 A change reaches the installed app at its next launch, or when the owner runs
 `just provision`.
 
@@ -109,15 +110,15 @@ Use `just test-file FILE [TEST_NAME]` for one affected case or one genuinely sma
 related file. Names are complete literal names, not regexes. The process budget is
 60 seconds and the shared runner saves complete output; a missing match fails.
 Each commit prepares the server and web assets used by focused tests. Desktop
-scenarios also need the release desktop build. Preparation reuses unchanged assets.
+scenarios also need the desktop build of the `scenarios` Cargo profile, which `just test-desktop` prepares. Preparation reuses unchanged assets.
 After a change of a build input, choose `prepare_focused` at the execute stage of the run: it
 prepares the assets before the unit has a commit. A planned unit runs the recipe of its line
 `Focused preparation:`; a route with no task list runs `just _prepare-test`.
 Tests reject stale inputs or outputs. No test preload installs or builds. Pure extension
 predicates need neither Python packages nor Cargo.
 
-Checkpoint commits build the server. The push hook and `just test-ci` both prepare the release desktop
-build and run the typecheck. Complete suites and desktop acceptance stay in `just test-ci`; select
+Checkpoint commits build the server. The push hook runs the typecheck and builds no release app, because it
+runs no desktop scenario; `just test-ci` prepares that build and runs every scenario. Complete suites and desktop acceptance stay in `just test-ci`; select
 relevant real application cases for milestone proof. Tests and preparation never replace the installed app.
 The recipes, hooks, CI tier and bounds are listed in `specs/000-feedback-loop/spec.md`.
 

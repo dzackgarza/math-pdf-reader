@@ -7,7 +7,7 @@ case by its complete literal name; the Puppeteer tests load the current bundle.
 
 ```bash
 just test-prepare web
-just test-file tests/library-e2e.test.ts 'a text note written on a page in the reader is saved into the PDF and is there after a reload'
+just test-file tests/reader-notes.test.ts 'a text note written on a page in the reader is saved into the PDF and is there after a reload'
 ```
 
 Desktop WebKitGTK cases also run individually through prepared release assets:
@@ -22,7 +22,7 @@ builds or provisions the app.
 
 ## CI acceptance
 
-`tests/library-e2e.test.ts` checks page addresses, reloads, out-of-range pages,
+`tests/reader-*.test.ts` checks page addresses, reloads, out-of-range pages,
 search, outline jumps, highlights, and note creation, edits and deletion. The
 cases are `the page in the address wins over the recorded reading position, on open and on reload`,
 `a page outside the PDF, or a fragment that names no page, says so and opens and records page 1`,

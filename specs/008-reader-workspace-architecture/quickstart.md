@@ -1,6 +1,6 @@
 # Quickstart: Reader Workspace Validation
 
-CI runs the following `tests/library-e2e.test.ts` cases through `just test-ci`.
+CI runs the following cases of `tests/library-*.test.ts` and `tests/reader-*.test.ts` through `just test-ci`.
 The case names below identify the automated form of each reader action.
 
 - **Two papers and switching (US1/AC1, AC2, SC-001, SC-005):**
@@ -20,7 +20,7 @@ The case names below identify the automated form of each reader action.
 - **Reload (US3/AC3, FR-009):**
   `a reload of the library window gives back its tabs in order, the tab shown at its page and zoom, and the Library when it showed`.
 
-## How the reader tests in tests/library-e2e.test.ts work
+## How the reader tests in tests/reader-*.test.ts and tests/library-tab*.test.ts work
 
 EmbedPDF draws its UI in the viewer's shadow root; Puppeteer's `>>>` reaches into it.
 EmbedPDF draws each page in a white box (its snippet's `renderPage`), and draws the page's

@@ -1,16 +1,8 @@
-at-spi2-core
 desktop-file-utils
 direnv
-libayatana-appindicator3-dev
-librsvg2-dev
-libssl-dev
-libwebkit2gtk-4.1-dev
-libxdo-dev
 pandoc
 poppler-utils
 tesseract-ocr
 texlive-extra-utils
 texlive-pictures
 trash-cli
-webkitgtk-webdriver
-weston

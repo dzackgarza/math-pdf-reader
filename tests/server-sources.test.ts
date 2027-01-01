@@ -78,10 +78,7 @@ test("Verify records whether the PDF URL and each mirror still serve the capture
 test("an item the export holds whose PDF is gone needs re-fetching; Rebuild restores it from the PDF URL or a mirror", async () => {
   served.set("/notes/kept-url.pdf", lectureNotes);
   served.set("/mirror/moved.pdf", problemSet);
-  const exportFile = join(
-    mkdtempSync(join(tmpdir(), "pdf-bucket-sources-export-")),
-    "index.json",
-  );
+  const exportFile = join(mkdtempSync(join(tmpdir(), "pdf-bucket-sources-export-")), "index.json");
   const { root, request, capture, library, item } = await bucket(exportFile);
   await capture(lectureNotes, "kept-url", at("/notes/kept-url.pdf"));
   await capture(problemSet, "moved", at("/notes/moved.pdf"));
@@ -95,10 +92,7 @@ test("an item the export holds whose PDF is gone needs re-fetching; Rebuild rest
     url: at("/mirror/moved.pdf"),
   });
   let exported = readIndexExport(exportFile);
-  while (
-    exported?.items.find((entry) => entry.key === "moved")?.filing.mirrors
-      .length !== 1
-  ) {
+  while (exported?.items.find((entry) => entry.key === "moved")?.filing.mirrors.length !== 1) {
     await Bun.sleep(50);
     exported = readIndexExport(exportFile);
   }
@@ -115,21 +109,15 @@ test("an item the export holds whose PDF is gone needs re-fetching; Rebuild rest
   ]);
 
   const rebuild = async (key: string) =>
-    RebuildOutcomeSchema.parse(
-      await (await request("POST", `/api/items/${key}/rebuild`)).json(),
-    );
+    RebuildOutcomeSchema.parse(await (await request("POST", `/api/items/${key}/rebuild`)).json());
   const rebuildOutcomes = Object.fromEntries(
-    await Promise.all(
-      recoveryCases.map(async ({ key }) => [key, await rebuild(key)] as const),
-    ),
+    await Promise.all(recoveryCases.map(async ({ key }) => [key, await rebuild(key)] as const)),
   );
   const recoverable = recoveryCases.filter((fixture) => fixture.recoverable);
   const restoredCases = recoverable.filter(
     (fixture) => rebuildOutcomes[fixture.key].status === "restored",
   );
-  expect(restoredCases.length / recoverable.length).toBeGreaterThanOrEqual(
-    0.95,
-  );
+  expect(restoredCases.length / recoverable.length).toBeGreaterThanOrEqual(0.95);
 
   expect(rebuildOutcomes["kept-url"]).toMatchObject({
     status: "restored",
@@ -173,24 +161,10 @@ test("rebuilding a lost preferred PDF restores its lineage", async () => {
     "index.json",
   );
   const { root, request, capture, item } = await bucket(exportFile, localArxiv);
-  await capture(
-    lectureNotes,
-    "rebuild-original",
-    at("/notes/rebuild-original.pdf"),
-  );
-  const candidate = await discoveredCandidate(
-    root,
-    "rebuild-original",
-    request,
-  );
+  await capture(lectureNotes, "rebuild-original", at("/notes/rebuild-original.pdf"));
+  const candidate = await discoveredCandidate(root, "rebuild-original", request);
   const promoted = ArxivPromotionResponseSchema.parse(
-    await (
-      await request(
-        "POST",
-        "/api/items/rebuild-original/arxiv/promote",
-        candidate,
-      )
-    ).json(),
+    await (await request("POST", "/api/items/rebuild-original/arxiv/promote", candidate)).json(),
   );
   expect(
     (
@@ -201,27 +175,21 @@ test("rebuilding a lost preferred PDF restores its lineage", async () => {
   ).toBe(200);
   const deadline = Date.now() + 10_000;
   while (
-    !readIndexExport(exportFile)?.items.some(
+    readIndexExport(exportFile)?.items.some(
       (entry) => entry.key === promoted.key && entry.filing.mirrors.length > 0,
-    )
+    ) !== true
   ) {
-    if (Date.now() > deadline)
+    if (Date.now() > deadline) {
       throw new Error("the preferred item's export did not arrive");
+    }
     await Bun.sleep(50);
   }
   const away = mkdtempSync(join(tmpdir(), "pdf-bucket-rebuild-away-"));
-  renameSync(
-    join(root, promoted.key, `${promoted.key}.pdf`),
-    join(away, `${promoted.key}.pdf`),
-  );
+  renameSync(join(root, promoted.key, `${promoted.key}.pdf`), join(away, `${promoted.key}.pdf`));
   const rebuild = RebuildOutcomeSchema.parse(
     await (await request("POST", `/api/items/${promoted.key}/rebuild`)).json(),
   );
   expect(rebuild.status).toBe("restored");
-  expect((await item("rebuild-original")).sourceLineage).toEqual(
-    promoted.sourceLineage,
-  );
-  expect((await item(promoted.key)).sourceLineage).toEqual(
-    promoted.sourceLineage,
-  );
+  expect((await item("rebuild-original")).sourceLineage).toEqual(promoted.sourceLineage);
+  expect((await item(promoted.key)).sourceLineage).toEqual(promoted.sourceLineage);
 }, 60_000);

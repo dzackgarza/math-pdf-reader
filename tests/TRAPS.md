@@ -38,6 +38,9 @@ Behaviour of the tools the suites use that makes a test pass or fail for the wro
 - **WebKitWebDriver's quit can leave the app running with no parent.** On `DELETE /session` it closes every window, and it kills the browser (`g_subprocess_force_exit` in `~SessionHost`, WebKit `Source/WebDriver/glib/SessionHostGlib.cpp`) only while it still holds the browser process. If the browser closes its automation connection first, `SessionHost::disconnect` drops that process, and nothing kills it. Selenium's `quit` then sends SIGTERM to WebKitWebDriver (exit status -15), and the app keeps running with PPid 1, because closing its window only hides it.
   After `driver.quit()`, end the app's processes yourself, then wait for all of their threads.
 
+- **A GPU-backed 2D canvas can crash WebKitGTK's web process with `integer is too large: 255`.** Skia compiles a shader at the canvas's first pixel write, and its number parser refuses a number when `errno` is not 0 afterwards. JavaScriptCore's thread-suspend signal, which the reader's window thread receives hundreds of times a second while a PDF loads, leaves `errno` at `EINTR` (WebKitGTK 2.52.6 and 2.54.5).
+  Give a canvas that only makes an image `getContext('2d', { willReadFrequently: true })`: it stays in main memory and compiles no shader. To reproduce the crash, preload a `strtoull` that waits 5 ms after it parses: `test_a_reading_session` then crashes in every run.
+
 - **WebDriver's element text is empty for the reader's title in WebKitGTK.** `WebElement.text` answers `''` for the header's `h1`; read its `textContent` attribute.
 
 - **A synthetic pointer event reaches EmbedPDF's page handlers only when dispatched at the element under the point.** EmbedPDF binds page pointer handling to an interaction provider `div` _inside_ the drawn page box (page-sized, `position:relative`), not to the box itself; an event dispatched on the box bubbles past the provider, so a synthetic pen stroke selected nothing and the highlight count stayed at zero.
@@ -54,7 +57,7 @@ Behaviour of the tools the suites use that makes a test pass or fail for the wro
 
 # Traps in the capture suite
 
-`tests/capture-e2e.test.ts` drives both built extensions with Puppeteer: Chromium through `--load-extension`, Firefox through WebDriver BiDi `webExtension.install`, against the fixture site and a server over a scratch store.
+`tests/capture-browser.ts` drives both built extensions with Puppeteer: Chromium through `--load-extension`, Firefox through WebDriver BiDi `webExtension.install`, against the fixture site and a server over a scratch store.
 
 - **Firefox gives each installed extension a random internal UUID for its `moz-extension://` origin.** The suite pins it with a pref so that it can open the extension's own pages.
 
@@ -107,3 +110,13 @@ Behaviour of the tools the suites use that makes a test pass or fail for the wro
 
 - **`page.goto` to the same path with only a new fragment does not load the page.** The page stays and only `hashchange` fires, so a test that expects the reader to open again sees the old page and its old status.
   Load `about:blank` first.
+
+- **A Claude Code cloud container fails cases that pass on Actions.** `/etc/profile.d` puts
+  the real `bun` before the stub tools of `tests/launch.test.ts` on the PATH of a login
+  shell, so the case runs `bun update` and exceeds its bound: mount a directory without
+  those scripts over `/etc/profile.d` in a private mount namespace. The same file needs
+  `rsync` and the directory `/etc/firefox/policies`. The session runs as root, so a
+  read-only directory stays writable: start the command with
+  `setpriv --bounding-set=-dac_override,-dac_read_search --inh-caps=-dac_override,-dac_read_search`.
+
+- **A script in a new Chrome frame can run before the frame has its layout size.** `window.innerWidth` is then too small, and a decision by size goes the wrong way in some runs only. In the capture page the frame navigated away, and the wait in it ended with `TargetCloseError … Session closed. Most likely the iframe has been closed`. That error means the document is gone: record the protocol events to see what navigated the frame, and do not repeat the wait.

@@ -7,10 +7,10 @@ import { CaptureResponseSchema } from "../src/contract/capture";
 import { CONFIG_PATH, loadAppConfig } from "../src/contract/config";
 import { ApiErrorSchema, type BucketItem, LibraryPayloadSchema } from "../src/contract/library";
 import {
-  type Bucket as ServedBucket,
   closedPortUrl,
   EXTRACTIONS_MANIFEST,
   EXTRACTOR,
+  type Bucket as ServedBucket,
   serveBucket,
   sha256,
 } from "./bucket";
@@ -101,8 +101,12 @@ export function refusal(
 }
 
 function contentType(fileName: string): string {
-  if (fileName.endsWith(".pdf")) return "application/pdf";
-  if (fileName.endsWith(".md")) return "text/markdown";
+  if (fileName.endsWith(".pdf")) {
+    return "application/pdf";
+  }
+  if (fileName.endsWith(".md")) {
+    return "text/markdown";
+  }
   return "application/octet-stream";
 }
 
@@ -130,11 +134,15 @@ export function zoteroStub(): ZoteroStub {
     children: (itemKey) => children.get(itemKey) ?? [],
     writes: () =>
       stub.requests.flatMap((request) => {
-        if (request.method !== "POST") return [];
-        if (request.path === "/attach") return ["attach"];
+        if (request.method !== "POST") {
+          return [];
+        }
+        if (request.path === "/attach") {
+          return ["attach"];
+        }
         return [String(request.body?.operation)];
       }),
-    stop: () => server.stop(true),
+    stop: () => void server.stop(true),
   };
   const selectedCollection = (request: unknown): string | null | Response => {
     switch (stub.selection.kind) {
@@ -156,7 +164,9 @@ export function zoteroStub(): ZoteroStub {
     switch (operation) {
       case "get_selected_collection": {
         const selected = selectedCollection(body);
-        if (selected instanceof Response) return selected;
+        if (selected instanceof Response) {
+          return selected;
+        }
         if (selected === null) {
           return refusal(404, operation, "No Collection selected.", body);
         }
@@ -175,7 +185,9 @@ export function zoteroStub(): ZoteroStub {
           deleted: false,
         };
         for (const collection of collections) {
-          if (!item.collections.includes(collection)) item.collections.push(collection);
+          if (!item.collections.includes(collection)) {
+            item.collections.push(collection);
+          }
         }
         stub.items.set(item.key, item);
         return answer(200, {
@@ -200,8 +212,10 @@ export function zoteroStub(): ZoteroStub {
       }
       case "update_item_fields": {
         const item = stub.items.get(String(body.item_key));
-        if (item === undefined) return refusal(404, operation, "Item not found", body);
-        Object.assign(item.fields, body.fields);
+        if (item === undefined) {
+          return refusal(404, operation, "Item not found", body);
+        }
+        item.fields = { ...item.fields, ...(body.fields as Record<string, string>) };
         return success(operation, {
           item_key: item.key,
           field_names: Object.keys(body.fields as object),
@@ -209,7 +223,9 @@ export function zoteroStub(): ZoteroStub {
       }
       case "attach_note": {
         const parent = String(body.parent_item_key);
-        if (!stub.items.has(parent)) return refusal(404, operation, "Item not found", body);
+        if (!stub.items.has(parent)) {
+          return refusal(404, operation, "Item not found", body);
+        }
         const noteKey = key();
         const note = String(body.note_text);
         children.set(parent, [
@@ -264,7 +280,7 @@ export function zoteroStub(): ZoteroStub {
   const attach = (body: Record<string, unknown>): Response => {
     const fileName = String(body.file_name);
     const attachmentKey = key();
-    const parent = body.item_key === undefined ? null : String(body.item_key);
+    const parent = body.item_key === undefined ? null : (body.item_key as string);
     const child: ZoteroChild = {
       key: attachmentKey,
       data: {
@@ -279,7 +295,9 @@ export function zoteroStub(): ZoteroStub {
     let collection: string | null = null;
     if (parent === null) {
       const selected = selectedCollection(body);
-      if (selected instanceof Response) return selected;
+      if (selected instanceof Response) {
+        return selected;
+      }
       collection = selected;
       child.data.collections = selected === null ? [] : [selected];
       stub.standalone.push(child);
@@ -406,9 +424,7 @@ export async function capture(
   form.set("title_hint", "Lattices and Quadratic Forms");
   expect(
     CaptureResponseSchema.parse(
-      await (
-        await bucket.request("/capture-bytes", { method: "POST", body: form })
-      ).json(),
+      await (await bucket.request("/capture-bytes", { method: "POST", body: form })).json(),
     ),
   ).toMatchObject({ key, existing: false });
 }
@@ -417,9 +433,7 @@ export async function libraryItem(
   bucket: SendBucket,
   key: string,
 ): Promise<BucketItem | undefined> {
-  const payload = LibraryPayloadSchema.parse(
-    await (await bucket.request("/api/library")).json(),
-  );
+  const payload = LibraryPayloadSchema.parse(await (await bucket.request("/api/library")).json());
   return payload.items.find((candidate) => candidate.id === key);
 }
 
@@ -475,13 +489,11 @@ export async function stubbedBucket(
         source_kind: id === options.arxivPlugin ? "arxiv_latex" : "document_structure",
         authoritative: true,
         command: ["sh", EXTRACTOR, mode, "$pdf", "$output"],
-        accepted_inputs: [
-          { kind: "pdf", id: "pdf", label: "PDF", limits: [] },
-        ],
+        accepted_inputs: [{ kind: "pdf", id: "pdf", label: "PDF", limits: [] }],
       })),
     }),
   );
-  if (options.existingPaper) {
+  if (options.existingPaper === true) {
     await captureBytes(root, {
       bytes: readFileSync(lectureNotesPath),
       filename: "lattices.pdf",
@@ -697,7 +709,10 @@ export const LATER_STEPS = {
     prepare: async (bucket: SendBucket) => {
       const directory = join(bucket.root, "k3-surfaces", "k3-surfaces.extraction");
       mkdirSync(directory, { recursive: true });
-      writeFileSync(join(directory, "source.eprint"), Bun.gzipSync(Buffer.from("Native TeX source")));
+      writeFileSync(
+        join(directory, "source.eprint"),
+        Bun.gzipSync(Buffer.from("Native TeX source")),
+      );
       writeFileSync(
         join(directory, "metadata.json"),
         JSON.stringify({ sourceKind: "arxiv_latex", authoritative: true }),
