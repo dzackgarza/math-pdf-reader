@@ -46,7 +46,7 @@ export function useAiPane() {
 type Session =
   | { status: "loading" }
   | { status: "failed"; message: string }
-  | { status: "ready"; address: string; chat: string };
+  | { status: "ready"; address: string };
 
 type PaneProps = {
   itemKey: string;
@@ -67,10 +67,11 @@ function Chat({ itemKey }: { itemKey: string }) {
       "/api/ai/session",
       AiSessionRequestSchema.parse({ key: itemKey }),
     )
-      .then(
-        ({ pairUrl, sessionUrl }) =>
-          current && setSession({ status: "ready", address: pairUrl, chat: sessionUrl }),
-      )
+      .then(({ pairUrl }) => {
+        if (current) {
+          setSession({ status: "ready", address: pairUrl });
+        }
+      })
       .catch((error: Error) => {
         console.error(`The assistant is not available: ${error.message}`);
         if (current) {
@@ -110,13 +111,6 @@ function Chat({ itemKey }: { itemKey: string }) {
     <iframe
       title="Assistant"
       src={session.address}
-      onLoad={() =>
-        setSession((current) =>
-          current.status === "ready" && current.address !== current.chat
-            ? { ...current, address: current.chat }
-            : current,
-        )
-      }
       className="h-full w-full border-0 bg-panel"
     />
   );

@@ -577,8 +577,10 @@ async fn open_session(
     let code = ai.pair(&password).await?;
     let server = ai.server_origin();
     let encoded = base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(&server);
+    let session = utf8_percent_encode(&id, URI_COMPONENT);
+    let pair = utf8_percent_encode(&code, URI_COMPONENT);
     Ok(Json(AiSession {
-        pair_url: format!("{server}/auth/connect/{code}"),
+        pair_url: format!("{server}/?session={session}#pair={pair}"),
         session_url: format!("{server}/server/{encoded}/session/{id}"),
     }))
 }
