@@ -398,7 +398,8 @@ test("a lost PDF the export holds is listed under Needs Re-fetch until Rebuild r
   expect(existsSync(join(bucket.root, "lattices", "lattices.pdf"))).toBe(true);
 });
 
-test("the list and the reader's assistant pane show whether a PDF has an extraction, and the pane runs one", async () => {
+test("background extraction shows progress, offers recovery on failure and clears the assistant after success", async () => {
+  const config = loadAppConfig(CONFIG_PATH);
   const manifest = join(
     mkdtempSync(join(tmpdir(), "pdf-bucket-library-e2e-manifest-")),
     "extractions.json",
@@ -407,6 +408,14 @@ test("the list and the reader's assistant pane show whether a PDF has an extract
     manifest,
     JSON.stringify({
       plugins: [
+        {
+          id: "slow",
+          name: "Slow extractor",
+          source_kind: "document_structure",
+          authoritative: true,
+          command: ["sh", join(fixtures, "plugins/extractor.sh"), "fail-on-release", "$pdf", "$output"],
+          accepted_inputs: [{ kind: "pdf", id: "pdf", label: "PDF", limits: [] }],
+        },
         {
           id: "markdown",
           name: "Markdown extractor",
@@ -418,11 +427,15 @@ test("the list and the reader's assistant pane show whether a PDF has an extract
       ],
     }),
   );
+  const root = mkdtempSync(join(tmpdir(), "pdf-bucket-library-e2e-extract-"));
   const bucket = await serveBucket({
-    root: mkdtempSync(join(tmpdir(), "pdf-bucket-library-e2e-extract-")),
+    root,
     zoteroUrl: closedPortUrl(),
     extractionsManifest: manifest,
-    config: loadAppConfig(CONFIG_PATH),
+    config: {
+      ...config,
+      plugins: { ...config.plugins, send_extraction_chain: ["slow"] },
+    },
   });
   try {
     const form = new FormData();
@@ -434,16 +447,20 @@ test("the list and the reader's assistant pane show whether a PDF has an extract
     );
     await page.goto(`${bucket.origin}/`);
     await page.waitForSelector(row(key));
-    expect(await page.$(`${row(key)} [data-extraction]`)).toBeNull();
-
+    await page.waitForSelector(`${row(key)} [role="status"]`, { visible: true, timeout: 5000 });
+    await shows(row(key), "Extracting");
     await page.click(row(key), { count: 2 });
     await shownReader(key);
     await page.click('button[aria-label="Open the assistant"]');
-    await shows(
-      'section[aria-label="Extraction"]',
-      "No extraction: the assistant reads the raw PDF",
-    );
-    await shot("reader-no-extraction");
+    const section = 'section[aria-label="Extraction"]';
+    await shows(section, "Extracting");
+    expect(await page.$(`${section} select`)).toBeNull();
+    writeFileSync(join(root, "extraction-release"), "release");
+    await shows(section, "Extraction failed");
+    await shows(section, "Retry");
+    await page.click(`${section} summary`);
+    await shows(section, "Slow extractor");
+    await page.select(`${section} select`, "markdown");
     const finished = page
       .waitForResponse(
         (response) =>
@@ -453,15 +470,12 @@ test("the list and the reader's assistant pane show whether a PDF has an extract
       .then(() => performance.now());
     await page.click('section[aria-label="Extraction"] button[aria-label="Run extraction"]');
     const completedAt = await finished;
-    await shows(
-      'section[aria-label="Extraction"]',
-      "Extracted: the assistant reads the extraction",
-    );
+    await page.waitForSelector(section, { hidden: true, timeout: 10_000 });
     expect(performance.now() - completedAt).toBeLessThan(10_000);
     await shot("reader-extracted");
 
     await page.click('button[aria-label="Collapse the assistant"]');
-    await page.waitForSelector('aside [role="status"][title="Extracted"]');
+    expect(await page.$('aside [role="status"][title="Extracted"]')).toBeNull();
     await page.click('[role="tab"]:first-of-type');
     await page.waitForSelector(`${row(key)} [data-extraction]`, {
       visible: true,
