@@ -50,6 +50,8 @@ graph TB
   ProjectService -. "`[...]`" .-> ProjectStorage
   ProjectService -. "`[...]`" .-> ProjectWorkflows
   ProjectStorage -. "`[...]`" .-> ProjectWorkflows
+  ProjectWorkflows -. "`publishes activity by
+paper key and PDF hash`" .-> ProjectService
   ProjectWorkflows -. "`[...]`" .-> ProjectStorage
   ProjectWorkflows -. "`runs pdfbucket CLI with
 bounded process group`" .-> ProjectPdf
@@ -66,7 +68,7 @@ service in process`" .-> ProjectService
 schema during Cargo build`" .-> ProjectContracts
   classDef primary fill:#3b82f6,stroke:#2563eb,color:#eff6ff
   class ProjectCapture,ProjectDesktop,ProjectEngineering,ProjectWeb,ProjectContracts,ProjectService,ProjectStorage,ProjectWorkflows,ProjectPdf primary
-  linkStyle 0,1,2,3,4,5,6,7,8,9,10,11 stroke:#8D8D8D,stroke-dasharray:8 4
+  linkStyle 0,1,2,3,4,5,6,7,8,9,10,11,12 stroke:#8D8D8D,stroke-dasharray:8 4
 ```
 
 ### Capture, storage and library
@@ -103,7 +105,8 @@ and metadata outcomes`" .-> ProjectService.Events
   ProjectService.Capture -. "`stages, deduplicates and
 embeds captured PDF`" .-> ProjectStorage.Capture
   ProjectWeb.Library -. "`shares SSE and refreshes
-after export/metadata events`" .-> ProjectService.Events
+on export, metadata and
+extraction updates`" .-> ProjectService.Events
   classDef primary fill:#3b82f6,stroke:#2563eb,color:#eff6ff
   class ProjectStorage.Index,ProjectCapture.Lifecycle,ProjectWeb.Library,ProjectCapture.Interception,ProjectCapture.Transport,ProjectService.Capture,ProjectService.Events,ProjectStorage.Capture primary
   linkStyle 0,1,2,3,4,5 stroke:#8D8D8D,stroke-dasharray:8 4
@@ -166,6 +169,10 @@ title: "Metadata, extraction and transfer"
 ---
 graph TB
   subgraph Project["`Math PDF Reader`"]
+    subgraph Project.Web["`React library and PDF workspace`"]
+      Project.Web.Library@{ shape: rectangle, label: "Library feature state and actions" }
+      Project.Web.Assistant@{ shape: rectangle, label: "Assistant pane and extraction context" }
+    end
     subgraph Project.Workflows["`Enrichment and transfer workflows`"]
       Project.Workflows.Arxiv@{ shape: rectangle, label: "arXiv candidate discovery and promotion" }
       Project.Workflows.Transfer@{ shape: rectangle, label: "Resumable Zotero transfer" }
@@ -174,16 +181,31 @@ graph TB
       Project.Workflows.Zotero@{ shape: rectangle, label: "Zotero local API client" }
       Project.Workflows.Providers@{ shape: rectangle, label: "Structured extraction adapters" }
     end
+    subgraph Project.Service["`Local API composition`"]
+      Project.Service.Events@{ shape: rectangle, label: "Window events and status feeds" }
+    end
     subgraph Project.Storage["`Document storage and filing`"]
       Project.Storage.Publication@{ shape: rectangle, label: "Publication of file operations" }
     end
   end
   Zotero@{ shape: rectangle, label: "Zotero local addon" }
   Providers@{ shape: rectangle, label: "Extraction and metadata providers" }
+  Project.Web.Library -. "`supplies activity and recovery
+actions for the selected PDF`" .-> Project.Web.Assistant
+  Project.Web.Library -. "`shares SSE and refreshes
+on export, metadata and
+extraction updates`" .-> Project.Service.Events
+  Project.Web.Library -. "`searches and promotes
+source candidates`" .-> Project.Workflows.Arxiv
+  Project.Web.Library -. "`runs a chosen provider or
+retries automatic enrichment`" .-> Project.Workflows.Extractions
   Project.Workflows.Arxiv -. "`starts enrichment
 for promoted edition`" .-> Project.Workflows.Extractions
+  Project.Workflows.Extractions -. "`publishes activity by
+paper key and PDF hash`" .-> Project.Service.Events
   Project.Workflows.Extractions -. "`runs configured local
 extraction adapter`" .-> Project.Workflows.Providers
+  Project.Web.Library -. "`sends chosen PDFs to Zotero`" .-> Project.Workflows.Transfer
   Project.Workflows.Transfer -. "`runs extraction chain
 for send-and-extract`" .-> Project.Workflows.Extractions
   Project.Workflows.Metadata_ops -. "`resolves URL to CSL without saving`" .-> Project.Workflows.Zotero
@@ -199,8 +221,8 @@ provider output`" .-> Providers
   Project.Workflows.Zotero -. "`calls local addon and
 watches capabilities`" .-> Zotero
   classDef primary fill:#3b82f6,stroke:#2563eb,color:#eff6ff
-  class Project.Workflows.Arxiv,Project.Workflows.Transfer,Project.Workflows.Metadata_ops,Project.Workflows.Extractions,Project.Workflows.Zotero,Project.Workflows.Providers,Zotero,Providers,Project.Storage.Publication primary
-  linkStyle 0,1,2,3,4,5,6,7,8,9 stroke:#8D8D8D,stroke-dasharray:8 4
+  class Project.Web.Library,Project.Web.Assistant,Project.Workflows.Arxiv,Project.Workflows.Transfer,Project.Workflows.Metadata_ops,Project.Workflows.Extractions,Project.Workflows.Zotero,Project.Workflows.Providers,Zotero,Project.Service.Events,Providers,Project.Storage.Publication primary
+  linkStyle 0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15 stroke:#8D8D8D,stroke-dasharray:8 4
 ```
 
 ### Persistent state and recovery

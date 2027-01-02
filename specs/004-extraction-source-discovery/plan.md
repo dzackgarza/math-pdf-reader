@@ -154,9 +154,13 @@ conflict; the app does not merge independent filing records.
 
 ## Extraction activity and recovery
 
-The [extraction repair](https://github.com/dzackgarza/math-pdf-reader/issues/88#issuecomment-8284383999)
-covers FR-033 through FR-035. In the Chromium regression at 7a85dd9 the captured
-paper appeared, but its Text cell never showed activity. The server scheduled
+[Issue #89](https://github.com/dzackgarza/math-pdf-reader/issues/89) covers
+FR-033 through FR-035 for user stories 1 and 4. The repair preserves the
+provider eligibility, failure and automatic enrichment rules in FR-001,
+FR-003 and FR-020.
+
+In the Chromium regression at 7a85dd9 the captured paper appeared, but its
+Text cell never showed activity. The server scheduled
 enrichment while Workspace knew only its own manual attempts. Always showing
 a provider picker gave no evidence that a job had started.
 

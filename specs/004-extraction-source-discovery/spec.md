@@ -260,6 +260,9 @@ action. Inspect each paper directory when enrichment ends.
   reader, for one PDF within the limits of Flash. The calling program splits a longer PDF and
   joins the text. The Flash provider of the reader does not change.
 
+
+#### [Extraction activity and recovery (#89)](https://github.com/dzackgarza/math-pdf-reader/issues/89)
+
 - **FR-033**: The Library Text column, item details and Assistant MUST reflect
   the same activity for the current PDF, including when a window joins during
   capture, promotion or a manual run. Opening a view MUST NOT start a job.
